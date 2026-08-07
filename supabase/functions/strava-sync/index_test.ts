@@ -3,10 +3,47 @@ import {
   mapNormalizedActivitiesToSummaryRows,
   mapNormalizedActivityToSummaryRow,
   mapSyncError,
+  fetchActivities,
   normalizeActivity,
+  normalizeSyncResponse,
   persistStravaActivitySummaries,
   StravaReauthRequiredError,
 } from "./index.ts";
+
+function createMockFetchResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "x-ratelimit-usage": "1,1", "x-ratelimit-limit": "200,2000" },
+  });
+}
+
+function makeRawActivity(id: number | string, index: number = 0) {
+  return {
+    id,
+    start_date: `2026-01-${String(index + 1).padStart(2, "0")}T12:00:00Z`,
+    distance: 5000 + index,
+    moving_time: 1500,
+    average_speed: 3.2,
+    average_heartrate: 150,
+    type: " Run ",
+    sport_type: "Run",
+  };
+}
+
+function makeStravaTokenContext() {
+  return {
+    adminClient: {},
+    tokenRow: {
+      user_id: "user-1",
+      access_token: "access-token",
+      refresh_token: "refresh-token",
+      expires_at: new Date().toISOString(),
+      athlete_id: 1,
+      scope: "",
+    },
+    refreshedOnce: false,
+  };
+}
 
 Deno.test("mapSyncError maps a revoked grant to a distinct reconnect signal", () => {
   const mapped = mapSyncError(
@@ -356,4 +393,190 @@ Deno.test("persistStravaActivitySummaries upserts with composite conflict target
   assert.equal(captured.options?.onConflict, "user_id,strava_activity_id");
   assert.equal(captured.rows?.length, 1);
   assert.equal(captured.rows?.[0].strava_activity_id, "123");
+});
+
+Deno.test("fetchActivities uses a 12-month lookback and keeps paginating until empty", async () => {
+  const originalFetch = globalThis.fetch;
+  const pagesSeen: number[] = [];
+  const afterValues: number[] = [];
+  const fixedNowEpoch = 1_760_000_000;
+
+  const pageData = {
+    1: Array.from({ length: 200 }, (_, index) =>
+      makeRawActivity(index + 1, index % 28 + 1)
+    ),
+    2: Array.from({ length: 150 }, (_, index) =>
+      makeRawActivity(index + 101, index % 28 + 2)
+    ),
+    3: [],
+  };
+
+  globalThis.fetch = async (input: string | URL | Request): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const pageNumber = Number(url.searchParams.get("page"));
+    const after = Number(url.searchParams.get("after"));
+    const pageSize = Number(url.searchParams.get("per_page"));
+
+    pagesSeen.push(pageNumber);
+    afterValues.push(after);
+
+    if (pageSize !== 200) {
+      throw new Error("Unexpected page size requested");
+    }
+
+    const body = pageData[pageNumber as keyof typeof pageData] ?? [];
+    return createMockFetchResponse(body);
+  };
+
+  try {
+    const result = await fetchActivities(makeStravaTokenContext(), {
+      nowEpochSeconds: fixedNowEpoch,
+    });
+
+    assert.equal(result.historyTruncated, false);
+    assert.deepEqual(pagesSeen, [1, 2, 3]);
+    const expectedAfter = fixedNowEpoch - 365 * 24 * 60 * 60;
+    assert.equal(afterValues[0], expectedAfter);
+    assert.equal(afterValues.every((value) => value === expectedAfter), true);
+    assert.equal(result.activities.length, 350);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("fetchActivities runs through six pages and marks truncation at the 1,200 cap", async () => {
+  const originalFetch = globalThis.fetch;
+  const pagesSeen: number[] = [];
+  const fixedNowEpoch = 1_760_000_000;
+
+  globalThis.fetch = async (input: string | URL | Request): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const pageNumber = Number(url.searchParams.get("page"));
+    pagesSeen.push(pageNumber);
+
+    const activities = Array.from({ length: 200 }, (_, index) =>
+      makeRawActivity(pageNumber * 200 + index + 1)
+    );
+    return createMockFetchResponse(activities);
+  };
+
+  try {
+    const result = await fetchActivities(makeStravaTokenContext(), {
+      nowEpochSeconds: fixedNowEpoch,
+    });
+
+    assert.equal(result.historyTruncated, true);
+    assert.equal(result.activities.length, 1_200);
+    assert.equal(pagesSeen.length, 6);
+    assert.deepEqual(pagesSeen, [1, 2, 3, 4, 5, 6]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("fetchActivities continues past page 6 across short non-empty pages until an empty page appears", async () => {
+  const originalFetch = globalThis.fetch;
+  const pagesSeen: number[] = [];
+  const fixedNowEpoch = 1_760_000_000;
+
+  const pageData = {
+    1: 200,
+    2: 100,
+    3: 100,
+    4: 100,
+    5: 100,
+    6: 100,
+    7: 90,
+    8: 80,
+    9: 70,
+    10: 0,
+  };
+
+  globalThis.fetch = async (input: string | URL | Request): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const pageNumber = Number(url.searchParams.get("page"));
+    const pageSize = Number(url.searchParams.get("per_page"));
+
+    pagesSeen.push(pageNumber);
+
+    if (pageSize !== 200) {
+      throw new Error("Unexpected page size requested");
+    }
+
+    const activityCount = (pageData as Record<number, number>)[pageNumber] ?? 0;
+    const activities = Array.from({ length: activityCount }, (_, index) =>
+      makeRawActivity(pageNumber * 200 + index + 1, index + 1)
+    );
+    return createMockFetchResponse(activities);
+  };
+
+  try {
+    const result = await fetchActivities(makeStravaTokenContext(), {
+      nowEpochSeconds: fixedNowEpoch,
+    });
+
+    assert.equal(result.historyTruncated, false);
+    assert.deepEqual(pagesSeen, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.equal(result.activities.length, 940);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("normalizeSyncResponse includes truncated history metadata when cap is hit", () => {
+  const response = normalizeSyncResponse(
+    {
+      user_id: "user-1",
+      access_token: "access",
+      refresh_token: "refresh",
+      expires_at: new Date().toISOString(),
+      athlete_id: 1,
+      scope: "",
+    },
+    {},
+    [],
+    null,
+    true,
+  );
+
+  assert.equal(response.meta.historyTruncated, true);
+});
+
+Deno.test("persistStravaActivitySummaries writes normalized rows for synthetic 1,200 fetched activities", async () => {
+  const captured: {
+    table?: string;
+    rows?: Array<Record<string, unknown>>;
+    options?: Record<string, unknown>;
+  } = {};
+
+  const fakeClient = {
+    from(table: string) {
+      captured.table = table;
+      return {
+        async upsert(
+          rows: Array<Record<string, unknown>>,
+          options: Record<string, unknown>,
+        ) {
+          captured.rows = rows;
+          captured.options = options;
+          return { error: null };
+        },
+      };
+    },
+  };
+
+  const normalizedActivities = Array.from({ length: 5 }, (_, index) =>
+    makeRawActivity(index + 1)
+  );
+
+  await persistStravaActivitySummaries(
+    fakeClient,
+    "user-1",
+    normalizedActivities,
+    "2026-06-08T18:00:00.000Z",
+  );
+
+  assert.equal(captured.table, "strava_activity_summaries");
+  assert.equal(captured.options?.onConflict, "user_id,strava_activity_id");
+  assert.equal(captured.rows?.length, 5);
 });

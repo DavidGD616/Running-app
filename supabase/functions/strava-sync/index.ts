@@ -10,9 +10,9 @@ const STRAVA_ACTIVITIES_URL =
   "https://www.strava.com/api/v3/athlete/activities";
 const STRAVA_ZONES_URL = "https://www.strava.com/api/v3/athlete/zones";
 const STRAVA_RATE_LIMIT_BUFFER_MS = 200;
-const STRAVA_ACTIVITY_PAGE_SIZE = 100;
-const STRAVA_MAX_ACTIVITY_PAGES = 6;
-const TWELVE_WEEKS_IN_SECONDS = 84 * 24 * 60 * 60;
+const STRAVA_ACTIVITY_PAGE_SIZE = 200;
+const STRAVA_ACTIVITY_HISTORY_LIMIT = 1_200;
+const TWELVE_MONTHS_IN_SECONDS = 365 * 24 * 60 * 60;
 
 type StravaTokenRow = {
   user_id: string;
@@ -43,6 +43,7 @@ type NormalizedStravaSyncResponse = {
   meta: {
     syncedAt: string;
     fetchedActivitiesCount: number;
+    historyTruncated?: boolean;
   };
 };
 
@@ -637,15 +638,15 @@ async function fetchAthleteZones(
 
 async function fetchActivities(
   ctx: SyncContext,
-): Promise<Array<Record<string, unknown>>> {
-  const after = epochSecondsNow() - TWELVE_WEEKS_IN_SECONDS;
+  options: FetchActivitiesOptions = {},
+): Promise<FetchActivitiesResult> {
+  const after = (options.nowEpochSeconds ?? epochSecondsNow()) -
+    TWELVE_MONTHS_IN_SECONDS;
   const activities: Array<Record<string, unknown>> = [];
+  let historyTruncated = false;
 
-  for (
-    let pageNumber = 1;
-    pageNumber <= STRAVA_MAX_ACTIVITY_PAGES;
-    pageNumber++
-  ) {
+  let pageNumber = 1;
+  while (activities.length < STRAVA_ACTIVITY_HISTORY_LIMIT) {
     const url = new URL(STRAVA_ACTIVITIES_URL);
     url.searchParams.set("after", String(after));
     url.searchParams.set("per_page", String(STRAVA_ACTIVITY_PAGE_SIZE));
@@ -664,11 +665,21 @@ async function fetchActivities(
     if (parsed.length === 0) break;
 
     for (const raw of parsed) {
+      if (activities.length >= STRAVA_ACTIVITY_HISTORY_LIMIT) {
+        historyTruncated = true;
+        break;
+      }
       activities.push(normalizeActivity(parseJsonObject(raw)));
     }
+
+    if (activities.length >= STRAVA_ACTIVITY_HISTORY_LIMIT) {
+      historyTruncated = true;
+      break;
+    }
+    pageNumber += 1;
   }
 
-  return activities;
+  return { activities, historyTruncated };
 }
 
 function mapAthleteFromTokenAndZones(
@@ -696,16 +707,26 @@ function normalizeSyncResponse(
   stats: Record<string, unknown>,
   activities: Array<Record<string, unknown>>,
   zones: Record<string, unknown> | null,
+  historyTruncated = false,
 ) {
+  const meta: {
+    syncedAt: string;
+    fetchedActivitiesCount: number;
+    historyTruncated?: boolean;
+  } = {
+    syncedAt: new Date().toISOString(),
+    fetchedActivitiesCount: activities.length,
+  };
+  if (historyTruncated) {
+    meta.historyTruncated = true;
+  }
+
   return {
     athlete: mapAthleteFromTokenAndZones(tokenRow, zones),
     stats,
     activities,
     zones,
-    meta: {
-      syncedAt: new Date().toISOString(),
-      fetchedActivitiesCount: activities.length,
-    },
+    meta,
   } satisfies NormalizedStravaSyncResponse;
 }
 
@@ -755,13 +776,14 @@ async function handleRequest(req: Request): Promise<Response> {
       refreshedOnce: tokenIsExpired(tokenRow.expires_at),
     };
     const stats = await fetchAthleteStats(ctx);
-    const activities = await fetchActivities(ctx);
+    const { activities, historyTruncated } = await fetchActivities(ctx);
     const zones = await fetchAthleteZones(ctx);
     const response = normalizeSyncResponse(
       ctx.tokenRow,
       stats,
       activities,
       zones,
+      historyTruncated,
     );
     await persistStravaActivitySummaries(
       adminClient,
@@ -792,6 +814,15 @@ type SyncErrorMapping = {
   logMessage: string;
 };
 
+type FetchActivitiesOptions = {
+  nowEpochSeconds?: number;
+};
+
+type FetchActivitiesResult = {
+  activities: Array<Record<string, unknown>>;
+  historyTruncated: boolean;
+};
+
 // Pure mapping from a caught sync error to a safe client response.
 // FIX A: a revoked/early-invalidated grant returns a distinct, app-actionable
 // "reconnect required" signal instead of a generic upstream failure.
@@ -817,6 +848,8 @@ export function mapSyncError(error: unknown): SyncErrorMapping {
 export {
   mapNormalizedActivitiesToSummaryRows,
   mapNormalizedActivityToSummaryRow,
+  fetchActivities,
+  normalizeSyncResponse,
   normalizeActivity,
   persistStravaActivitySummaries,
   StravaReauthRequiredError,

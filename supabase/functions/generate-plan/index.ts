@@ -273,7 +273,7 @@ async function addBackendEvidenceFromStravaSummaries(
     )
     .eq("user_id", userId)
     .order("recorded_at", { ascending: false })
-    .limit(120);
+    .limit(1200);
 
   if (error) {
     console.error("Failed to read Strava activity summaries:", error);
