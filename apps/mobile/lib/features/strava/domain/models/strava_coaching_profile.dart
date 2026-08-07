@@ -453,7 +453,12 @@ class StravaCoachingProfile {
     required this.recoveryGuardrails,
     required this.raceTargets,
     required this.planFocus,
-  });
+    bool? hasUsableRunHistory,
+    this.currentBase = const <StravaEvidencePoint>[],
+    this.recentState = const <StravaEvidencePoint>[],
+    this.experience = const <StravaEvidencePoint>[],
+    this.hasPaceEvidence = false,
+  }) : _explicitHasUsableRunHistory = hasUsableRunHistory;
 
   final StravaAnalysisProvenance provenance;
   final StravaDataConfidence dataConfidence;
@@ -465,6 +470,30 @@ class StravaCoachingProfile {
   final List<StravaGuardrail> recoveryGuardrails;
   final List<StravaRaceTargetEstimate> raceTargets;
   final StravaPlanFocus planFocus;
+
+  /// Whether Strava contains at least one valid running activity. This factual
+  /// signal determines whether a new plan remains Strava-led; the legacy
+  /// [dataConfidence] classification is retained only to read older snapshots.
+  final bool? _explicitHasUsableRunHistory;
+
+  bool get hasUsableRunHistory =>
+      _explicitHasUsableRunHistory ?? provenance.runActivityCount > 0;
+
+  /// Stable metrics from the latest six completed weeks. The in-progress week
+  /// is intentionally excluded so a partial week cannot deflate the baseline.
+  final List<StravaEvidencePoint> currentBase;
+
+  /// Trailing 7–14 day observations used for recovery and first-block
+  /// conservatism. These may include runs from the current partial week.
+  final List<StravaEvidencePoint> recentState;
+
+  /// Factual history across the retained 3–12 month window, including the
+  /// verified historic long-run ceiling.
+  final List<StravaEvidencePoint> experience;
+
+  /// Whether enough valid pace samples exist for pace-specific prescriptions.
+  /// When false, plans stay Strava-led but use effort-first workout cues.
+  final bool hasPaceEvidence;
 
   Map<String, dynamic> toJson() {
     return removeNullValues({
@@ -488,6 +517,17 @@ class StravaCoachingProfile {
               .map((targetEstimate) => targetEstimate.toJson())
               .toList(growable: false),
           'planFocus': planFocus.toJson(),
+          'hasUsableRunHistory': hasUsableRunHistory,
+          'currentBase': currentBase
+              .map((point) => point.toJson())
+              .toList(growable: false),
+          'recentState': recentState
+              .map((point) => point.toJson())
+              .toList(growable: false),
+          'experience': experience
+              .map((point) => point.toJson())
+              .toList(growable: false),
+          'hasPaceEvidence': hasPaceEvidence,
         })
         as Map<String, dynamic>;
   }
@@ -537,6 +577,33 @@ class StravaCoachingProfile {
     final planFocus = StravaPlanFocus.fromJson(
       requiredMap(json, 'planFocus', context: 'coaching profile'),
     );
+    final rawHasUsableRunHistory = json['hasUsableRunHistory'];
+    if (rawHasUsableRunHistory != null && rawHasUsableRunHistory is! bool) {
+      throw const FormatException(
+        'Invalid coaching profile: hasUsableRunHistory must be a bool.',
+      );
+    }
+    final rawHasPaceEvidence = json['hasPaceEvidence'];
+    if (rawHasPaceEvidence != null && rawHasPaceEvidence is! bool) {
+      throw const FormatException(
+        'Invalid coaching profile: hasPaceEvidence must be a bool.',
+      );
+    }
+    final currentBase = _optionalEvidenceList(
+      json,
+      'currentBase',
+      context: 'coaching profile',
+    );
+    final recentState = _optionalEvidenceList(
+      json,
+      'recentState',
+      context: 'coaching profile',
+    );
+    final experience = _optionalEvidenceList(
+      json,
+      'experience',
+      context: 'coaching profile',
+    );
 
     return StravaCoachingProfile(
       provenance: provenance,
@@ -549,6 +616,23 @@ class StravaCoachingProfile {
       recoveryGuardrails: recoveryGuardrails,
       raceTargets: raceTargets,
       planFocus: planFocus,
+      hasUsableRunHistory:
+          rawHasUsableRunHistory as bool? ?? provenance.runActivityCount > 0,
+      currentBase: currentBase,
+      recentState: recentState,
+      experience: experience,
+      hasPaceEvidence:
+          rawHasPaceEvidence as bool? ??
+          speedMarkers.isNotEmpty ||
+              paceZones.recovery.paceMinSecPerKm != null ||
+              paceZones.easy.paceMinSecPerKm != null ||
+              paceZones.longRun.paceMinSecPerKm != null ||
+              paceZones.steady.paceMinSecPerKm != null ||
+              paceZones.tempo.paceMinSecPerKm != null ||
+              paceZones.threshold.paceMinSecPerKm != null ||
+              paceZones.racePace.paceMinSecPerKm != null ||
+              paceZones.intervals.paceMinSecPerKm != null ||
+              paceZones.strides.paceMinSecPerKm != null,
     );
   }
 }
@@ -602,6 +686,30 @@ List<StravaEvidencePoint> _requiredEvidenceList(
 }) {
   final list = requiredList(json, key, context: context);
   return list
+      .map((entry) {
+        if (entry is! Map) {
+          throw FormatException(
+            'Invalid $context: $key must contain object entries.',
+          );
+        }
+        return StravaEvidencePoint.fromJson(entry.cast<String, dynamic>());
+      })
+      .toList(growable: false);
+}
+
+List<StravaEvidencePoint> _optionalEvidenceList(
+  Map<String, dynamic> json,
+  String key, {
+  required String context,
+}) {
+  final raw = json[key];
+  if (raw == null) return const <StravaEvidencePoint>[];
+  if (raw is! List) {
+    throw FormatException(
+      'Invalid $context: $key must be a list when present.',
+    );
+  }
+  return raw
       .map((entry) {
         if (entry is! Map) {
           throw FormatException(

@@ -47,7 +47,7 @@ void main() {
     );
   });
 
-  test('120-day-old effort does not inflate last12Weeks provenance counts', () {
+  test('120-day-old effort is retained in last12Months provenance counts', () {
     final baselineProfile = buildStravaCoachingProfile(
       _strongRecentRuns(),
       now: now,
@@ -61,11 +61,11 @@ void main() {
 
     expect(
       withOlderEffortProfile.provenance.activityCount,
-      baselineProfile.provenance.activityCount,
+      baselineProfile.provenance.activityCount + 1,
     );
     expect(
       withOlderEffortProfile.provenance.runActivityCount,
-      baselineProfile.provenance.runActivityCount,
+      baselineProfile.provenance.runActivityCount + 1,
     );
   });
 
@@ -237,7 +237,7 @@ void main() {
     },
   );
 
-  test('returns limited profile for no useful data', () {
+  test('keeps one sparse Strava run as usable evidence', () {
     final limitedProfile = buildStravaCoachingProfile(
       [
         _runLike(
@@ -252,13 +252,112 @@ void main() {
     );
 
     expect(limitedProfile.dataConfidence, StravaDataConfidence.limited);
-    expect(limitedProfile.trainingBase, isEmpty);
-    expect(limitedProfile.endurance, isEmpty);
-    expect(limitedProfile.speedMarkers, isEmpty);
-    expect(limitedProfile.paceZones.recovery.paceMinSecPerKm, isNull);
+    expect(limitedProfile.hasUsableRunHistory, isTrue);
+    expect(limitedProfile.trainingBase, isNotEmpty);
+    expect(limitedProfile.endurance, isNotEmpty);
+    expect(limitedProfile.speedMarkers, isNotEmpty);
+    expect(limitedProfile.paceZones.recovery.paceMinSecPerKm, isNotNull);
+    expect(limitedProfile.currentBase, isNotEmpty);
+    expect(limitedProfile.recentState, isNotEmpty);
+    expect(limitedProfile.experience, isNotEmpty);
     expect(limitedProfile.raceTargets, isEmpty);
-    expect(limitedProfile.planFocus.category, 'focus_data_collection');
+    expect(limitedProfile.planFocus.category, isNot('focus_data_collection'));
     expect(limitedProfile.recoveryGuardrails, isNotEmpty);
+  });
+
+  test('uses a one-run-per-week five-mile history as Strava evidence', () {
+    final profile = buildStravaCoachingProfile(
+      List<StravaSummaryActivity>.generate(
+        6,
+        (week) => _runLike(
+          date: now.subtract(Duration(days: (week + 1) * 7 - 1)),
+          distanceKm: 8.04672,
+          paceSecPerKm: 390,
+        ),
+      ),
+      now: now,
+      syncedAt: now,
+    );
+
+    expect(profile.hasUsableRunHistory, isTrue);
+    expect(
+      _pointValue(profile.currentBase, 'current_base_median_weekly_km'),
+      closeTo(8.04672, 0.001),
+    );
+    expect(
+      _pointValue(profile.currentBase, 'current_base_median_runs_per_week'),
+      1,
+    );
+  });
+
+  test(
+    'current partial-week run affects recent state but not six-week base',
+    () {
+      final partialWeekNow = DateTime.utc(2026, 6, 10);
+      final completedWeekRuns = List<StravaSummaryActivity>.generate(
+        6,
+        (week) => _runLike(
+          date: partialWeekNow.subtract(Duration(days: (week + 1) * 7 - 1)),
+          distanceKm: 8,
+          paceSecPerKm: 400,
+        ),
+      );
+      final withoutCurrentWeek = buildStravaCoachingProfile(
+        completedWeekRuns,
+        now: partialWeekNow,
+        syncedAt: partialWeekNow,
+      );
+      final withCurrentWeek = buildStravaCoachingProfile(
+        [
+          ...completedWeekRuns,
+          _runLike(
+            date: partialWeekNow.subtract(const Duration(days: 1)),
+            distanceKm: 20,
+            paceSecPerKm: 380,
+          ),
+        ],
+        now: partialWeekNow,
+        syncedAt: partialWeekNow,
+      );
+
+      expect(
+        _pointValue(
+          withCurrentWeek.currentBase,
+          'current_base_median_weekly_km',
+        ),
+        _pointValue(
+          withoutCurrentWeek.currentBase,
+          'current_base_median_weekly_km',
+        ),
+      );
+      expect(
+        _pointValue(
+          withCurrentWeek.recentState,
+          'recent_state_most_recent_run_km',
+        ),
+        20,
+      );
+    },
+  );
+
+  test('non-running activities do not create usable run history', () {
+    final profile = buildStravaCoachingProfile(
+      [
+        _runLike(
+          date: now.subtract(const Duration(days: 2)),
+          distanceKm: 30,
+          paceSecPerKm: 240,
+          activityType: 'Ride',
+        ),
+      ],
+      now: now,
+      syncedAt: now,
+    );
+
+    expect(profile.hasUsableRunHistory, isFalse);
+    expect(profile.currentBase, isEmpty);
+    expect(profile.recentState, isEmpty);
+    expect(profile.experience, isEmpty);
   });
 
   test('caps recovery guardrails to a maximum of three', () {
@@ -374,7 +473,7 @@ void main() {
   });
 
   test(
-    'efforts older than six months no longer affect stretch, confidence, or safety',
+    'efforts inside twelve months retain historic endurance while older ones do not',
     () {
       final withRecentOldEffort = buildStravaCoachingProfile(
         [..._strongRecentRuns(), _olderEffort(now: now, daysAgo: 120)],
@@ -382,7 +481,7 @@ void main() {
         syncedAt: now,
       );
       final withVeryOldEffort = buildStravaCoachingProfile(
-        [..._strongRecentRuns(), _olderEffort(now: now, daysAgo: 220)],
+        [..._strongRecentRuns(), _olderEffort(now: now, daysAgo: 400)],
         now: now,
         syncedAt: now,
       );
@@ -584,4 +683,8 @@ StravaSummaryActivity _runLike({
     sportType: activityType,
     totalElevationGainMeters: totalElevationGainMeters,
   );
+}
+
+num _pointValue(List<StravaEvidencePoint> points, String metric) {
+  return points.firstWhere((point) => point.metric == metric).value;
 }

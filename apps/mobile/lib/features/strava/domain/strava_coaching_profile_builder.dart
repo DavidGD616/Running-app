@@ -5,7 +5,10 @@ import '../../profile/domain/models/runner_profile.dart';
 import 'models/strava_athlete.dart';
 
 const int _recentWindowDays = 84;
-const int _olderWindowDays = 183;
+const int _historyWindowDays = 365;
+const int _currentBaseCompletedWeeks = 6;
+const int _recentStateDays = 14;
+const int _recentStateShortWindowDays = 7;
 const double _rollingTerrainThresholdMPerKm = 8;
 const double _hillyTerrainThresholdMPerKm = 20;
 
@@ -37,8 +40,8 @@ StravaCoachingProfile buildStravaCoachingProfile(
   final recentWindowStart = nowDate.subtract(
     const Duration(days: _recentWindowDays),
   );
-  final olderWindowStart = nowDate.subtract(
-    const Duration(days: _olderWindowDays),
+  final historyWindowStart = nowDate.subtract(
+    const Duration(days: _historyWindowDays),
   );
   final recentRuns12Weeks = runActivities
       .where(
@@ -47,52 +50,70 @@ StravaCoachingProfile buildStravaCoachingProfile(
             !_dateOnly(activity.startDate).isAfter(nowDate),
       )
       .toList(growable: false);
-  final olderRuns = runActivities
+  final historyRuns = runActivities
       .where(
         (activity) =>
-            _dateOnly(activity.startDate).isAfter(olderWindowStart) &&
-            _dateOnly(activity.startDate).isBefore(recentWindowStart),
+            !_dateOnly(activity.startDate).isBefore(historyWindowStart) &&
+            !_dateOnly(activity.startDate).isAfter(nowDate),
       )
       .toList(growable: false);
+  final olderRuns = historyRuns
+      .where(
+        (activity) => _dateOnly(activity.startDate).isBefore(recentWindowStart),
+      )
+      .toList(growable: false);
+  final hasUsableRunHistory = historyRuns.isNotEmpty;
 
   final dataConfidence = _deriveDataConfidence(
     summary: summary,
     olderRunCount: olderRuns.length,
   );
 
-  final trainingBase = dataConfidence == StravaDataConfidence.limited
-      ? const <StravaEvidencePoint>[]
-      : _buildTrainingBase(
-          summary: summary,
-          recentRuns: recentRuns12Weeks,
-          nowDate: nowDate,
-        );
+  final trainingBase = _buildTrainingBase(
+    summary: summary,
+    recentRuns: recentRuns12Weeks,
+    nowDate: nowDate,
+  );
 
-  final endurance = dataConfidence == StravaDataConfidence.limited
-      ? const <StravaEvidencePoint>[]
-      : _buildEndurance(
-          summary: summary,
-          recentRuns: recentRuns12Weeks,
-          nowDate: nowDate,
-        );
+  final endurance = _buildEndurance(
+    summary: summary,
+    recentRuns: recentRuns12Weeks,
+    nowDate: nowDate,
+  );
 
-  final speedMarkers = dataConfidence == StravaDataConfidence.limited
-      ? const <StravaEvidencePoint>[]
-      : _buildSpeedMarkers(summary: summary, recentRuns: recentRuns12Weeks);
+  final speedMarkers = _buildSpeedMarkers(
+    summary: summary,
+    recentRuns: recentRuns12Weeks,
+  );
 
   final terrain = _deriveTerrainProfile(recentRuns12Weeks);
-  final paceZones = dataConfidence == StravaDataConfidence.limited
-      ? const StravaPaceZones.empty()
-      : _buildPaceZones(
-          thresholdPaceSecPerKm: summary.estimatedThresholdPaceSecPerKm,
-          easyPaceSecPerKm: summary.typicalEasyPaceSecPerKm,
-          hardPaceSecPerKm: summary.typicalHardPaceSecPerKm,
-        );
+  final paceZones = _buildPaceZones(
+    thresholdPaceSecPerKm: summary.estimatedThresholdPaceSecPerKm,
+    easyPaceSecPerKm: summary.typicalEasyPaceSecPerKm,
+    hardPaceSecPerKm: summary.typicalHardPaceSecPerKm,
+  );
+  final hasPaceEvidence = recentRuns12Weeks.any(
+    (activity) =>
+        activity.distanceKm >= 1 && activity.averageSpeedMetersPerSecond > 0,
+  );
+  final currentBase = _buildCurrentBase(
+    historyRuns: historyRuns,
+    nowDate: nowDate,
+  );
+  final recentState = _buildRecentState(
+    historyRuns: historyRuns,
+    currentBase: currentBase,
+    nowDate: nowDate,
+  );
+  final experience = _buildExperience(
+    historyRuns: historyRuns,
+    nowDate: nowDate,
+  );
 
   final guardrails = _buildRecoveryGuardrails(
     summary: summary,
-    dataConfidence: dataConfidence,
     recentRuns: recentRuns12Weeks,
+    hasPaceEvidence: hasPaceEvidence,
   );
 
   final raceTargets = _buildRaceTargets(
@@ -104,33 +125,34 @@ StravaCoachingProfile buildStravaCoachingProfile(
   );
 
   final planFocus = _buildPlanFocus(
-    dataConfidence: dataConfidence,
     summary: summary,
     guardrails: guardrails,
+    hasUsableRunHistory: hasUsableRunHistory,
+    hasPaceEvidence: hasPaceEvidence,
     hasTerrainEvidence: recentRuns12Weeks.isNotEmpty,
     hasRaceTargets: raceTargets.isNotEmpty,
   );
 
-  final provenanceWindowStart = recentRuns12Weeks.isEmpty
-      ? nowDate.subtract(const Duration(days: _recentWindowDays))
+  final provenanceWindowStart = historyRuns.isEmpty
+      ? historyWindowStart
       : _dateOnly(
-          recentRuns12Weeks
+          historyRuns
               .map((activity) => activity.startDate)
               .reduce((left, right) => left.isBefore(right) ? left : right),
         );
-  final provenanceWindowEnd = recentRuns12Weeks.isEmpty
+  final provenanceWindowEnd = historyRuns.isEmpty
       ? nowDate
       : _dateOnly(
-          recentRuns12Weeks
+          historyRuns
               .map((activity) => activity.startDate)
               .reduce((left, right) => left.isAfter(right) ? left : right),
         );
-  final provenanceRunCount = recentRuns12Weeks.length;
+  final provenanceRunCount = historyRuns.length;
 
   final provenance = StravaAnalysisProvenance(
     source: 'strava_sync',
     syncedAt: (syncedAt ?? effectiveNow).toUtc(),
-    dataWindow: 'last12Weeks',
+    dataWindow: 'last12Months',
     dataFromDate: provenanceWindowStart,
     dataThroughDate: provenanceWindowEnd,
     activityCount: provenanceRunCount,
@@ -149,6 +171,11 @@ StravaCoachingProfile buildStravaCoachingProfile(
     recoveryGuardrails: guardrails,
     raceTargets: raceTargets,
     planFocus: planFocus,
+    hasUsableRunHistory: hasUsableRunHistory,
+    currentBase: currentBase,
+    recentState: recentState,
+    experience: experience,
+    hasPaceEvidence: hasPaceEvidence,
   );
 }
 
@@ -193,6 +220,179 @@ StravaDataConfidence _deriveDataConfidence({
   }
 
   return StravaDataConfidence.limited;
+}
+
+List<StravaEvidencePoint> _buildCurrentBase({
+  required List<StravaSummaryActivity> historyRuns,
+  required DateTime nowDate,
+}) {
+  if (historyRuns.isEmpty) return const <StravaEvidencePoint>[];
+
+  // Use six whole calendar weeks before the current week. A run logged today
+  // remains useful for the recent-state layer but cannot make a partial week
+  // look like a reduced durable base.
+  final currentWeekStart = _mondayOf(nowDate);
+  final completedWeekStarts = List<DateTime>.generate(
+    _currentBaseCompletedWeeks,
+    (index) => currentWeekStart.subtract(Duration(days: (index + 1) * 7)),
+  );
+  final weeklyVolumes = <double>[];
+  final weeklyRunCounts = <double>[];
+  final weeklyLongRuns = <double>[];
+
+  for (final weekStart in completedWeekStarts) {
+    final weekEnd = weekStart.add(const Duration(days: 7));
+    final runs = historyRuns
+        .where((run) {
+          final date = _dateOnly(run.startDate);
+          return !date.isBefore(weekStart) && date.isBefore(weekEnd);
+        })
+        .toList(growable: false);
+    weeklyVolumes.add(
+      runs.fold<double>(0, (total, run) => total + run.distanceKm),
+    );
+    weeklyRunCounts.add(runs.length.toDouble());
+    weeklyLongRuns.add(
+      runs.isEmpty ? 0 : runs.map((run) => run.distanceKm).reduce(math.max),
+    );
+  }
+
+  final evidenceDate = currentWeekStart.subtract(const Duration(days: 1));
+  return [
+    StravaEvidencePoint(
+      metric: 'current_base_median_weekly_km',
+      date: evidenceDate,
+      value: _median(weeklyVolumes) ?? 0,
+      unit: 'km_per_week',
+    ),
+    StravaEvidencePoint(
+      metric: 'current_base_median_runs_per_week',
+      date: evidenceDate,
+      value: _median(weeklyRunCounts) ?? 0,
+      unit: 'runs_per_week',
+    ),
+    StravaEvidencePoint(
+      metric: 'current_base_typical_long_run_km',
+      date: evidenceDate,
+      value: _median(weeklyLongRuns) ?? 0,
+      unit: 'km',
+    ),
+  ];
+}
+
+List<StravaEvidencePoint> _buildRecentState({
+  required List<StravaSummaryActivity> historyRuns,
+  required List<StravaEvidencePoint> currentBase,
+  required DateTime nowDate,
+}) {
+  if (historyRuns.isEmpty) return const <StravaEvidencePoint>[];
+
+  final recentWindowStart = nowDate.subtract(
+    const Duration(days: _recentStateDays - 1),
+  );
+  final shortWindowStart = nowDate.subtract(
+    const Duration(days: _recentStateShortWindowDays - 1),
+  );
+  final runsLast14Days = historyRuns
+      .where((run) {
+        final date = _dateOnly(run.startDate);
+        return !date.isBefore(recentWindowStart) && !date.isAfter(nowDate);
+      })
+      .toList(growable: false);
+  final volumeLast7Days = historyRuns
+      .where((run) {
+        final date = _dateOnly(run.startDate);
+        return !date.isBefore(shortWindowStart) && !date.isAfter(nowDate);
+      })
+      .fold<double>(0, (total, run) => total + run.distanceKm);
+  final latestRun = historyRuns.reduce(
+    (left, right) => left.startDate.isAfter(right.startDate) ? left : right,
+  );
+  final currentBaseVolume = _evidenceValue(
+    currentBase,
+    'current_base_median_weekly_km',
+  );
+
+  return [
+    StravaEvidencePoint(
+      metric: 'recent_state_most_recent_run_km',
+      date: _dateOnly(latestRun.startDate),
+      value: latestRun.distanceKm,
+      unit: 'km',
+    ),
+    StravaEvidencePoint(
+      metric: 'recent_state_days_since_last_run',
+      date: nowDate,
+      value: math.max(
+        0,
+        nowDate.difference(_dateOnly(latestRun.startDate)).inDays,
+      ),
+      unit: 'days',
+    ),
+    StravaEvidencePoint(
+      metric: 'recent_state_runs_last_14_days',
+      date: nowDate,
+      value: runsLast14Days.length,
+      unit: 'runs',
+    ),
+    StravaEvidencePoint(
+      metric: 'recent_state_volume_last_7_days_km',
+      date: nowDate,
+      value: volumeLast7Days,
+      unit: 'km',
+    ),
+    if (currentBaseVolume != null && currentBaseVolume > 0)
+      StravaEvidencePoint(
+        metric: 'recent_state_volume_to_base_ratio',
+        date: nowDate,
+        value: volumeLast7Days / currentBaseVolume,
+        unit: 'ratio',
+      ),
+  ];
+}
+
+List<StravaEvidencePoint> _buildExperience({
+  required List<StravaSummaryActivity> historyRuns,
+  required DateTime nowDate,
+}) {
+  if (historyRuns.isEmpty) return const <StravaEvidencePoint>[];
+
+  final activeWeekCount = historyRuns
+      .map((run) => _mondayOf(_dateOnly(run.startDate)))
+      .toSet()
+      .length;
+  final historicLongRun = historyRuns
+      .map((run) => run.distanceKm)
+      .reduce(math.max);
+  final mostRecentDate = _mostRecentDate(historyRuns) ?? nowDate;
+
+  return [
+    StravaEvidencePoint(
+      metric: 'experience_run_count',
+      date: mostRecentDate,
+      value: historyRuns.length,
+      unit: 'runs',
+    ),
+    StravaEvidencePoint(
+      metric: 'experience_active_weeks',
+      date: mostRecentDate,
+      value: activeWeekCount,
+      unit: 'weeks',
+    ),
+    StravaEvidencePoint(
+      metric: 'experience_historic_long_run_ceiling_km',
+      date: mostRecentDate,
+      value: historicLongRun,
+      unit: 'km',
+    ),
+  ];
+}
+
+num? _evidenceValue(List<StravaEvidencePoint> points, String metric) {
+  for (final point in points) {
+    if (point.metric == metric) return point.value;
+  }
+  return null;
 }
 
 List<StravaEvidencePoint> _buildTrainingBase({
@@ -409,8 +609,8 @@ StravaPaceZone _paceZoneFromBase({
 
 List<StravaGuardrail> _buildRecoveryGuardrails({
   required AthleteSummary summary,
-  required StravaDataConfidence dataConfidence,
   required List<StravaSummaryActivity> recentRuns,
+  required bool hasPaceEvidence,
 }) {
   final candidateGuardrails = <StravaGuardrail>[];
 
@@ -459,13 +659,14 @@ List<StravaGuardrail> _buildRecoveryGuardrails({
   }
 
   final paceSamples = recentRuns
-      .where((activity) => activity.distanceKm >= 1)
+      .where(
+        (activity) =>
+            activity.distanceKm >= 1 &&
+            activity.averageSpeedMetersPerSecond > 0,
+      )
       .toList(growable: false);
-  final paceUncertain =
-      paceSamples.length < 6 || paceSamples.length != recentRuns.length;
-  if (paceUncertain &&
-      paceSamples.isNotEmpty &&
-      dataConfidence != StravaDataConfidence.high) {
+  final paceUncertain = !hasPaceEvidence || paceSamples.length < 6;
+  if (paceUncertain && recentRuns.isNotEmpty) {
     candidateGuardrails.add(
       const StravaGuardrail(
         priority: 2,
@@ -476,8 +677,7 @@ List<StravaGuardrail> _buildRecoveryGuardrails({
     );
   }
 
-  if (dataConfidence == StravaDataConfidence.limited &&
-      candidateGuardrails.isEmpty) {
+  if (recentRuns.isEmpty && candidateGuardrails.isEmpty) {
     candidateGuardrails.add(
       const StravaGuardrail(
         priority: 0,
@@ -642,17 +842,17 @@ StravaTerrainProfile _deriveTerrainProfile(
 }
 
 StravaPlanFocus _buildPlanFocus({
-  required StravaDataConfidence dataConfidence,
   required AthleteSummary summary,
   required List<StravaGuardrail> guardrails,
+  required bool hasUsableRunHistory,
+  required bool hasPaceEvidence,
   required bool hasTerrainEvidence,
   required bool hasRaceTargets,
 }) {
-  if (dataConfidence == StravaDataConfidence.limited) {
+  if (!hasUsableRunHistory) {
     return const StravaPlanFocus(
       category: 'focus_data_collection',
-      summary:
-          'Collect more consistent runs before Strava-derived target setting.',
+      summary: 'Add a valid run before using Strava for plan evidence.',
     );
   }
 
@@ -664,9 +864,7 @@ StravaPlanFocus _buildPlanFocus({
     );
   }
 
-  if (dataConfidence == StravaDataConfidence.high &&
-      hasTerrainEvidence &&
-      hasRaceTargets) {
+  if (hasPaceEvidence && hasTerrainEvidence && hasRaceTargets) {
     return const StravaPlanFocus(
       category: 'focus_threshold_and_endurance',
       summary:
@@ -811,6 +1009,19 @@ DateTime? _mostRecentDate(List<StravaSummaryActivity> activities) {
 
 DateTime _dateOnly(DateTime value) =>
     DateTime.utc(value.year, value.month, value.day);
+
+DateTime _mondayOf(DateTime date) {
+  final normalizedDate = _dateOnly(date);
+  return normalizedDate.subtract(Duration(days: normalizedDate.weekday - 1));
+}
+
+double? _median(List<double> values) {
+  if (values.isEmpty) return null;
+  final sorted = [...values]..sort();
+  final middle = sorted.length ~/ 2;
+  if (sorted.length.isOdd) return sorted[middle];
+  return (sorted[middle - 1] + sorted[middle]) / 2;
+}
 
 class _PaceSample {
   const _PaceSample({required this.date, required this.paceSecPerKm});

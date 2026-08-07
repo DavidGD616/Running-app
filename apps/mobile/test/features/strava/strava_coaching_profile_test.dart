@@ -45,6 +45,26 @@ void main() {
       expect(restored.paceZones.recovery.paceMaxSecPerKm, isNull);
     });
 
+    test(
+      'legacy snapshots infer usable history without new evidence fields',
+      () {
+        final json = _strongProfile().toJson()
+          ..remove('hasUsableRunHistory')
+          ..remove('currentBase')
+          ..remove('recentState')
+          ..remove('experience')
+          ..remove('hasPaceEvidence');
+
+        final restored = StravaCoachingProfile.fromJson(json);
+
+        expect(restored.hasUsableRunHistory, isTrue);
+        expect(restored.currentBase, isEmpty);
+        expect(restored.recentState, isEmpty);
+        expect(restored.experience, isEmpty);
+        expect(restored.dataConfidence, StravaDataConfidence.high);
+      },
+    );
+
     test('individual model round-trips are stable', () {
       final provenance = _provenance(
         confidence: StravaDataConfidence.high,
