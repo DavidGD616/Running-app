@@ -167,7 +167,8 @@ class _CurrentFitnessScreenState extends ConsumerState<CurrentFitnessScreen> {
         !widget.isEditingPlanInfo &&
         onboardingDraft.fitness.fitnessSource ==
             OnboardingValues.fitnessSourceStrava &&
-        onboardingDraft.fitness.stravaInsufficientData == false;
+        onboardingDraft.fitness.stravaCoachingProfile?.hasUsableRunHistory ==
+            true;
 
     if (shouldSkipScreen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
