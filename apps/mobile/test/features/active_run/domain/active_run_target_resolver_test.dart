@@ -52,6 +52,48 @@ void main() {
       expect(target?.zone, TargetZone.interval);
     });
 
+    test('does not derive race pace for an explicitly effort-only target', () {
+      final target = resolver.resolve(
+        currentBlockTarget: const WorkoutTarget.effort(
+          TargetZone.racePace,
+          effortCue: 'Controlled rhythm by feel.',
+        ),
+        blockRole: PaceGuidanceBlockRole.work,
+        fallbackTarget: const WorkoutTarget.pace(
+          TargetZone.racePace,
+          paceMinSecPerKm: 295,
+          paceMaxSecPerKm: 305,
+        ),
+        paceZones: paceZones,
+      );
+
+      expect(target, isNull);
+    });
+
+    test('does not derive pace from an effort-only fallback target', () {
+      final target = resolver.resolve(
+        currentBlockTarget: null,
+        blockRole: null,
+        fallbackTarget: const WorkoutTarget.effort(TargetZone.racePace),
+        paceZones: paceZones,
+      );
+
+      expect(target, isNull);
+    });
+
+    test('uses race pace zone for a zone-only pace target', () {
+      final target = resolver.resolve(
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.racePace),
+        blockRole: PaceGuidanceBlockRole.work,
+        fallbackTarget: null,
+        paceZones: paceZones,
+      );
+
+      expect(target?.paceMinSecPerKm, 295);
+      expect(target?.paceMaxSecPerKm, 305);
+      expect(target?.zone, TargetZone.racePace);
+    });
+
     test('uses strides pace zone while keeping interval target zone', () {
       final target = resolver.resolve(
         currentBlockTarget: const WorkoutTarget.pace(TargetZone.interval),
@@ -67,7 +109,7 @@ void main() {
 
     test('uses recovery pace zone instead of interval fallback', () {
       final target = resolver.resolve(
-        currentBlockTarget: const WorkoutTarget.effort(TargetZone.recovery),
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.recovery),
         blockRole: PaceGuidanceBlockRole.recovery,
         fallbackTarget: const WorkoutTarget.pace(
           TargetZone.interval,
@@ -84,7 +126,7 @@ void main() {
 
     test('warm-up role uses easy pace zone over mismatched block zone', () {
       final target = resolver.resolve(
-        currentBlockTarget: const WorkoutTarget.effort(TargetZone.interval),
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.interval),
         blockRole: PaceGuidanceBlockRole.warmUp,
         fallbackTarget: null,
         paceZones: paceZones,
@@ -97,7 +139,7 @@ void main() {
 
     test('cool-down role uses easy pace zone over recovery block zone', () {
       final target = resolver.resolve(
-        currentBlockTarget: const WorkoutTarget.effort(TargetZone.recovery),
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.recovery),
         blockRole: PaceGuidanceBlockRole.coolDown,
         fallbackTarget: null,
         paceZones: paceZones,
@@ -110,7 +152,7 @@ void main() {
 
     test('does not use mismatched fallback when pace zones are missing', () {
       final target = resolver.resolve(
-        currentBlockTarget: const WorkoutTarget.effort(TargetZone.recovery),
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.recovery),
         blockRole: PaceGuidanceBlockRole.recovery,
         fallbackTarget: const WorkoutTarget.pace(
           TargetZone.interval,
@@ -125,7 +167,7 @@ void main() {
 
     test('uses same-zone fallback when pace zones are missing', () {
       final target = resolver.resolve(
-        currentBlockTarget: const WorkoutTarget.effort(TargetZone.easy),
+        currentBlockTarget: const WorkoutTarget.pace(TargetZone.easy),
         blockRole: PaceGuidanceBlockRole.work,
         fallbackTarget: const WorkoutTarget.pace(
           TargetZone.easy,

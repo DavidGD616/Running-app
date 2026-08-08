@@ -852,7 +852,7 @@ ${raceDateGuidance}
 
 ${planStartDateGuidance(profileData)}
 
-All session workoutTarget and zone pace values must be numeric seconds-per-kilometre integers (e.g., 360, not strings like "6:00/km").
+Pace workoutTarget and zone pace values must be numeric seconds-per-kilometre integers (e.g., 360, not strings like "6:00/km"). For effort-first workoutTarget entries, set both pace values to null.
 
 ${coachLanguageInstruction(locale)}
 

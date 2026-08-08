@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:running_app/features/strava/domain/models/strava_coaching_profile.dart';
 import 'package:running_app/features/training_plan/domain/models/session_type.dart';
 import 'package:running_app/features/training_plan/domain/models/training_session.dart';
 import 'package:running_app/features/training_plan/domain/models/workout_step.dart';
@@ -14,8 +15,9 @@ void main() {
 
   Future<_PresenterArtifacts> buildArtifacts(
     WidgetTester tester,
-    TrainingSession session,
-  ) async {
+    TrainingSession session, {
+    StravaPaceZones? paceZones,
+  }) async {
     late WorkoutGuidancePresenter presenter;
     late WorkoutGuidance guidance;
     late AppLocalizations l10n;
@@ -36,6 +38,7 @@ void main() {
             presenter = WorkoutGuidancePresenter(
               l10n: l10n,
               unitSystem: UnitSystem.km,
+              paceZones: paceZones,
             );
             guidance = presenter.fromTrainingSession(session);
             return const SizedBox.shrink();
@@ -81,6 +84,49 @@ void main() {
       );
     },
   );
+
+  testWidgets('effort-only target does not fall back to a zone pace', (
+    tester,
+  ) async {
+    const target = WorkoutTarget.effort(
+      TargetZone.racePace,
+      effortCue: 'Controlled rhythm by feel.',
+    );
+    final session = TrainingSession(
+      id: 'effort-only-race-rhythm',
+      date: DateTime(2026, 6, 11),
+      type: SessionType.racePaceRun,
+      status: SessionStatus.completed,
+      weekNumber: 4,
+      durationMinutes: 30,
+      workoutTarget: target,
+    );
+
+    final artifacts = await buildArtifacts(
+      tester,
+      session,
+      paceZones: const StravaPaceZones(
+        recovery: StravaPaceZone(),
+        easy: StravaPaceZone(),
+        longRun: StravaPaceZone(),
+        steady: StravaPaceZone(),
+        tempo: StravaPaceZone(),
+        threshold: StravaPaceZone(),
+        racePace: StravaPaceZone(paceMinSecPerKm: 315, paceMaxSecPerKm: 330),
+        intervals: StravaPaceZone(),
+        strides: StravaPaceZone(),
+      ),
+    );
+
+    expect(
+      artifacts.presenter.targetGuidance(target),
+      artifacts.l10n.workoutGuidanceEffortOnly(
+        artifacts.l10n.workoutGuidanceZoneRacePace,
+        'Controlled rhythm by feel.',
+      ),
+    );
+    expect(artifacts.guidance.effortGuideRows.single.pace, isNull);
+  });
 
   testWidgets(
     'repeat with targeted work child uses child target guidance and avoids fallback',

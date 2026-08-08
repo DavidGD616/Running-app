@@ -472,10 +472,22 @@ export const WorkoutTargetSchema = z.object({
   schemaVersion: z.number().int().positive(),
   type: z.enum(["pace", "effort", "heartRate"]),
   zone: TargetZoneSchema,
-  paceMinSecPerKm: PaceValueSchema,
-  paceMaxSecPerKm: PaceValueSchema,
+  paceMinSecPerKm: PaceValueSchema.nullable(),
+  paceMaxSecPerKm: PaceValueSchema.nullable(),
   effortCue: z.string().optional(),
 }).superRefine((target, ctx) => {
+  if (
+    target.type === "pace" &&
+    (target.paceMinSecPerKm == null || target.paceMaxSecPerKm == null)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pace workout targets require both pace values.",
+      path: [
+        target.paceMinSecPerKm == null ? "paceMinSecPerKm" : "paceMaxSecPerKm",
+      ],
+    });
+  }
   if (
     target.paceMinSecPerKm != null &&
     target.paceMaxSecPerKm != null &&
@@ -949,8 +961,8 @@ export const trainingPlanResponseJsonSchema = {
                   "longRun",
                 ],
               },
-              paceMinSecPerKm: { type: "integer", minimum: 1 },
-              paceMaxSecPerKm: { type: "integer", minimum: 1 },
+              paceMinSecPerKm: { type: ["integer", "null"], minimum: 1 },
+              paceMaxSecPerKm: { type: ["integer", "null"], minimum: 1 },
               effortCue: { type: "string" },
             },
             required: [

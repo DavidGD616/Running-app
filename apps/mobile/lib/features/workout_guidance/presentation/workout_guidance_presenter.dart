@@ -397,7 +397,7 @@ class WorkoutGuidancePresenter {
     final cue = target.effortCue?.trim().isNotEmpty == true
         ? target.effortCue!.trim()
         : _zoneCue(target.zone);
-    final pace = _paceRangeForTarget(target) ?? _paceRangeForZone(target.zone);
+    final pace = _paceRangeForGuidanceTarget(target);
     if (pace == null) {
       return l10n.workoutGuidanceEffortOnly(label, cue);
     }
@@ -420,7 +420,7 @@ class WorkoutGuidancePresenter {
       cue: target.effortCue?.trim().isNotEmpty == true
           ? target.effortCue!.trim()
           : _beginnerCue(target.zone),
-      pace: _paceRangeForTarget(target) ?? _paceRangeForZone(target.zone),
+      pace: _paceRangeForGuidanceTarget(target),
       feel: _zoneLabel(target.zone),
     );
   }
@@ -470,8 +470,7 @@ class WorkoutGuidancePresenter {
     if (workTarget != null) {
       rows.add(_beginnerCue(workTarget.zone, target: workTarget));
       rows.add(l10n.workoutGuidanceFastPart(_zoneLabel(workTarget.zone)));
-      final pace =
-          _paceRangeForTarget(workTarget) ?? _paceRangeForZone(workTarget.zone);
+      final pace = _paceRangeForGuidanceTarget(workTarget);
       if (pace != null) rows.add(l10n.workoutGuidancePaceDetail(pace));
     }
 
@@ -489,7 +488,7 @@ class WorkoutGuidancePresenter {
     final rows = <String>[];
     rows.add(_beginnerCue(target.zone, target: target));
     rows.add(l10n.workoutGuidanceFeelDetail(_zoneLabel(target.zone)));
-    final pace = _paceRangeForTarget(target) ?? _paceRangeForZone(target.zone);
+    final pace = _paceRangeForGuidanceTarget(target);
     if (pace != null) rows.add(l10n.workoutGuidancePaceDetail(pace));
     return rows;
   }
@@ -595,6 +594,14 @@ class WorkoutGuidancePresenter {
 
   String? _paceRangeForTarget(WorkoutTarget target) {
     return _paceRangeText(target.paceMinSecPerKm, target.paceMaxSecPerKm);
+  }
+
+  String? _paceRangeForGuidanceTarget(WorkoutTarget target) {
+    final targetPace = _paceRangeForTarget(target);
+    if (targetPace != null || target.type == TargetType.effort) {
+      return targetPace;
+    }
+    return _paceRangeForZone(target.zone);
   }
 
   String? _paceRangeText(int? min, int? max) {

@@ -9,6 +9,7 @@ import 'package:running_app/features/active_run/domain/models/run_track_point.da
 import 'package:running_app/features/active_run/presentation/active_run_controller.dart';
 import 'package:running_app/features/active_run/presentation/location_tracker_provider.dart';
 import 'package:running_app/features/pre_run/presentation/run_flow_context.dart';
+import 'package:running_app/features/strava/domain/models/strava_coaching_profile.dart';
 import 'package:running_app/features/training_plan/domain/models/session_type.dart';
 import 'package:running_app/features/training_plan/domain/models/workout_step.dart';
 import 'package:running_app/features/training_plan/domain/models/workout_target.dart';
@@ -79,6 +80,18 @@ RunFlowSessionContext createTestSession() {
     coolDownMinutes: 5,
   );
 }
+
+const _racePaceZones = StravaPaceZones(
+  recovery: StravaPaceZone(),
+  easy: StravaPaceZone(),
+  longRun: StravaPaceZone(),
+  steady: StravaPaceZone(),
+  tempo: StravaPaceZone(),
+  threshold: StravaPaceZone(),
+  racePace: StravaPaceZone(paceMinSecPerKm: 295, paceMaxSecPerKm: 305),
+  intervals: StravaPaceZone(),
+  strides: StravaPaceZone(),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -375,6 +388,53 @@ void main() {
 
       final state = container.read(activeRunControllerProvider);
       expect(state.gpsStatus, GpsStatus.acquiring);
+    });
+
+    test('effort-only race targets do not resolve to live numeric pace', () {
+      container = ProviderContainer(
+        overrides: [
+          locationTrackerProvider.overrideWith((ref) => fakeTracker),
+          clockProvider.overrideWith(
+            (ref) =>
+                () => fakeClock.now,
+          ),
+        ],
+      );
+      final session = RunFlowSessionContext(
+        sessionId: 'effort-race-rhythm',
+        sessionDate: DateTime(2026, 4, 25),
+        sessionType: SessionType.racePaceRun,
+        weekNumber: 1,
+        workoutTarget: const WorkoutTarget.effort(
+          TargetZone.racePace,
+          effortCue: 'Controlled rhythm by feel.',
+        ),
+        workoutSteps: const [],
+        supplementalType: null,
+        isRunSession: true,
+        distanceKm: 5.0,
+        durationMinutes: 30,
+        elevationGainMeters: null,
+        intervalReps: null,
+        intervalRepDistanceMeters: null,
+        intervalRecoverySeconds: null,
+        warmUpMinutes: null,
+        coolDownMinutes: null,
+        paceZones: _racePaceZones,
+      );
+
+      final controller = container.read(activeRunControllerProvider.notifier);
+      controller.start(
+        ActiveRunStartInput(
+          session: session,
+          checkIn: null,
+          timerOnlyMode: false,
+        ),
+      );
+
+      final state = container.read(activeRunControllerProvider);
+      expect(state.currentBlock?.target?.type, TargetType.effort);
+      expect(state.resolvedTarget, isNull);
     });
 
     test('start with null session sets error', () {

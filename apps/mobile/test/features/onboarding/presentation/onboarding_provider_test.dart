@@ -339,21 +339,27 @@ void main() {
       );
       expect(guardrailJson['priority'], 1);
       expect(guardrailJson['category'], 'recovery_spacing');
-      expect(guardrailJson.containsKey('message'), isFalse);
+      expect(
+        guardrailJson['message'],
+        'Keep at least one easy day between hard sessions.',
+      );
       final planFocusJson = Map<String, dynamic>.from(
         coachingJson['planFocus'] as Map,
       );
       expect(planFocusJson['category'], 'focus_threshold_durability');
-      expect(planFocusJson.containsKey('summary'), isFalse);
+      expect(
+        planFocusJson['summary'],
+        'Build consistency and threshold durability.',
+      );
       expect(fitnessJson.containsKey('activities'), isFalse);
       expect(rawDraft.contains('Morning Run'), isFalse);
       expect(
         rawDraft.contains('Keep at least one easy day between hard sessions.'),
-        isFalse,
+        isTrue,
       );
       expect(
         rawDraft.contains('Build consistency and threshold durability.'),
-        isFalse,
+        isTrue,
       );
 
       final restoredDraft = RunnerProfileDraft.fromJson(draftJson);

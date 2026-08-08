@@ -125,16 +125,18 @@ export function buildWorkoutSteps(
     session.type === "recoveryRun" ||
     session.type === "longRun"
   ) {
+    const zone = session.type === "recoveryRun"
+      ? resolveTargetZone(session, "recovery")
+      : session.type === "longRun"
+      ? resolveTargetZone(session, "longRun")
+      : resolveTargetZone(session, "easy");
     appendSingleWorkBlock(
       steps,
-      session.type === "recoveryRun"
-        ? resolveTargetZone(session, "recovery")
-        : session.type === "longRun"
-        ? resolveTargetZone(session, "longRun")
-        : resolveTargetZone(session, "easy"),
+      zone,
       mainWorkMinutes(session, strideBlockSeconds),
       mainDistanceMeters,
       paceZones,
+      mainTargetForSession(session, zone, paceZones),
     );
   } else if (session.type === "progressionRun") {
     const rawMainMinutes = mainWorkMinutes(session, strideBlockSeconds);
@@ -149,12 +151,14 @@ export function buildWorkoutSteps(
       : null;
 
     for (let index = 0; index < PROGRESSION_ZONES.length; index++) {
+      const zone = PROGRESSION_ZONES[index];
       appendSingleWorkBlock(
         steps,
-        PROGRESSION_ZONES[index],
+        zone,
         durationBuckets?.[index] ?? null,
         distanceBuckets?.[index] ?? null,
         paceZones,
+        mainTargetForSession(session, zone, paceZones),
       );
     }
   } else if (
@@ -162,16 +166,18 @@ export function buildWorkoutSteps(
     session.type === "thresholdRun" ||
     session.type === "racePaceRun"
   ) {
+    const zone = session.type === "tempoRun"
+      ? resolveTargetZone(session, "tempo")
+      : session.type === "thresholdRun"
+      ? resolveTargetZone(session, "threshold")
+      : resolveTargetZone(session, "racePace");
     appendSingleWorkBlock(
       steps,
-      session.type === "tempoRun"
-        ? resolveTargetZone(session, "tempo")
-        : session.type === "thresholdRun"
-        ? resolveTargetZone(session, "threshold")
-        : resolveTargetZone(session, "racePace"),
+      zone,
       mainWorkMinutes(session, strideBlockSeconds),
       mainDistanceMeters,
       paceZones,
+      mainTargetForSession(session, zone, paceZones),
     );
   }
 
@@ -218,6 +224,7 @@ function appendIntervalOrQualityBlock(
     session.intervalRepDistanceMeters,
   );
   const workZone = resolveTargetZone(session, fallbackZone);
+  const mainTarget = mainTargetForSession(session, workZone, paceZones);
 
   if (intervalReps != null && intervalRepDistanceMeters != null) {
     steps.push({
@@ -226,7 +233,7 @@ function appendIntervalOrQualityBlock(
       steps: [
         {
           kind: "work",
-          target: makeTarget(workZone, paceZones),
+          target: mainTarget,
           distanceMeters: intervalRepDistanceMeters,
         },
         {
@@ -246,6 +253,7 @@ function appendIntervalOrQualityBlock(
     mainWorkMinutes(session, strideBlockSeconds),
     distanceMeters,
     paceZones,
+    mainTarget,
   );
 }
 
@@ -255,15 +263,32 @@ function appendSingleWorkBlock(
   durationMinutes: number | null,
   distanceMeters: number | null,
   paceZones?: StravaPaceZones | null,
+  targetOverride?: WorkoutStepTarget,
 ): void {
   steps.push({
     kind: "work",
-    target: makeTarget(zone, paceZones),
+    target: targetOverride ?? makeTarget(zone, paceZones),
     durationMs: durationMinutes != null
       ? durationMinutes * ONE_MINUTE_MS
       : null,
     distanceMeters: durationMinutes == null ? distanceMeters ?? null : null,
   });
+}
+
+function mainTargetForSession(
+  session: GeneratedSession,
+  zone: TargetZone,
+  paceZones?: StravaPaceZones | null,
+): WorkoutStepTarget {
+  const workoutTarget = session.workoutTarget;
+  if (
+    workoutTarget?.type === "effort" &&
+    workoutTarget.paceMinSecPerKm == null &&
+    workoutTarget.paceMaxSecPerKm == null
+  ) {
+    return { type: "effort", zone };
+  }
+  return makeTarget(zone, paceZones);
 }
 
 function makeTarget(

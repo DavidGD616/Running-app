@@ -757,7 +757,7 @@ Deno.test("trainingPlanResponseJsonSchema keeps raceDayExecution non-nullable", 
   );
 });
 
-Deno.test("trainingPlanResponseJsonSchema requires numeric pace fields", () => {
+Deno.test("trainingPlanResponseJsonSchema permits nullable effort pace fields", () => {
   const sessionsSchema = (
     trainingPlanResponseJsonSchema.properties as {
       sessions: { items: { properties: Record<string, unknown> } };
@@ -770,8 +770,14 @@ Deno.test("trainingPlanResponseJsonSchema requires numeric pace fields", () => {
       paceMaxSecPerKm: { type: string | string[] };
     };
   };
-  assert.equal(workoutTarget.properties.paceMinSecPerKm.type, "integer");
-  assert.equal(workoutTarget.properties.paceMaxSecPerKm.type, "integer");
+  assert.deepEqual(workoutTarget.properties.paceMinSecPerKm.type, [
+    "integer",
+    "null",
+  ]);
+  assert.deepEqual(workoutTarget.properties.paceMaxSecPerKm.type, [
+    "integer",
+    "null",
+  ]);
   assert.ok(
     workoutTarget.required?.includes("paceMinSecPerKm"),
     "workoutTarget.required should include paceMinSecPerKm",

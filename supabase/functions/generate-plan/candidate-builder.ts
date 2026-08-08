@@ -8,6 +8,7 @@ import {
 import {
   addStrideDefaults,
   avoidHardDayTraining,
+  clearUnsupportedEffortRacePaceValues,
   detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
   dropSessionsBeforePlanStartDate,
@@ -89,6 +90,14 @@ export async function buildCandidatePlan({
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
+
+  generatedPlan = {
+    ...generatedPlan,
+    sessions: clearUnsupportedEffortRacePaceValues(
+      generatedPlan.sessions,
+      coachingBrief,
+    ),
+  };
 
   const briefViolations = validateGeneratedPlanAgainstCoachingBrief(
     generatedPlan,

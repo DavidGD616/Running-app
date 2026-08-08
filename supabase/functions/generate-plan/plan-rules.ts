@@ -3303,8 +3303,9 @@ function trainingDayCue(
       es: "Movido a tu día preferido para la tirada larga.",
     },
     movedForSpacing: {
-      en: "Moved to keep hard training days spaced safely.",
-      es: "Movido para separar mejor los días duros de entrenamiento.",
+      en: "Moved to give your harder sessions more recovery room.",
+      es:
+        "Movido para dar más margen de recuperación entre tus sesiones más exigentes.",
     },
     restDayAdded: {
       en: "Rest day added to match your selected training days.",
@@ -3322,8 +3323,9 @@ function trainingDayCue(
         "Carrera suave añadida para respetar tus días de entrenamiento seleccionados.",
     },
     adjustedForSpacing: {
-      en: "Adjusted to keep hard training days spaced safely.",
-      es: "Ajustado para separar mejor los días duros de entrenamiento.",
+      en: "Adjusted to give your harder sessions more recovery room.",
+      es:
+        "Ajustado para dar más margen de recuperación entre tus sesiones más exigentes.",
     },
     adjustedForPhase: {
       en: "Adjusted to match phase-appropriate training.",
@@ -4493,6 +4495,50 @@ export function unsupportedCoachingBriefReason(
   return null;
 }
 
+export function clearUnsupportedEffortRacePaceValues(
+  sessions: readonly GeneratedSession[],
+  coachingBrief: CoachingBrief,
+): GeneratedSession[] {
+  if (
+    coachingBrief.ambitiousTarget.supported ||
+    coachingBrief.evidenceTarget.supported
+  ) {
+    return [...sessions];
+  }
+
+  const unsupportedAmbitiousTargetText = unsupportedAmbitiousTargetPattern(
+    coachingBrief,
+  );
+  return sessions.map((session) => {
+    const usesRacePaceTarget = session.type === "racePaceRun" ||
+      session.targetZone === "racePace" ||
+      session.workoutTarget?.zone === "racePace";
+    const workoutTarget = session.workoutTarget;
+    const mentionsUnsupportedTarget = usesRacePaceTarget &&
+      unsupportedAmbitiousTargetText != null &&
+      textMatchesTarget(
+        [session.coachNote, workoutTarget?.effortCue],
+        unsupportedAmbitiousTargetText,
+      );
+    if (
+      !usesRacePaceTarget ||
+      workoutTarget?.type !== "effort" ||
+      mentionsUnsupportedTarget
+    ) {
+      return session;
+    }
+
+    return {
+      ...session,
+      workoutTarget: {
+        ...workoutTarget,
+        paceMinSecPerKm: null,
+        paceMaxSecPerKm: null,
+      },
+    };
+  });
+}
+
 export function validateGeneratedPlanAgainstCoachingBrief(
   plan: Pick<GeneratedPlan, "totalWeeks" | "sessions" | "raceGuidance">,
   coachingBrief: CoachingBrief,
@@ -4579,15 +4625,21 @@ export function validateGeneratedPlanAgainstCoachingBrief(
       const usesRacePaceTarget = session.type === "racePaceRun" ||
         session.targetZone === "racePace" ||
         session.workoutTarget?.zone === "racePace";
-      const drivesFromUnsupportedTarget = usesRacePaceTarget &&
+      const requiresEvidenceBackedRacePace = usesRacePaceTarget &&
         !coachingBrief.evidenceTarget.supported;
-      const mentionsUnsupportedTarget =
+      const isEffortLedRaceRhythm = session.workoutTarget?.type === "effort" &&
+        session.workoutTarget.paceMinSecPerKm == null &&
+        session.workoutTarget.paceMaxSecPerKm == null;
+      const mentionsUnsupportedTarget = usesRacePaceTarget &&
         unsupportedAmbitiousTargetText != null &&
         textMatchesTarget(
           [session.coachNote, session.workoutTarget?.effortCue],
           unsupportedAmbitiousTargetText,
         );
-      if (!drivesFromUnsupportedTarget && !mentionsUnsupportedTarget) {
+      if (
+        (!requiresEvidenceBackedRacePace || isEffortLedRaceRhythm) &&
+        !mentionsUnsupportedTarget
+      ) {
         continue;
       }
       violations.push({

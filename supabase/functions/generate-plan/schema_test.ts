@@ -504,6 +504,29 @@ Deno.test("GeneratedPlanSchema rejects workoutTarget prose-only pace values", ()
   }, /invalid_type/);
 });
 
+Deno.test("GeneratedPlanSchema permits effort targets without pace values", () => {
+  const effortOnly = JSON.parse(JSON.stringify(generatedPlan));
+  effortOnly.sessions[0].workoutTarget.type = "effort";
+  effortOnly.sessions[0].workoutTarget.paceMinSecPerKm = null;
+  effortOnly.sessions[0].workoutTarget.paceMaxSecPerKm = null;
+
+  const parsed = GeneratedPlanSchema.parse(effortOnly);
+
+  assert.equal(parsed.sessions[0].workoutTarget?.type, "effort");
+  assert.equal(parsed.sessions[0].workoutTarget?.paceMinSecPerKm, null);
+  assert.equal(parsed.sessions[0].workoutTarget?.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace targets without both pace values", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.sessions[0].workoutTarget.paceMinSecPerKm = null;
+  invalid.sessions[0].workoutTarget.paceMaxSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Pace workout targets require both pace values/);
+});
+
 Deno.test("GeneratedPlanSchema rejects pace minima above maxima", () => {
   const invalid = JSON.parse(JSON.stringify(generatedPlan));
   invalid.sessions[0].workoutTarget.paceMinSecPerKm = 500;
