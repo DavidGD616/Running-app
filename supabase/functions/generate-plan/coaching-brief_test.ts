@@ -11,6 +11,8 @@ Deno.test("race-ready 10K with close Strava evidence uses sharpening and taper",
       schedule: { trainingDays: 4 },
       stravaCoachingProfile: {
         dataConfidence: "high",
+        hasUsableRunHistory: true,
+        hasPaceEvidence: true,
         trainingBase: [
           {
             metric: "training_base_weekly_km",
@@ -303,6 +305,147 @@ Deno.test("empty high-confidence Strava profile falls back to manual confidence"
   assert.equal(brief.confidence, "limited");
   assert.notEqual(brief.source, "strava");
   assert.notEqual(brief.confidence, "high");
+});
+
+Deno.test("usable sparse Strava evidence remains authoritative over manual buckets", () => {
+  const brief = buildCoachingBrief({
+    startDate: new Date("2026-06-01T00:00:00Z"),
+    raceDate: new Date("2026-08-10T00:00:00Z"),
+    requestedRaceType: "10K",
+    profileData: {
+      goal: { race: "race_10k" },
+      schedule: { trainingDays: 3 },
+      stravaCoachingProfile: {
+        dataConfidence: "limited",
+        hasUsableRunHistory: true,
+        hasPaceEvidence: false,
+        currentBase: [
+          {
+            metric: "current_base_median_weekly_km",
+            value: 8,
+            unit: "km_per_week",
+            date: "2026-05-31",
+          },
+          {
+            metric: "current_base_median_runs_per_week",
+            value: 1,
+            unit: "runs_per_week",
+            date: "2026-05-31",
+          },
+          {
+            metric: "current_base_typical_long_run_km",
+            value: 8,
+            unit: "km",
+            date: "2026-05-31",
+          },
+        ],
+        recentState: [
+          {
+            metric: "recent_state_volume_to_base_ratio",
+            value: 0.25,
+            unit: "ratio",
+            date: "2026-06-01",
+          },
+        ],
+      },
+      manualFitness: {
+        weeklyVolume: "weekly_volume_6",
+        longestRun: "longest_run_6",
+        benchmark: "benchmark_skip",
+      },
+    },
+  });
+
+  assert.equal(brief.source, "strava");
+  assert.equal(brief.currentVolumeKmPerWeek, 8);
+  assert.equal(brief.currentRunsPerWeek, 1);
+  assert.equal(brief.recentLongRunKm, 8);
+  assert.ok(
+    brief.constraints.some((constraint) =>
+      /effort and duration/i.test(constraint)
+    ),
+  );
+  assert.ok(
+    brief.constraints.some((constraint) =>
+      /first block stays conservative/i.test(constraint)
+    ),
+  );
+});
+
+Deno.test("a zero completed-week base falls back to sparse recent Strava facts", () => {
+  const brief = buildCoachingBrief({
+    startDate: new Date("2026-06-08T00:00:00Z"),
+    raceDate: new Date("2026-08-10T00:00:00Z"),
+    requestedRaceType: "10K",
+    profileData: {
+      goal: { race: "race_10k" },
+      schedule: { trainingDays: 3 },
+      stravaCoachingProfile: {
+        hasUsableRunHistory: true,
+        hasPaceEvidence: false,
+        currentBase: [
+          {
+            metric: "current_base_median_weekly_km",
+            value: 0,
+            unit: "km_per_week",
+            date: "2026-06-07",
+          },
+          {
+            metric: "current_base_median_runs_per_week",
+            value: 0,
+            unit: "runs_per_week",
+            date: "2026-06-07",
+          },
+          {
+            metric: "current_base_typical_long_run_km",
+            value: 0,
+            unit: "km",
+            date: "2026-06-07",
+          },
+        ],
+        trainingBase: [
+          {
+            metric: "training_base_weekly_km",
+            value: 2,
+            unit: "km_per_week",
+            date: "2026-06-08",
+          },
+          {
+            metric: "training_base_runs_per_week",
+            value: 0.3,
+            unit: "runs_per_week",
+            date: "2026-06-08",
+          },
+        ],
+        endurance: [
+          {
+            metric: "endurance_long_run_km",
+            value: 8,
+            unit: "km",
+            date: "2026-06-08",
+          },
+        ],
+        recentState: [
+          {
+            metric: "recent_state_most_recent_run_km",
+            value: 8,
+            unit: "km",
+            date: "2026-06-08",
+          },
+        ],
+      },
+      manualFitness: {
+        weeklyVolume: "weekly_volume_6",
+        longestRun: "longest_run_6",
+        benchmark: "benchmark_skip",
+      },
+    },
+  });
+
+  assert.equal(brief.source, "strava");
+  assert.equal(brief.currentVolumeKmPerWeek, 2);
+  assert.equal(brief.currentRunsPerWeek, 1);
+  assert.equal(brief.recentLongRunKm, 8);
 });
 
 Deno.test("normalizes standard races and marks custom races unsupported", () => {

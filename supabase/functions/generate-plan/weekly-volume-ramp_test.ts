@@ -612,7 +612,7 @@ Deno.test("normalizeWeeklyVolumeRamp is a no-op when athleteSummary is absent", 
   );
 });
 
-Deno.test("normalizeWeeklyVolumeRamp ignores summary flagged insufficientData", () => {
+Deno.test("normalizeWeeklyVolumeRamp uses factual summary volume despite legacy insufficientData", () => {
   const sessions = [
     ...week(1, 8, 12),
     ...week(2, 16, 24),
@@ -633,7 +633,7 @@ Deno.test("normalizeWeeklyVolumeRamp ignores summary flagged insufficientData", 
 
   assert.equal(
     weekVolume(result, 2),
-    40,
-    "weak/insufficient summary must not clamp the ramp",
+    22,
+    "factual summary volume should still clamp the ramp",
   );
 });

@@ -237,7 +237,7 @@ void main() {
     },
   );
 
-  test('keeps one sparse Strava run as usable evidence', () {
+  test('keeps one sparse timing-backed Strava run as usable evidence', () {
     final limitedProfile = buildStravaCoachingProfile(
       [
         _runLike(
@@ -260,9 +260,41 @@ void main() {
     expect(limitedProfile.currentBase, isNotEmpty);
     expect(limitedProfile.recentState, isNotEmpty);
     expect(limitedProfile.experience, isNotEmpty);
-    expect(limitedProfile.raceTargets, isEmpty);
+    expect(limitedProfile.raceTargets, isNotEmpty);
+    expect(
+      limitedProfile.raceTargets.single.confidence,
+      StravaDataConfidence.limited,
+    );
+    expect(
+      limitedProfile.raceTargets.single.evidence.single.metric,
+      'race_target_reference_effort',
+    );
     expect(limitedProfile.planFocus.category, isNot('focus_data_collection'));
     expect(limitedProfile.recoveryGuardrails, isNotEmpty);
+  });
+
+  test('keeps a distance-only Strava run as usable effort-first evidence', () {
+    final profile = buildStravaCoachingProfile(
+      [
+        StravaSummaryActivity(
+          distanceMeters: 5_000,
+          movingTimeSeconds: 0,
+          averageSpeedMetersPerSecond: 0,
+          startDate: now.subtract(const Duration(days: 3)),
+          type: 'Run',
+          sportType: 'Run',
+        ),
+      ],
+      now: now,
+      syncedAt: now,
+    );
+
+    expect(profile.dataConfidence, StravaDataConfidence.limited);
+    expect(profile.hasUsableRunHistory, isTrue);
+    expect(profile.provenance.runActivityCount, 1);
+    expect(profile.hasPaceEvidence, isFalse);
+    expect(profile.raceTargets, isEmpty);
+    expect(profile.planFocus.category, isNot('focus_data_collection'));
   });
 
   test('uses a one-run-per-week five-mile history as Strava evidence', () {

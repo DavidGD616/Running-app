@@ -1752,7 +1752,10 @@ Deno.test("normalizePeakLongRun raises 10K peak long run with strong Strava/mixe
     goal: { race: "race_10k" },
     fitness: {
       experience: "experience_intermediate",
-      stravaCoachingProfile: { dataConfidence: "high" },
+      stravaCoachingProfile: {
+        dataConfidence: "high",
+        hasUsableRunHistory: true,
+      },
     },
     schedule: { hardDays: [] },
   };
@@ -1845,7 +1848,10 @@ Deno.test(
       goal: { race: "race_10k" },
       fitness: {
         experience: "experience_intermediate",
-        stravaCoachingProfile: { dataConfidence: "high" },
+        stravaCoachingProfile: {
+          dataConfidence: "high",
+          hasUsableRunHistory: true,
+        },
       },
       schedule: { hardDays: [] },
     };
@@ -1888,7 +1894,7 @@ Deno.test(
 );
 
 Deno.test(
-  "normalizePeakLongRun does not raise above static table for low-confidence coaching evidence",
+  "normalizePeakLongRun uses usable Strava evidence despite a legacy limited score",
   () => {
     const sessions = [
       session({
@@ -1924,7 +1930,10 @@ Deno.test(
       goal: { race: "race_10k" },
       fitness: {
         experience: "experience_intermediate",
-        stravaCoachingProfile: { dataConfidence: "high" },
+        stravaCoachingProfile: {
+          dataConfidence: "high",
+          hasUsableRunHistory: true,
+        },
       },
       schedule: { hardDays: [] },
     };
@@ -1957,7 +1966,12 @@ Deno.test(
       s.weekNumber === 10 && s.type === "longRun"
     );
     assert.ok(peakLongRun, "peak phase longRun should exist");
-    assert.equal(peakLongRun!.distanceKm, 12);
+    assert.ok(
+      Math.abs((peakLongRun!.distanceKm ?? 0) - 14.85) < 0.01,
+      `expected evidence-aware target around 14.85km, got ${
+        peakLongRun!.distanceKm
+      }`,
+    );
   },
 );
 
@@ -2096,6 +2110,7 @@ Deno.test(
         experience: "experience_intermediate",
         stravaCoachingProfile: {
           dataConfidence: "high",
+          hasUsableRunHistory: true,
           recoveryGuardrails: [
             {
               category: "recovery_load_spike",
@@ -2107,6 +2122,7 @@ Deno.test(
       },
       stravaCoachingProfile: {
         dataConfidence: "high",
+        hasUsableRunHistory: true,
         recoveryGuardrails: [
           {
             category: "recovery_load_spike",
@@ -2193,7 +2209,10 @@ Deno.test("normalizePeakLongRun does not raise above static table for manual bri
     goal: { race: "race_10k" },
     fitness: {
       experience: "experience_intermediate",
-      stravaCoachingProfile: { dataConfidence: "high" },
+      stravaCoachingProfile: {
+        dataConfidence: "high",
+        hasUsableRunHistory: true,
+      },
     },
     schedule: { hardDays: [] },
   };

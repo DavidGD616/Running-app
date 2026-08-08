@@ -19,6 +19,7 @@ const professionalPlanInputStrava = {
   fitnessSource: "strava",
   stravaCoachingProfile: {
     dataConfidence: "high",
+    hasUsableRunHistory: true,
     terrain: "rolling",
     paceZones: {
       recovery: {},
@@ -244,7 +245,21 @@ Deno.test("GeneratePlanRequestSchema rejects strava source without strava profil
   }, /strava source requires stravaCoachingProfile/);
 });
 
-Deno.test("GeneratePlanRequestSchema rejects high-confidence strava plus manualFitness", () => {
+Deno.test("GeneratePlanRequestSchema rejects Strava source without usable run history", () => {
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        stravaCoachingProfile: {
+          ...professionalPlanInputStrava.stravaCoachingProfile,
+          hasUsableRunHistory: false,
+        },
+      },
+    });
+  }, /requires at least one usable running activity/);
+});
+
+Deno.test("GeneratePlanRequestSchema rejects Strava-led input plus manualFitness", () => {
   assert.throws(() => {
     GeneratePlanRequestSchema.parse({
       professionalPlanInput: {
@@ -260,7 +275,7 @@ Deno.test("GeneratePlanRequestSchema rejects high-confidence strava plus manualF
         },
       },
     });
-  }, /high-confidence Strava data cannot include manualFitness/);
+  }, /Strava-led input cannot include manualFitness/);
 });
 
 Deno.test("GeneratePlanRequestSchema rejects removed goal priority field", () => {
