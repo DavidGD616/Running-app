@@ -3,11 +3,32 @@ import { strict as assert } from "node:assert";
 Deno.env.set("STRAVA_STATE_SECRET", "test-state-secret-value");
 
 const {
+  buildDeepLink,
+  handleRequest,
   interpretNonceConsumption,
   selectDisconnectAccessToken,
   signState,
   verifyState,
 } = await import("./index.ts");
+
+Deno.test("buildDeepLink routes OAuth completion to the Strava web-auth callback", () => {
+  assert.equal(
+    buildDeepLink({ strava_status: "success" }),
+    "striviq://strava-callback?strava_status=success",
+  );
+});
+
+Deno.test("GET callback errors redirect to the Strava web-auth callback", async () => {
+  const response = await handleRequest(
+    new Request("https://example.supabase.co/functions/v1/strava-oauth"),
+  );
+
+  assert.equal(response.status, 302);
+  assert.equal(
+    response.headers.get("location"),
+    "striviq://strava-callback?strava_status=error&strava_error=missing_code_or_state",
+  );
+});
 
 Deno.test("interpretNonceConsumption: exactly one deleted row means consumed", () => {
   assert.equal(interpretNonceConsumption([{ nonce: "abc" }], null), true);
