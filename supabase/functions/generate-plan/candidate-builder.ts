@@ -44,6 +44,8 @@ export type CandidateProfile = Record<string, unknown> & {
   fitness?: Record<string, unknown>;
 };
 type ProfileShape = CandidateProfile;
+type StravaCoachingProfileSnapshot =
+  GeneratedPlan["stravaCoachingProfileSnapshot"];
 
 export type CandidatePlan = Omit<GeneratedPlan, "sessions"> & {
   id?: string;
@@ -107,14 +109,11 @@ export async function buildCandidatePlan({
   }
 
   const plannedWeeksCandidate = expectedWeeks ?? generatedPlan.totalWeeks;
-  const supportedSnapshot = pickStravaSnapshot(stravaSnapshotSource);
-  const parsedSnapshot = supportedSnapshot
-    ? sanitizeStravaSnapshot(supportedSnapshot)
-    : null;
-  if (
-    parsedSnapshot == null &&
-    generatedPlan.stravaCoachingProfileSnapshot == null
-  ) {
+  const resolvedStravaSnapshot = resolveStravaCoachingProfileSnapshot(
+    generatedPlan.stravaCoachingProfileSnapshot,
+    stravaSnapshotSource,
+  );
+  if (resolvedStravaSnapshot == null) {
     return new Response(
       JSON.stringify({
         error: "Plan generation failed",
@@ -154,8 +153,7 @@ export async function buildCandidatePlan({
     ambitiousTarget: coachingBrief.ambitiousTarget,
     confidence: coachingBrief.confidence,
     phaseStrategy: coachingBrief.phaseStrategy,
-    stravaCoachingProfileSnapshot: parsedSnapshot ??
-      generatedPlan.stravaCoachingProfileSnapshot,
+    stravaCoachingProfileSnapshot: resolvedStravaSnapshot,
   };
 
   const scheduleNormalizedSessions = normalizeTrainingDayCount(
@@ -503,6 +501,88 @@ function isRecord(value: unknown): value is CandidateProfile {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
+const COMPLETE_STRAVA_SNAPSHOT_KEYS = [
+  "dataConfidence",
+  "hasUsableRunHistory",
+  "hasPaceEvidence",
+  "terrain",
+  "provenance",
+  "trainingBase",
+  "endurance",
+  "speedMarkers",
+  "currentBase",
+  "recentState",
+  "experience",
+  "recoveryGuardrails",
+  "raceTargets",
+  "planFocus",
+  "paceZones",
+] as const;
+
+/**
+ * Resolve the plan snapshot without letting an older request payload downgrade
+ * the complete multi-horizon evidence returned by the model. Source snapshots
+ * remain a migration path for legacy model output, but must be complete and
+ * demonstrably fresher before they replace a complete model snapshot.
+ */
+export function resolveStravaCoachingProfileSnapshot(
+  modelSnapshot: unknown,
+  sourceSnapshot: unknown,
+): StravaCoachingProfileSnapshot | null {
+  const parsedModelSnapshot = sanitizeStravaSnapshot(modelSnapshot);
+  const parsedSourceSnapshot = sanitizeStravaSnapshot(sourceSnapshot);
+
+  if (parsedModelSnapshot == null) return parsedSourceSnapshot;
+  if (parsedSourceSnapshot == null) return parsedModelSnapshot;
+
+  if (shouldUseSourceSnapshot(parsedSourceSnapshot, parsedModelSnapshot)) {
+    return { ...parsedModelSnapshot, ...parsedSourceSnapshot };
+  }
+
+  if (isCompleteStravaSnapshot(parsedModelSnapshot)) {
+    return { ...parsedSourceSnapshot, ...parsedModelSnapshot };
+  }
+
+  // Preserve the legacy source-first behavior when neither snapshot satisfies
+  // the current complete response contract.
+  return { ...parsedModelSnapshot, ...parsedSourceSnapshot };
+}
+
+function shouldUseSourceSnapshot(
+  sourceSnapshot: StravaCoachingProfileSnapshot,
+  modelSnapshot: StravaCoachingProfileSnapshot,
+): boolean {
+  if (!isCompleteStravaSnapshot(sourceSnapshot)) return false;
+  if (!isCompleteStravaSnapshot(modelSnapshot)) return true;
+
+  const sourceDataThroughMs = snapshotDataThroughMs(sourceSnapshot);
+  const modelDataThroughMs = snapshotDataThroughMs(modelSnapshot);
+
+  return sourceDataThroughMs != null &&
+    modelDataThroughMs != null &&
+    sourceDataThroughMs > modelDataThroughMs;
+}
+
+function isCompleteStravaSnapshot(
+  snapshot: StravaCoachingProfileSnapshot,
+): boolean {
+  return COMPLETE_STRAVA_SNAPSHOT_KEYS.every((key) =>
+    Object.prototype.hasOwnProperty.call(snapshot, key) &&
+    snapshot[key] !== undefined
+  );
+}
+
+function snapshotDataThroughMs(
+  snapshot: StravaCoachingProfileSnapshot,
+): number | null {
+  const provenance = isRecord(snapshot.provenance) ? snapshot.provenance : null;
+  const dataThroughDate = provenance?.dataThroughDate;
+  if (typeof dataThroughDate !== "string") return null;
+
+  const parsed = Date.parse(dataThroughDate);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function pickStravaSnapshot(
   source: unknown,
 ): ProfileShape | undefined {
@@ -512,11 +592,16 @@ function pickStravaSnapshot(
 
   const allowedKeys = [
     "dataConfidence",
+    "hasUsableRunHistory",
     "terrain",
     "provenance",
     "trainingBase",
     "endurance",
     "speedMarkers",
+    "currentBase",
+    "recentState",
+    "experience",
+    "hasPaceEvidence",
     "paceZones",
     "recoveryGuardrails",
     "raceTargets",
@@ -543,7 +628,9 @@ function withoutGoalDate(profile: ProfileShape): ProfileShape {
   };
 }
 
-function sanitizeStravaSnapshot(source: unknown): ProfileShape | null {
+function sanitizeStravaSnapshot(
+  source: unknown,
+): StravaCoachingProfileSnapshot | null {
   const snapshot = pickStravaSnapshot(source);
   const parsed = StravaCoachingProfileSnapshotSchema.safeParse(snapshot);
   return parsed.success ? parsed.data : null;

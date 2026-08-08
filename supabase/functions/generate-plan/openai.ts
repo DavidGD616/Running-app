@@ -36,13 +36,22 @@ export type StravaActivitySummaryForEvidence = {
   elevation_gain_meters?: number | null;
 };
 
+export type BackendEvidencePoint = {
+  metric: string;
+  date: string;
+  value: number;
+  unit: string;
+};
+
 export type BackendEvidenceDerivation = {
-  backendEvidence: Array<{
-    metric: string;
-    date: string;
-    value: number;
-    unit: string;
-  }>;
+  // Keep the legacy aggregate list for older callers, while the named layers
+  // make the factual horizon behind each decision explicit.
+  backendEvidence: BackendEvidencePoint[];
+  currentBase: BackendEvidencePoint[];
+  recentState: BackendEvidencePoint[];
+  experience: BackendEvidencePoint[];
+  hasUsableRunHistory: boolean;
+  hasPaceEvidence: boolean;
   dataConfidence: "high" | "medium" | "limited";
   activityCount: number;
   runActivityCount: number;
@@ -359,11 +368,12 @@ export function sanitizeCoachingBriefForOpenAi(
 
 export function deriveBackendEvidenceFromStravaSummaries(
   rows: readonly StravaActivitySummaryForEvidence[],
+  referenceDate?: Date,
 ): BackendEvidenceDerivation | null {
   const parsedRows = rows
     .map((row) => {
       const recordedAt = parseIsoDateMs(row.recorded_at);
-      const distanceMeters = finiteNonNegativeNumber(row.distance_meters);
+      const distanceMeters = finitePositiveNumber(row.distance_meters);
       if (recordedAt == null || distanceMeters == null) return null;
       return {
         recordedAt,
@@ -371,46 +381,71 @@ export function deriveBackendEvidenceFromStravaSummaries(
         activityType: row.activity_type,
         sportType: row.sport_type,
         distanceKm: distanceMeters / 1000,
+        hasPace: finitePositiveNumber(row.average_speed_mps) != null,
       };
     })
-    .filter((row): row is NonNullable<typeof row> => row != null)
-    .sort((a, b) => b.recordedAt - a.recordedAt);
+    .filter((row): row is NonNullable<typeof row> => row != null);
 
   if (parsedRows.length === 0) return null;
 
-  const runRows = parsedRows.filter((row) =>
+  // Callers that are making a live plan pass their request start date. The
+  // data-derived fallback keeps standalone derivation deterministic instead
+  // of allowing the wall clock to change identical evidence input.
+  const effectiveReferenceDate = referenceDate ??
+    new Date(Math.max(...parsedRows.map((row) => row.recordedAt)));
+  const referenceStartMs = utcDayStartMs(effectiveReferenceDate);
+  if (referenceStartMs == null) return null;
+  const referenceDayEndMs = referenceStartMs + DAY_MS - 1;
+  const historyStartMs = referenceStartMs - 365 * DAY_MS;
+  const rowsInHistory = parsedRows
+    .filter((row) =>
+      row.recordedAt >= historyStartMs && row.recordedAt <= referenceDayEndMs
+    )
+    .sort((a, b) => b.recordedAt - a.recordedAt);
+
+  if (rowsInHistory.length === 0) return null;
+
+  const runRows = rowsInHistory.filter((row) =>
     isRunActivityType(row.sportType) || isRunActivityType(row.activityType)
   );
   if (runRows.length === 0) return null;
 
   const dataThroughMs = runRows[0].recordedAt;
   const dataFromMs = runRows[runRows.length - 1].recordedAt;
-  const recentVolumeWindowStart = dataThroughMs - 28 * 24 * 60 * 60 * 1000;
-  const recentLongRunWindowStart = dataThroughMs - 56 * 24 * 60 * 60 * 1000;
-  const volumeRows = runRows.filter((row) =>
+  const recentVolumeWindowStart = referenceStartMs - 27 * DAY_MS;
+  const recentLongRunWindowStart = referenceStartMs - 55 * DAY_MS;
+  const legacyVolumeRows = runRows.filter((row) =>
     row.recordedAt >= recentVolumeWindowStart
   );
-  const longRunRows = runRows.filter((row) =>
+  const legacyLongRunRows = runRows.filter((row) =>
     row.recordedAt >= recentLongRunWindowStart
   );
-  const volumeDistanceKm = volumeRows.reduce(
+  const volumeDistanceKm = legacyVolumeRows.reduce(
     (sum, row) => sum + row.distanceKm,
     0,
   );
-  const longestRecentRunKm = Math.max(
-    ...longRunRows.map((row) => row.distanceKm),
-  );
+  const longestRecentRunKm = legacyLongRunRows.length === 0
+    ? 0
+    : Math.max(...legacyLongRunRows.map((row) => row.distanceKm));
   const weeklyVolumeKm = round1(volumeDistanceKm / 4);
-  const runsPerWeek = round1(volumeRows.length / 4);
+  const runsPerWeek = round1(legacyVolumeRows.length / 4);
   const recentLongRunKm = round1(longestRecentRunKm);
   const dataThroughDate = new Date(dataThroughMs).toISOString().slice(0, 10);
   const dataFromDate = new Date(dataFromMs).toISOString().slice(0, 10);
-  const dataConfidence = volumeRows.length >= 8 && weeklyVolumeKm > 0 &&
+  const dataConfidence = legacyVolumeRows.length >= 8 && weeklyVolumeKm > 0 &&
       recentLongRunKm > 0
     ? "high"
-    : volumeRows.length >= 3
+    : legacyVolumeRows.length >= 3
     ? "medium"
     : "limited";
+
+  const currentBase = buildCurrentBaseEvidence(runRows, referenceStartMs);
+  const recentState = buildRecentStateEvidence(
+    runRows,
+    currentBase,
+    referenceStartMs,
+  );
+  const experience = buildExperienceEvidence(runRows);
 
   return {
     backendEvidence: [
@@ -432,12 +467,41 @@ export function deriveBackendEvidenceFromStravaSummaries(
         value: recentLongRunKm,
         unit: "km",
       },
+      ...currentBase,
+      ...recentState,
+      ...experience,
     ],
+    currentBase,
+    recentState,
+    experience,
+    hasUsableRunHistory: true,
+    hasPaceEvidence: runRows.some((row) => row.hasPace),
     dataConfidence,
-    activityCount: parsedRows.length,
+    activityCount: rowsInHistory.length,
     runActivityCount: runRows.length,
     dataFromDate,
     dataThroughDate,
+  };
+}
+
+/**
+ * Combine durable, server-derived Strava facts with the persisted mobile
+ * profile. Manual fields deliberately remain outside this object so callers
+ * can keep a usable Strava account authoritative end-to-end.
+ */
+export function mergeDerivedStravaEvidenceProfile(
+  existing: unknown,
+  derived: BackendEvidenceDerivation,
+): Record<string, unknown> {
+  const prior = isRecord(existing) ? existing : {};
+  return {
+    ...prior,
+    dataConfidence: derived.dataConfidence,
+    hasUsableRunHistory: derived.hasUsableRunHistory,
+    currentBase: derived.currentBase,
+    recentState: derived.recentState,
+    experience: derived.experience,
+    hasPaceEvidence: derived.hasPaceEvidence,
   };
 }
 
@@ -504,8 +568,197 @@ function parseIsoDateMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function finiteNonNegativeNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type EvidenceRun = {
+  recordedAt: number;
+  date: string;
+  activityType?: string | null;
+  sportType?: string | null;
+  distanceKm: number;
+  hasPace: boolean;
+};
+
+function utcDayStartMs(value: Date): number | null {
+  const ms = value.getTime();
+  if (!Number.isFinite(ms)) return null;
+  return Date.UTC(
+    value.getUTCFullYear(),
+    value.getUTCMonth(),
+    value.getUTCDate(),
+  );
+}
+
+function utcMondayStartMs(dayStartMs: number): number {
+  const date = new Date(dayStartMs);
+  const day = date.getUTCDay();
+  const offset = day === 0 ? 6 : day - 1;
+  return dayStartMs - offset * DAY_MS;
+}
+
+function dateOnlyFromMs(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function evidenceValue(
+  points: readonly BackendEvidencePoint[],
+  metric: string,
+): number | null {
+  return points.find((point) => point.metric === metric)?.value ?? null;
+}
+
+function buildCurrentBaseEvidence(
+  runs: readonly EvidenceRun[],
+  referenceStartMs: number,
+): BackendEvidencePoint[] {
+  const currentWeekStartMs = utcMondayStartMs(referenceStartMs);
+  const weeklyVolumes: number[] = [];
+  const weeklyRunCounts: number[] = [];
+  const weeklyLongRuns: number[] = [];
+
+  for (let index = 1; index <= 6; index += 1) {
+    const weekStartMs = currentWeekStartMs - index * 7 * DAY_MS;
+    const weekEndMs = weekStartMs + 7 * DAY_MS;
+    const weekRuns = runs.filter((run) =>
+      run.recordedAt >= weekStartMs && run.recordedAt < weekEndMs
+    );
+    weeklyVolumes.push(weekRuns.reduce((sum, run) => sum + run.distanceKm, 0));
+    weeklyRunCounts.push(weekRuns.length);
+    weeklyLongRuns.push(
+      weekRuns.length === 0
+        ? 0
+        : Math.max(...weekRuns.map((run) => run.distanceKm)),
+    );
+  }
+
+  const evidenceDate = dateOnlyFromMs(currentWeekStartMs - DAY_MS);
+  return [
+    {
+      metric: "current_base_median_weekly_km",
+      date: evidenceDate,
+      value: round1(median(weeklyVolumes)),
+      unit: "km_per_week",
+    },
+    {
+      metric: "current_base_median_runs_per_week",
+      date: evidenceDate,
+      value: round1(median(weeklyRunCounts)),
+      unit: "runs_per_week",
+    },
+    {
+      metric: "current_base_typical_long_run_km",
+      date: evidenceDate,
+      value: round1(median(weeklyLongRuns)),
+      unit: "km",
+    },
+  ];
+}
+
+function buildRecentStateEvidence(
+  runs: readonly EvidenceRun[],
+  currentBase: readonly BackendEvidencePoint[],
+  referenceStartMs: number,
+): BackendEvidencePoint[] {
+  const latestRun = runs[0];
+  const last14DaysStartMs = referenceStartMs - 13 * DAY_MS;
+  const last7DaysStartMs = referenceStartMs - 6 * DAY_MS;
+  const last14DaysRuns = runs.filter((run) =>
+    run.recordedAt >= last14DaysStartMs
+  );
+  const volumeLast7DaysKm = runs
+    .filter((run) => run.recordedAt >= last7DaysStartMs)
+    .reduce((sum, run) => sum + run.distanceKm, 0);
+  const baseVolumeKm = evidenceValue(
+    currentBase,
+    "current_base_median_weekly_km",
+  );
+  const daysSinceLastRun = Math.max(
+    0,
+    Math.floor(
+      (referenceStartMs - utcDayStartMs(new Date(latestRun.recordedAt))!) /
+        DAY_MS,
+    ),
+  );
+  const pointDate = dateOnlyFromMs(referenceStartMs);
+
+  return [
+    {
+      metric: "recent_state_most_recent_run_km",
+      date: latestRun.date,
+      value: round1(latestRun.distanceKm),
+      unit: "km",
+    },
+    {
+      metric: "recent_state_days_since_last_run",
+      date: pointDate,
+      value: daysSinceLastRun,
+      unit: "days",
+    },
+    {
+      metric: "recent_state_runs_last_14_days",
+      date: pointDate,
+      value: last14DaysRuns.length,
+      unit: "runs",
+    },
+    {
+      metric: "recent_state_volume_last_7_days_km",
+      date: pointDate,
+      value: round1(volumeLast7DaysKm),
+      unit: "km",
+    },
+    ...(baseVolumeKm != null && baseVolumeKm > 0
+      ? [{
+        metric: "recent_state_volume_to_base_ratio",
+        date: pointDate,
+        value: round1(volumeLast7DaysKm / baseVolumeKm),
+        unit: "ratio",
+      }]
+      : []),
+  ];
+}
+
+function buildExperienceEvidence(
+  runs: readonly EvidenceRun[],
+): BackendEvidencePoint[] {
+  const activeWeeks = new Set(
+    runs.map((run) =>
+      utcMondayStartMs(utcDayStartMs(new Date(run.recordedAt))!)
+    ),
+  );
+  const latestRun = runs[0];
+  return [
+    {
+      metric: "experience_run_count",
+      date: latestRun.date,
+      value: runs.length,
+      unit: "runs",
+    },
+    {
+      metric: "experience_active_weeks",
+      date: latestRun.date,
+      value: activeWeeks.size,
+      unit: "weeks",
+    },
+    {
+      metric: "experience_historic_long_run_ceiling_km",
+      date: latestRun.date,
+      value: round1(Math.max(...runs.map((run) => run.distanceKm))),
+      unit: "km",
+    },
+  ];
+}
+
+function finitePositiveNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : null;
 }
@@ -583,12 +836,12 @@ This app is phone-first. Use effort-based guidance, duration, distance, and mobi
 
 ${briefInstruction}
 
-Apply profile constraints directly from the input object fields only when they do not conflict with the backend coaching brief. If fitness has stravaCoachingProfile, prioritize its calibrated inputs over self-reported fields, but do not override the backend coaching brief.
-If stravaCoachingProfile is present, use its structured signal (pace zones, training indicators, and race target estimates) as supporting evidence. If no Strava profile exists, use self-reported fields as supporting evidence.
+Apply profile constraints directly from the input object fields only when they do not conflict with the backend coaching brief. If stravaCoachingProfile.hasUsableRunHistory is true, its factual current-base, recent-state, and experience layers are authoritative; never replace them with manual fitness buckets. If usable Strava history is absent, use self-reported fields as supporting evidence.
+When stravaCoachingProfile.hasPaceEvidence is false, keep the plan Strava-led but write effort-first, duration-aware workout cues instead of treating precise pace targets as measured facts.
 
 Critical brief requirements:
 - Return totalWeeks exactly equal to coachingBrief.planLengthWeeks when a coaching brief is provided.
-- Week 1 should stay near the brief's currentVolumeKmPerWeek when confidence is high; do not drop a trained runner to a beginner week.
+- Week 1 should stay near the brief's factual currentVolumeKmPerWeek anchor when one is provided; do not drop a trained runner to a beginner week.
 - Never exceed coachingBrief.maxWeeklyVolumeKm in any week.
 - Never exceed coachingBrief.longRunCeilingKm for a longRun.
 - Follow coachingBrief.phaseStrategy and taper; final taper weeks should use taperRace phase.
@@ -607,7 +860,7 @@ Return one complete training plan object matching the JSON schema exactly. Inclu
 - sessions (run and rest sessions only).
 - paceZones with all required zone keys.
 - raceGuidance with race day execution guidance.
-- stravaCoachingProfileSnapshot as a curated Strava coaching summary.
+- stravaCoachingProfileSnapshot as a curated Strava coaching summary, including hasUsableRunHistory, hasPaceEvidence, currentBase, recentState, and experience.
 - coachingBriefSnapshot copied from the backend coaching brief when provided.
 - planRationale, evidenceTarget, ambitiousTarget, confidence, and phaseStrategy aligned to the backend coaching brief.
 - generatedLocale exactly in ${locale}.

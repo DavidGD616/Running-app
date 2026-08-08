@@ -9,6 +9,7 @@ import {
 } from "../generate-plan/candidate-builder.ts";
 import {
   deriveBackendEvidenceFromStravaSummaries,
+  mergeDerivedStravaEvidenceProfile,
   sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
 } from "../generate-plan/openai.ts";
@@ -273,6 +274,7 @@ async function previewGoal(
   proposedProfile = addBackendEvidence(
     proposedProfile,
     context.stravaSummaries,
+    parseDateOnly(request.localDate) ?? dependencies.now(),
   );
 
   const brief = buildCoachingBrief({
@@ -768,7 +770,7 @@ export function createProductionDependencies(
         admin.from("strava_activity_summaries").select(
           "recorded_at,activity_type,sport_type,distance_meters,moving_time_seconds,elapsed_time_seconds,average_speed_mps,elevation_gain_meters",
         ).eq("user_id", userId).order("recorded_at", { ascending: false })
-          .limit(120),
+          .limit(1200),
       ]);
       for (
         const result of [
@@ -885,34 +887,62 @@ export function createProductionDependencies(
 function addBackendEvidence(
   profile: JsonObject,
   summaries: StravaActivitySummaryForEvidence[],
+  referenceDate: Date,
 ): JsonObject {
-  const derived = deriveBackendEvidenceFromStravaSummaries(summaries);
+  const derived = deriveBackendEvidenceFromStravaSummaries(
+    summaries,
+    referenceDate,
+  );
   if (derived == null) return profile;
   const fitness = isRecord(profile.fitness) ? profile.fitness : {};
-  return {
+  const existingStravaProfile = isRecord(profile.stravaCoachingProfile)
+    ? profile.stravaCoachingProfile
+    : fitness.stravaCoachingProfile;
+  const stravaCoachingProfile = mergeDerivedStravaEvidenceProfile(
+    existingStravaProfile,
+    derived,
+  );
+  const stravaFitness: JsonObject = {
+    ...fitness,
+    fitnessSource: "strava",
+    currentVolumeKmPerWeek: firstPositiveEvidenceValue(
+      [derived.currentBase, "current_base_median_weekly_km"],
+      [derived.backendEvidence, "training_base_weekly_km"],
+      [derived.recentState, "recent_state_volume_last_7_days_km"],
+    ),
+    currentRunsPerWeek: firstPositiveEvidenceValue(
+      [derived.currentBase, "current_base_median_runs_per_week"],
+      [derived.backendEvidence, "training_base_runs_per_week"],
+    ),
+    recentLongRunKm: firstPositiveEvidenceValue(
+      [derived.currentBase, "current_base_typical_long_run_km"],
+      [derived.backendEvidence, "endurance_long_run_km"],
+      [derived.recentState, "recent_state_most_recent_run_km"],
+    ),
+    stravaCoachingProfile,
+  };
+  for (
+    const key of [
+      "experience",
+      "weeklyVolume",
+      "longestRun",
+      "canCompleteGoalDistance",
+      "raceDistanceBefore",
+      "benchmark",
+      "benchmarkTimeMs",
+    ]
+  ) {
+    delete stravaFitness[key];
+  }
+  const stravaLedProfile: JsonObject = {
     ...profile,
     backendEvidence: derived.backendEvidence,
-    evidence: {
-      ...(isRecord(profile.evidence) ? profile.evidence : {}),
-      dataConfidence: derived.dataConfidence,
-    },
-    fitness: {
-      ...fitness,
-      dataConfidence: derived.dataConfidence,
-      currentVolumeKmPerWeek: evidenceValue(
-        derived.backendEvidence,
-        "training_base_weekly_km",
-      ),
-      currentRunsPerWeek: evidenceValue(
-        derived.backendEvidence,
-        "training_base_runs_per_week",
-      ),
-      recentLongRunKm: evidenceValue(
-        derived.backendEvidence,
-        "endurance_long_run_km",
-      ),
-    },
+    fitnessSource: "strava",
+    stravaCoachingProfile,
+    fitness: stravaFitness,
   };
+  delete stravaLedProfile.manualFitness;
+  return stravaLedProfile;
 }
 
 function evidenceValue(
@@ -920,6 +950,21 @@ function evidenceValue(
   metric: string,
 ): number | undefined {
   return evidence.find((point) => point.metric === metric)?.value;
+}
+
+function firstPositiveEvidenceValue(
+  ...candidates: ReadonlyArray<
+    readonly [
+      readonly { metric: string; value: number }[],
+      string,
+    ]
+  >
+): number | undefined {
+  for (const [evidence, metric] of candidates) {
+    const value = evidenceValue(evidence, metric);
+    if (value != null && value > 0) return value;
+  }
+  return undefined;
 }
 
 function sessionsFromPlan(plan: JsonObject): Session[] {

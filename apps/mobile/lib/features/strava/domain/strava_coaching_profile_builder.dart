@@ -24,10 +24,10 @@ StravaCoachingProfile buildStravaCoachingProfile(
   final validActivities = activities
       .where((activity) => !activity.startDate.toUtc().isAfter(effectiveNow))
       .toList(growable: false);
+  // A positive-distance run is usable history even when pace facts are absent.
   final runActivities = validActivities
       .where((activity) => activity.isRun)
       .where((activity) => activity.distanceKm > 0)
-      .where((activity) => activity.movingTimeSeconds > 0)
       .toList(growable: false);
 
   final summary = deriveAthleteSummary(
@@ -118,7 +118,7 @@ StravaCoachingProfile buildStravaCoachingProfile(
 
   final raceTargets = _buildRaceTargets(
     summary: summary,
-    dataConfidence: dataConfidence,
+    legacyConfidence: dataConfidence,
     summaryNow: nowDate,
     recentRuns: recentRuns12Weeks,
     olderRuns: olderRuns,
@@ -708,13 +708,14 @@ List<StravaGuardrail> _buildRecoveryGuardrails({
 
 List<StravaRaceTargetEstimate> _buildRaceTargets({
   required AthleteSummary summary,
-  required StravaDataConfidence dataConfidence,
+  required StravaDataConfidence legacyConfidence,
   required DateTime summaryNow,
   required List<StravaSummaryActivity> recentRuns,
   required List<StravaSummaryActivity> olderRuns,
 }) {
-  if (dataConfidence == StravaDataConfidence.limited) return const [];
-
+  // A race target requires a factual timed/pace projection. The legacy
+  // confidence value remains in the serialized target for compatibility, but
+  // must not decide whether a usable projection is available.
   final projection = mapSummaryToBenchmark(summary);
   if (projection.time == null || projection.type == BenchmarkType.skip) {
     return const [];
@@ -763,7 +764,7 @@ List<StravaRaceTargetEstimate> _buildRaceTargets({
       distanceKm: distanceKm,
       primaryTime: projection.time!,
       stretchTime: stretchTime,
-      confidence: dataConfidence,
+      confidence: legacyConfidence,
       evidence: evidence,
     ),
   ];

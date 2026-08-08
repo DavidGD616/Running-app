@@ -86,9 +86,14 @@ type EvidencePoint = {
 type ExtractedEvidence = {
   source: CoachingSource;
   confidence: CoachingConfidence;
+  hasUsableRunHistory: boolean;
+  hasPaceEvidence: boolean;
   volumeKmPerWeek: number | null;
   runsPerWeek: number | null;
   longRunKm: number | null;
+  historicLongRunCeilingKm: number | null;
+  daysSinceLastRun: number | null;
+  recentVolumeToBaseRatio: number | null;
   target: CoachingTarget | null;
   rationale: string[];
 };
@@ -202,18 +207,32 @@ export function buildCoachingBrief(
 
   const extracted = extractEvidence(input.profileData, raceType);
   const manual = extractManualSnapshot(input.profileData, raceType);
-  const source = resolveSource(extracted.source, manual.source);
+  const canUseManualFallback = extracted.source !== "strava";
+  const source = resolveSource(
+    extracted.source,
+    canUseManualFallback ? manual.source : "unknown",
+  );
   const confidence = resolveConfidence(extracted, manual);
 
   const currentVolumeKmPerWeek = round1(
-    extracted.volumeKmPerWeek ?? manual.volumeKmPerWeek ?? 0,
+    extracted.volumeKmPerWeek ??
+      (canUseManualFallback ? manual.volumeKmPerWeek : null) ??
+      0,
   );
   const currentRunsPerWeek = clampInt(
-    Math.round(extracted.runsPerWeek ?? manual.runsPerWeek ?? 3),
+    Math.round(
+      extracted.runsPerWeek ??
+        (canUseManualFallback ? manual.runsPerWeek : null) ??
+        3,
+    ),
     1,
     7,
   );
-  const recentLongRunKm = round1(extracted.longRunKm ?? manual.longRunKm ?? 0);
+  const recentLongRunKm = round1(
+    extracted.longRunKm ??
+      (canUseManualFallback ? manual.longRunKm : null) ??
+      0,
+  );
   const weeklyRunDays = clampInt(
     numberFromPath(input.profileData, ["schedule", "trainingDays"]) ??
       currentRunsPerWeek,
@@ -232,7 +251,7 @@ export function buildCoachingBrief(
       planLengthWeeks: planLengthFor("fiveK", weeksUntilRace),
       rationale: [
         ...extracted.rationale,
-        ...manual.rationale,
+        ...(canUseManualFallback ? manual.rationale : []),
         "Race type is not one of the standard supported distances.",
       ],
     });
@@ -261,19 +280,33 @@ export function buildCoachingBrief(
     recentLongRunKm,
     weeksUntilRace,
   });
-  const maxWeeklyVolumeKm = maxWeeklyVolumeFor({
+  const baseMaxWeeklyVolumeKm = maxWeeklyVolumeFor({
     raceType,
     planLengthWeeks,
     currentVolumeKmPerWeek,
     readinessLevel,
   });
+  const recentRecoveryNeedsConservatism = extracted.source === "strava" &&
+    ((extracted.daysSinceLastRun ?? 0) >= 14 ||
+      (extracted.recentVolumeToBaseRatio != null &&
+        extracted.recentVolumeToBaseRatio < 0.5));
+  const maxWeeklyVolumeKm = recentRecoveryNeedsConservatism
+    ? round1(
+      Math.min(
+        baseMaxWeeklyVolumeKm,
+        Math.max(currentVolumeKmPerWeek, currentVolumeKmPerWeek * 1.1),
+      ),
+    )
+    : baseMaxWeeklyVolumeKm;
   const longRunCeilingKm = longRunCeilingFor({
     raceType,
     planLengthWeeks,
     recentLongRunKm,
+    historicLongRunCeilingKm: extracted.historicLongRunCeilingKm,
     readinessLevel,
   });
-  const evidenceTarget = extracted.target ?? manual.target ??
+  const evidenceTarget = extracted.target ??
+    (canUseManualFallback ? manual.target : null) ??
     noTarget(raceType, confidence, source);
   const ambitiousTarget = ambitiousTargetFor(
     input.profileData,
@@ -286,7 +319,7 @@ export function buildCoachingBrief(
 
   const rationale = [
     ...extracted.rationale,
-    ...manual.rationale,
+    ...(canUseManualFallback ? manual.rationale : []),
     `Readiness is ${readinessLevel} from ${currentVolumeKmPerWeek} km/week, ${currentRunsPerWeek} runs/week, and a ${recentLongRunKm} km recent long run.`,
     raceDateRationale(planLengthWeeks, weeksUntilRace, readinessLevel),
   ].filter((value, index, values) =>
@@ -307,10 +340,27 @@ export function buildCoachingBrief(
     longRunCeilingKm,
     weeklyRunDays,
     taper,
-    workoutEmphasis: workoutEmphasisFor(raceType, readinessLevel),
+    workoutEmphasis: [
+      ...workoutEmphasisFor(raceType, readinessLevel),
+      ...(!extracted.hasPaceEvidence && extracted.source === "strava"
+        ? ["effort-first workout cues"]
+        : []),
+    ],
     evidenceTarget,
     ambitiousTarget,
-    constraints,
+    constraints: [
+      ...constraints,
+      ...(recentRecoveryNeedsConservatism
+        ? [
+          "Recent Strava state is below the durable base, so the first block stays conservative.",
+        ]
+        : []),
+      ...(!extracted.hasPaceEvidence && extracted.source === "strava"
+        ? [
+          "Pace samples are unavailable, so workouts should use effort and duration cues rather than precise pace targets.",
+        ]
+        : []),
+    ],
     rationale,
   };
 }
@@ -415,33 +465,55 @@ function extractEvidence(
     ...evidenceFromProfile(profile),
     ...evidenceFromFutureFields(profileData),
   ];
-  const confidence = normalizeConfidence(
-    stringFromRecord(profile, "dataConfidence") ??
-      stringFromPath(profileData, ["fitness", "dataConfidence"]) ??
-      stringFromPath(profileData, ["evidence", "dataConfidence"]),
+  const hasUsableRunHistory = profileHasUsableRunHistory(
+    profile,
+    evidencePoints,
   );
+  const hasPaceEvidence = profile?.hasPaceEvidence === true ||
+    (profile?.hasPaceEvidence == null &&
+      evidencePoints.some((point) =>
+        normalizeMetricName(point.metric).includes("pace") ||
+        normalizeMetricName(point.metric).includes("speed")
+      ));
   const hasStravaProfile = profile != null || evidencePoints.length > 0;
 
-  const volumeKmPerWeek = pickEvidenceValue(evidencePoints, [
+  const volumeKmPerWeek = pickPreferredPositiveEvidenceValue(evidencePoints, [
+    "current_base_median_weekly_km",
     "training_base_weekly_km",
+    "recent_state_volume_last_7_days_km",
     "weekly_volume_km",
     "weekly_volume",
     "current_volume_km_per_week",
     "currentvolumekmperweek",
   ], ["km_per_week", "km/week"]);
-  const runsPerWeek = pickEvidenceValue(evidencePoints, [
+  const runsPerWeek = pickPreferredPositiveEvidenceValue(evidencePoints, [
+    "current_base_median_runs_per_week",
     "training_base_runs_per_week",
     "runs_per_week",
     "current_runs_per_week",
     "currentrunsperweek",
   ], ["runs_per_week", "runs/week"]);
-  const longRunKm = pickEvidenceValue(evidencePoints, [
+  const longRunKm = pickPreferredPositiveEvidenceValue(evidencePoints, [
+    "current_base_typical_long_run_km",
     "endurance_long_run_km",
     "longest_recent_run_km",
     "recent_long_run_km",
     "recentlongrunkm",
+    "recent_state_most_recent_run_km",
   ], ["km"]);
+  const historicLongRunCeilingKm = pickEvidenceValue(evidencePoints, [
+    "experience_historic_long_run_ceiling_km",
+  ], ["km"]);
+  const daysSinceLastRun = pickEvidenceValue(evidencePoints, [
+    "recent_state_days_since_last_run",
+  ], ["days"]);
+  const recentVolumeToBaseRatio = pickEvidenceValue(evidencePoints, [
+    "recent_state_volume_to_base_ratio",
+  ], ["ratio"]);
 
+  // Direct fields predate the Strava-led contract and may have originated
+  // from manual buckets. They remain a fallback only when usable Strava data
+  // does not exist.
   const directVolume = firstNumber([
     numberFromPath(profileData, ["currentVolumeKmPerWeek"]),
     numberFromPath(profileData, ["fitness", "currentVolumeKmPerWeek"]),
@@ -468,39 +540,47 @@ function extractEvidence(
 
   const target = raceType === "other" ? null : stravaTarget(profile, raceType);
   const measuredCount = [
-    volumeKmPerWeek ?? directVolume,
-    runsPerWeek ?? directRuns,
-    longRunKm ?? directLongRun,
+    volumeKmPerWeek ?? (hasUsableRunHistory ? null : directVolume),
+    runsPerWeek ?? (hasUsableRunHistory ? null : directRuns),
+    longRunKm ?? (hasUsableRunHistory ? null : directLongRun),
   ]
     .filter((value) => value != null && value > 0).length;
   const hasMeasuredEvidence = measuredCount > 0;
   const hasStravaTarget = target != null;
-  const source: CoachingSource = hasMeasuredEvidence || hasStravaTarget
+  const source: CoachingSource = hasUsableRunHistory || hasMeasuredEvidence ||
+      hasStravaTarget
     ? "strava"
     : "unknown";
-  const resolvedConfidence: CoachingConfidence = measuredCount >= 2 &&
-      confidence !== "limited"
-    ? confidence
-    : measuredCount >= 2
+  const resolvedConfidence: CoachingConfidence = !hasUsableRunHistory
+    ? "limited"
+    : measuredCount >= 3 && hasPaceEvidence
+    ? "high"
+    : measuredCount >= 1
     ? "medium"
     : "limited";
 
   return {
     source,
     confidence: resolvedConfidence,
-    volumeKmPerWeek: volumeKmPerWeek ?? directVolume,
-    runsPerWeek: runsPerWeek ?? directRuns,
-    longRunKm: longRunKm ?? directLongRun,
+    hasUsableRunHistory,
+    hasPaceEvidence,
+    volumeKmPerWeek: volumeKmPerWeek ??
+      (hasUsableRunHistory ? null : directVolume),
+    runsPerWeek: runsPerWeek ?? (hasUsableRunHistory ? null : directRuns),
+    longRunKm: longRunKm ?? (hasUsableRunHistory ? null : directLongRun),
+    historicLongRunCeilingKm,
+    daysSinceLastRun,
+    recentVolumeToBaseRatio,
     target,
     rationale: source === "strava"
       ? [
-        `Used measured training evidence from ${measuredCount} available Strava-style metric${
+        `Used Strava-led athlete evidence from ${measuredCount} measured training metric${
           measuredCount === 1 ? "" : "s"
-        }.`,
+        }${hasUsableRunHistory ? " with verified run history" : ""}.`,
       ]
       : hasStravaProfile
       ? [
-        "Ignored Strava coaching profile confidence because no measured training metrics were available.",
+        "No usable Strava running activity was available for plan evidence.",
       ]
       : [],
   };
@@ -533,9 +613,14 @@ function extractManualSnapshot(
   return {
     source: hasManual ? "manual" : "unknown",
     confidence,
+    hasUsableRunHistory: false,
+    hasPaceEvidence: false,
     volumeKmPerWeek,
     runsPerWeek,
     longRunKm,
+    historicLongRunCeilingKm: null,
+    daysSinceLastRun: null,
+    recentVolumeToBaseRatio: null,
     target,
     rationale: hasManual
       ? [
@@ -554,6 +639,22 @@ function stravaProfile(
     objectFromPath(profileData, ["fitness", "stravaCoachingProfile"]);
 }
 
+function profileHasUsableRunHistory(
+  profile: Record<string, unknown> | null,
+  evidencePoints: EvidencePoint[],
+): boolean {
+  if (profile?.hasUsableRunHistory === true) return true;
+  if (profile?.hasUsableRunHistory === false) return false;
+
+  const provenance = objectFromPath(profile ?? {}, ["provenance"]);
+  const runActivityCount = numberFromRecord(provenance, "runActivityCount");
+  if (runActivityCount != null && runActivityCount > 0) return true;
+
+  // Older snapshots did not persist the explicit flag. Factual evidence keeps
+  // those snapshots usable without falling back to dataConfidence.
+  return evidencePoints.some((point) => point.value > 0);
+}
+
 function evidenceFromProfile(
   profile: Record<string, unknown> | null,
 ): EvidencePoint[] {
@@ -562,6 +663,9 @@ function evidenceFromProfile(
     ...evidenceArray(profile.trainingBase),
     ...evidenceArray(profile.endurance),
     ...evidenceArray(profile.speedMarkers),
+    ...evidenceArray(profile.currentBase),
+    ...evidenceArray(profile.recentState),
+    ...evidenceArray(profile.experience),
   ];
 }
 
@@ -612,6 +716,30 @@ function pickEvidenceValue(
   return candidates[0]?.value ?? null;
 }
 
+function pickPreferredPositiveEvidenceValue(
+  points: EvidencePoint[],
+  metricNames: string[],
+  units: string[],
+): number | null {
+  const unitSet = new Set(units.map((unit) => unit.toLowerCase()));
+
+  // The ordered metric list encodes the evidence horizon. A zero from a
+  // completed-week median means there is no durable base yet; it should not
+  // outrank a non-zero rolling or recent-run fact from the same Strava history.
+  for (const metricName of metricNames) {
+    const normalizedMetric = normalizeMetricName(metricName);
+    const candidates = points.filter((point) => {
+      const unitMatches = point.unit == null ||
+        unitSet.has(point.unit.toLowerCase());
+      return normalizeMetricName(point.metric) === normalizedMetric &&
+        unitMatches && point.value > 0;
+    }).sort((a, b) => dateMs(b.date) - dateMs(a.date));
+    if (candidates[0] != null) return candidates[0].value;
+  }
+
+  return null;
+}
+
 function stravaTarget(
   profile: Record<string, unknown> | null,
   raceType: StandardRaceType,
@@ -637,7 +765,7 @@ function stravaTarget(
     paceSecPerKm: Math.round(timeSec / distanceKm),
     confidence,
     source: "strava",
-    supported: confidence !== "limited",
+    supported: true,
     reason: "Race target is backed by Strava-style race-target evidence.",
   };
 }
@@ -999,6 +1127,7 @@ function longRunCeilingFor(input: {
   raceType: StandardRaceType;
   planLengthWeeks: number;
   recentLongRunKm: number;
+  historicLongRunCeilingKm: number | null;
   readinessLevel: ReadinessLevel;
 }): number {
   const baseline = READINESS_BASELINES[input.raceType];
@@ -1012,15 +1141,30 @@ function longRunCeilingFor(input: {
     input.recentLongRunKm,
     Math.min(raceCap, input.recentLongRunKm + growth),
   );
+  const verifiedHistoryCap = input.historicLongRunCeilingKm != null &&
+      input.historicLongRunCeilingKm > 0
+    ? input.historicLongRunCeilingKm * 1.1
+    : null;
+  const evidenceBoundedCeiling = verifiedHistoryCap == null
+    ? ceiling
+    : Math.min(ceiling, verifiedHistoryCap);
   if (input.readinessLevel === "underprepared") {
-    return round1(ceiling);
+    return round1(evidenceBoundedCeiling);
   }
 
   const currentBaseAllowance = Math.min(
     Math.max(input.recentLongRunKm, baseline.longRunCeiling),
     baseline.longRunCeiling * 1.25,
   );
-  return round1(Math.max(ceiling, currentBaseAllowance));
+  const proposedCeiling = Math.max(
+    evidenceBoundedCeiling,
+    currentBaseAllowance,
+  );
+  return round1(
+    verifiedHistoryCap == null
+      ? proposedCeiling
+      : Math.min(proposedCeiling, verifiedHistoryCap),
+  );
 }
 
 function workoutEmphasisFor(
@@ -1115,7 +1259,8 @@ function resolveSource(
   stravaSource: CoachingSource,
   manualSource: CoachingSource,
 ): CoachingSource {
-  if (stravaSource === "strava" && manualSource === "manual") return "mixed";
+  // A verified Strava running history is authoritative. "mixed" remains in
+  // the public type solely so older saved snapshots can still be parsed.
   if (stravaSource === "strava") return "strava";
   if (manualSource === "manual") return "manual";
   return "unknown";
