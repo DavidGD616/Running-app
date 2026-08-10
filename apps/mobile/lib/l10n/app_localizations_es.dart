@@ -327,29 +327,22 @@ class AppLocalizationsEs extends AppLocalizations {
       'Revisamos tus datos recientes de running. A continuación, confirma el objetivo de carrera que usaremos para tu plan.';
 
   @override
-  String get onboardingStravaAnalysisConfidenceLabel => 'Confianza';
+  String get onboardingStravaAnalysisProfileLabel => 'Perfil de Strava';
 
   @override
-  String get onboardingStravaAnalysisConfidenceStrong => 'Datos sólidos';
+  String get onboardingStravaAnalysisProfileReady => 'Datos de Strava listos';
 
   @override
-  String get onboardingStravaAnalysisConfidenceWeak => 'Datos débiles';
+  String get onboardingStravaAnalysisProfileReadyBody =>
+      'Crearemos tu plan con tu historial real de running. Tu objetivo, horario y salud aportan el contexto que Strava no puede conocer.';
 
   @override
-  String get onboardingStravaAnalysisConfidenceNoUsefulData =>
-      'Sin datos útiles';
+  String get onboardingStravaAnalysisNoRuns =>
+      'No se encontraron actividades de running';
 
   @override
-  String get onboardingStravaAnalysisConfidenceStrongBody =>
-      'Tus carreras recientes dan suficiente evidencia para iniciar tu plan desde Strava.';
-
-  @override
-  String get onboardingStravaAnalysisConfidenceWeakBody =>
-      'Tu historial de Strava aporta algunas señales, pero los detalles manuales harán el plan más seguro.';
-
-  @override
-  String get onboardingStravaAnalysisConfidenceNoUsefulDataBody =>
-      'No encontramos suficientes datos recientes de running fiables para usar Strava en este paso.';
+  String get onboardingStravaAnalysisNoRunsBody =>
+      'Todavía no encontramos una carrera válida en esta cuenta de Strava. Añade una carrera o continúa con los detalles manuales de forma física.';
 
   @override
   String onboardingStravaAnalysisWindow(
@@ -390,15 +383,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get onboardingStravaAnalysisNoUsefulDataTitle =>
-      'Señal limitada de Strava';
+      'Detalles manuales de forma física';
 
   @override
   String get onboardingStravaAnalysisNoUsefulDataBody =>
-      'Continúa con detalles manuales de forma física para construir tu punto de partida desde respuestas que controlas.';
+      'Responde algunas preguntas sobre tu forma física para crear tu punto de partida.';
 
   @override
   String get onboardingStravaAnalysisNoSectionData =>
-      'No se encontró una señal fiable.';
+      'No hay datos disponibles para esta sección.';
 
   @override
   String get onboardingStravaAnalysisNoGuardrails =>

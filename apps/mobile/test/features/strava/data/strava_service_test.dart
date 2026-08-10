@@ -17,7 +17,7 @@ void main() {
             syncFailureStatus: status,
             onAuthenticate: ({required callbackUrlScheme, required url}) async {
               startUrl = url;
-              return 'striviq://login-callback?strava_status=success';
+              return 'striviq://strava-callback?strava_status=success';
             },
           );
 
@@ -250,7 +250,7 @@ RealStravaService _buildService({
     webAuthenticator:
         onAuthenticate ??
         ({required callbackUrlScheme, required url}) async {
-          return 'striviq://login-callback?strava_status=success';
+          return 'striviq://strava-callback?strava_status=success';
         },
     functionInvoker: (name, {body}) async {
       invocations.add(_FunctionInvocation(name: name, body: body));

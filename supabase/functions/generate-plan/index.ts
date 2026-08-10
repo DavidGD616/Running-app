@@ -5,6 +5,7 @@ import {
 } from "./schema.ts";
 import {
   deriveBackendEvidenceFromStravaSummaries,
+  mergeDerivedStravaEvidenceProfile,
   sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
 } from "./openai.ts";
@@ -142,6 +143,7 @@ Deno.serve(async (req) => {
       generationProfileWithPlanStartDate,
       adminClient,
       userId,
+      generationStartedAt,
     );
   const goalForBrief = isRecord(generationProfileWithBackendEvidence.goal)
     ? generationProfileWithBackendEvidence.goal
@@ -256,6 +258,7 @@ async function addBackendEvidenceFromStravaSummaries(
   profile: ProfileShape,
   adminClient: SupabaseClient,
   userId: string,
+  referenceDate: Date,
 ): Promise<ProfileShape> {
   const { data, error } = await adminClient
     .from("strava_activity_summaries")
@@ -273,7 +276,7 @@ async function addBackendEvidenceFromStravaSummaries(
     )
     .eq("user_id", userId)
     .order("recorded_at", { ascending: false })
-    .limit(120);
+    .limit(1200);
 
   if (error) {
     console.error("Failed to read Strava activity summaries:", error);
@@ -284,39 +287,67 @@ async function addBackendEvidenceFromStravaSummaries(
     (Array.isArray(data)
       ? data
       : []) as readonly StravaActivitySummaryForEvidence[],
+    referenceDate,
   );
   if (derived == null) return profile;
 
-  const weeklyVolume = evidenceValue(
-    derived.backendEvidence,
-    "training_base_weekly_km",
+  // A zero median is a useful statement about a missing durable base, but it
+  // must not erase a factual recent run from sparse histories. Prefer the
+  // completed-week base when it is positive, then fall back to the legacy
+  // rolling aggregates that include the runner's recent activity.
+  const weeklyVolume = firstPositiveEvidenceValue(
+    [derived.currentBase, "current_base_median_weekly_km"],
+    [derived.backendEvidence, "training_base_weekly_km"],
+    [derived.recentState, "recent_state_volume_last_7_days_km"],
   );
-  const runsPerWeek = evidenceValue(
-    derived.backendEvidence,
-    "training_base_runs_per_week",
+  const runsPerWeek = firstPositiveEvidenceValue(
+    [derived.currentBase, "current_base_median_runs_per_week"],
+    [derived.backendEvidence, "training_base_runs_per_week"],
   );
-  const recentLongRun = evidenceValue(
-    derived.backendEvidence,
-    "endurance_long_run_km",
+  const recentLongRun = firstPositiveEvidenceValue(
+    [derived.currentBase, "current_base_typical_long_run_km"],
+    [derived.backendEvidence, "endurance_long_run_km"],
+    [derived.recentState, "recent_state_most_recent_run_km"],
   );
   const fitness = isRecord(profile.fitness) ? { ...profile.fitness } : {};
-  const evidence = isRecord(profile.evidence) ? { ...profile.evidence } : {};
+  const existingStravaProfile = isRecord(profile.stravaCoachingProfile)
+    ? profile.stravaCoachingProfile
+    : fitness.stravaCoachingProfile;
+  const stravaCoachingProfile = mergeDerivedStravaEvidenceProfile(
+    existingStravaProfile,
+    derived,
+  );
+  const stravaFitness = {
+    ...fitness,
+    fitnessSource: "strava",
+    currentVolumeKmPerWeek: weeklyVolume,
+    currentRunsPerWeek: runsPerWeek,
+    recentLongRunKm: recentLongRun,
+    stravaCoachingProfile,
+  };
+  for (
+    const key of [
+      "experience",
+      "weeklyVolume",
+      "longestRun",
+      "canCompleteGoalDistance",
+      "raceDistanceBefore",
+      "benchmark",
+      "benchmarkTimeMs",
+    ]
+  ) {
+    delete stravaFitness[key];
+  }
 
-  return {
+  const stravaLedProfile: ProfileShape = {
     ...profile,
     backendEvidence: derived.backendEvidence,
-    evidence: {
-      ...evidence,
-      dataConfidence: derived.dataConfidence,
-    },
-    fitness: {
-      ...fitness,
-      dataConfidence: derived.dataConfidence,
-      currentVolumeKmPerWeek: weeklyVolume,
-      currentRunsPerWeek: runsPerWeek,
-      recentLongRunKm: recentLongRun,
-    },
+    fitnessSource: "strava",
+    stravaCoachingProfile,
+    fitness: stravaFitness,
   };
+  delete stravaLedProfile.manualFitness;
+  return stravaLedProfile;
 }
 
 function evidenceValue(
@@ -324,6 +355,21 @@ function evidenceValue(
   metric: string,
 ): number | undefined {
   return evidence.find((point) => point.metric === metric)?.value;
+}
+
+function firstPositiveEvidenceValue(
+  ...candidates: ReadonlyArray<
+    readonly [
+      readonly { metric: string; value: number }[],
+      string,
+    ]
+  >
+): number | undefined {
+  for (const [evidence, metric] of candidates) {
+    const value = evidenceValue(evidence, metric);
+    if (value != null && value > 0) return value;
+  }
+  return undefined;
 }
 
 function isRecord(value: unknown): value is ProfileShape {
@@ -413,17 +459,28 @@ function buildGenerationProfile(
     fitnessSource: "strava",
     stravaCoachingProfile: stravaPayload,
   };
+  for (
+    const key of [
+      "experience",
+      "weeklyVolume",
+      "longestRun",
+      "canCompleteGoalDistance",
+      "raceDistanceBefore",
+      "benchmark",
+      "benchmarkTimeMs",
+    ]
+  ) {
+    delete stravaFitness[key];
+  }
   profile.fitness = stravaFitness;
   if (input.stravaCoachingProfile != null) {
     profile.stravaCoachingProfile = stravaPayload;
   } else {
     delete profile.stravaCoachingProfile;
   }
-  if (input.manualFitness != null) {
-    profile.manualFitness = input.manualFitness;
-  } else {
-    delete profile.manualFitness;
-  }
+  // A Strava-led input has already passed the usable-history contract. Never
+  // persist manual fitness alongside it, even from a legacy client payload.
+  delete profile.manualFitness;
 
   return profile;
 }

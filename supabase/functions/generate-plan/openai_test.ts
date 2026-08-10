@@ -455,44 +455,137 @@ Deno.test("deriveBackendEvidenceFromStravaSummaries creates privacy-safe aggrega
     raw: { streams: [1, 2] },
   }));
 
-  const derived = deriveBackendEvidenceFromStravaSummaries([
-    ...rows,
-    {
-      recorded_at: "2026-06-07T12:00:00Z",
-      sport_type: "Ride",
-      activity_type: "Ride",
-      distance_meters: 40000,
-    },
-  ]);
+  const derived = deriveBackendEvidenceFromStravaSummaries(
+    [
+      ...rows,
+      {
+        recorded_at: "2026-06-07T12:00:00Z",
+        sport_type: "Ride",
+        activity_type: "Ride",
+        distance_meters: 40000,
+      },
+    ],
+    new Date("2026-06-08T12:00:00Z"),
+  );
 
   assert.ok(derived);
   assert.equal(derived.dataConfidence, "high");
+  assert.equal(derived.hasUsableRunHistory, true);
+  assert.equal(derived.hasPaceEvidence, true);
   assert.equal(derived.runActivityCount, 8);
-  assert.deepEqual(derived.backendEvidence, [
-    {
-      metric: "training_base_weekly_km",
-      date: "2026-06-08",
-      value: 52,
-      unit: "km/week",
-    },
-    {
-      metric: "training_base_runs_per_week",
-      date: "2026-06-08",
-      value: 2,
-      unit: "runs/week",
-    },
-    {
-      metric: "endurance_long_run_km",
-      date: "2026-06-08",
-      value: 30,
-      unit: "km",
-    },
-  ]);
+  assert.deepEqual(
+    derived.currentBase.map((point) => point.metric),
+    [
+      "current_base_median_weekly_km",
+      "current_base_median_runs_per_week",
+      "current_base_typical_long_run_km",
+    ],
+  );
+  assert.ok(
+    derived.recentState.some((point) =>
+      point.metric === "recent_state_days_since_last_run"
+    ),
+  );
+  assert.ok(
+    derived.experience.some((point) =>
+      point.metric === "experience_historic_long_run_ceiling_km" &&
+      point.value === 30
+    ),
+  );
   const serialized = JSON.stringify(derived);
   assert.equal(serialized.includes("Private activity name"), false);
   assert.equal(serialized.includes("Private route"), false);
   assert.equal(serialized.includes("secret"), false);
   assert.equal(serialized.includes("raw"), false);
+});
+
+Deno.test("deriveBackendEvidenceFromStravaSummaries keeps one sparse five-mile run Strava-led", () => {
+  const derived = deriveBackendEvidenceFromStravaSummaries(
+    [{
+      recorded_at: "2026-06-08T12:00:00Z",
+      sport_type: "Run",
+      activity_type: "Run",
+      distance_meters: 8046.72,
+      average_speed_mps: null,
+    }],
+    new Date("2026-06-08T12:00:00Z"),
+  );
+
+  assert.ok(derived);
+  assert.equal(derived.hasUsableRunHistory, true);
+  assert.equal(derived.hasPaceEvidence, false);
+  assert.equal(derived.dataConfidence, "limited");
+  assert.equal(
+    derived.recentState.find((point) =>
+      point.metric === "recent_state_most_recent_run_km"
+    )?.value,
+    8,
+  );
+});
+
+Deno.test("deriveBackendEvidenceFromStravaSummaries is deterministic without a reference date", () => {
+  const rows = [{
+    recorded_at: "2022-06-08T12:00:00Z",
+    sport_type: "Run",
+    activity_type: "Run",
+    distance_meters: 8046.72,
+    average_speed_mps: null,
+  }];
+
+  const first = deriveBackendEvidenceFromStravaSummaries(rows);
+  const second = deriveBackendEvidenceFromStravaSummaries(rows);
+
+  assert.ok(first && second);
+  assert.deepEqual(first, second);
+  assert.equal(first.dataThroughDate, "2022-06-08");
+  assert.equal(first.hasUsableRunHistory, true);
+});
+
+Deno.test("deriveBackendEvidenceFromStravaSummaries excludes the current partial week from current base", () => {
+  const completedWeekRuns = [
+    "2026-06-02",
+    "2026-05-26",
+    "2026-05-19",
+    "2026-05-12",
+    "2026-05-05",
+    "2026-04-28",
+  ].map((date) => ({
+    recorded_at: `${date}T12:00:00Z`,
+    sport_type: "Run",
+    distance_meters: 8000,
+    average_speed_mps: 3,
+  }));
+  const referenceDate = new Date("2026-06-10T12:00:00Z");
+  const withoutCurrentWeek = deriveBackendEvidenceFromStravaSummaries(
+    completedWeekRuns,
+    referenceDate,
+  );
+  const withCurrentWeek = deriveBackendEvidenceFromStravaSummaries(
+    [
+      ...completedWeekRuns,
+      {
+        recorded_at: "2026-06-09T12:00:00Z",
+        sport_type: "Run",
+        distance_meters: 20000,
+        average_speed_mps: 3,
+      },
+    ],
+    referenceDate,
+  );
+
+  assert.ok(withoutCurrentWeek && withCurrentWeek);
+  const metric = "current_base_median_weekly_km";
+  assert.equal(
+    withCurrentWeek.currentBase.find((point) => point.metric === metric)?.value,
+    withoutCurrentWeek.currentBase.find((point) => point.metric === metric)
+      ?.value,
+  );
+  assert.equal(
+    withCurrentWeek.recentState.find((point) =>
+      point.metric === "recent_state_most_recent_run_km"
+    )?.value,
+    20,
+  );
 });
 
 Deno.test("buildGeneratePlanMessages guides race-day as guidance-only", () => {
@@ -664,7 +757,7 @@ Deno.test("trainingPlanResponseJsonSchema keeps raceDayExecution non-nullable", 
   );
 });
 
-Deno.test("trainingPlanResponseJsonSchema requires numeric pace fields", () => {
+Deno.test("trainingPlanResponseJsonSchema permits nullable effort pace fields", () => {
   const sessionsSchema = (
     trainingPlanResponseJsonSchema.properties as {
       sessions: { items: { properties: Record<string, unknown> } };
@@ -677,8 +770,14 @@ Deno.test("trainingPlanResponseJsonSchema requires numeric pace fields", () => {
       paceMaxSecPerKm: { type: string | string[] };
     };
   };
-  assert.equal(workoutTarget.properties.paceMinSecPerKm.type, "integer");
-  assert.equal(workoutTarget.properties.paceMaxSecPerKm.type, "integer");
+  assert.deepEqual(workoutTarget.properties.paceMinSecPerKm.type, [
+    "integer",
+    "null",
+  ]);
+  assert.deepEqual(workoutTarget.properties.paceMaxSecPerKm.type, [
+    "integer",
+    "null",
+  ]);
   assert.ok(
     workoutTarget.required?.includes("paceMinSecPerKm"),
     "workoutTarget.required should include paceMinSecPerKm",

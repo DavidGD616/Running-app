@@ -252,6 +252,61 @@ Deno.test("recommend returns estimate-backed guidance when fitness evidence exis
   }]);
 });
 
+Deno.test("preview uses a manual race estimate without replacing usable Strava fitness", async () => {
+  const response = await createNewGoalHandler(fakeDependencies({
+    loadPreviewContext: async () => ({
+      profile: {
+        ...profile,
+        fitnessSource: "manual",
+        manualFitness: { experience: "beginner" },
+        fitness: {
+          fitnessSource: "manual",
+          experience: "beginner",
+          benchmark: "race_5k",
+          benchmarkTimeMs: 1_500_000,
+        },
+      },
+      sourcePlan,
+      profileSchemaVersion: 11,
+      profileUpdatedAt: "2026-06-01T00:00:00.000Z",
+      stravaSummaries: [{
+        recorded_at: "2026-07-10T08:00:00.000Z",
+        activity_type: "Run",
+        distance_meters: 8_000,
+      }],
+    }),
+    buildCandidate: async ({ profile: candidateProfile }) => {
+      assertEquals(candidateProfile.fitnessSource, "strava");
+      assertEquals(candidateProfile.manualFitness, undefined);
+      const candidateFitness = candidateProfile.fitness as Record<
+        string,
+        unknown
+      >;
+      assertEquals(candidateFitness.fitnessSource, "strava");
+      assertEquals(candidateFitness.benchmark, undefined);
+      assertEquals(candidateFitness.benchmarkTimeMs, undefined);
+      const stravaProfile = candidateProfile.stravaCoachingProfile as Record<
+        string,
+        unknown
+      >;
+      assertEquals(stravaProfile.hasUsableRunHistory, true);
+      assertEquals(stravaProfile.hasPaceEvidence, false);
+      return candidatePlan as unknown as CandidatePlan;
+    },
+  }))(request(previewBody({
+    fitnessResult: manualResult(),
+  })));
+
+  assertEquals(response.status, 200);
+  const json = await response.json();
+  assertEquals(json.raceEstimate.centerTimeSeconds, 2400);
+  assertEquals(json.raceEstimate.evidence, [{
+    source: "manual",
+    recordedOn: "2026-07-10",
+    reason: "manual_recent_hard_result",
+  }]);
+});
+
 Deno.test("dated recommendation length matches the new goal window", async () => {
   const response = await createNewGoalHandler(fakeDependencies({
     buildCandidate: async () => {

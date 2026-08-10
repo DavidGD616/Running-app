@@ -31,7 +31,7 @@ void main() {
       expect(restored.schedule.trainingDays, 4);
     });
 
-    test('weak Strava input supports Strava and manual fitness together', () {
+    test('usable Strava input rejects manual fitness', () {
       final input = _baseInput(
         fitnessSource: FitnessSource.strava,
         stravaCoachingProfile: _stravaProfile(
@@ -47,16 +47,10 @@ void main() {
         ),
       );
 
-      final restored = ProfessionalPlanInput.fromJson(input.toJson());
-
-      expect(restored.fitnessSource, FitnessSource.strava);
-      expect(restored.stravaCoachingProfile, isNotNull);
       expect(
-        restored.stravaCoachingProfile!.dataConfidence,
-        StravaDataConfidence.medium,
+        () => ProfessionalPlanInput.fromJson(input.toJson()),
+        throwsA(isA<FormatException>()),
       );
-      expect(restored.manualFitness, isNotNull);
-      expect(restored.manualFitness!.experience, RunnerExperience.intermediate);
     });
 
     test('manual-only input supports null Strava coaching profile', () {
@@ -88,15 +82,7 @@ void main() {
         stravaCoachingProfile: _stravaProfile(
           confidence: StravaDataConfidence.medium,
         ),
-        manualFitness: const ManualFitnessInput(
-          experience: RunnerExperience.intermediate,
-          weeklyVolume: WeeklyVolumeRange.volume4,
-          longestRun: LongestRunRange.run3,
-          canCompleteGoalDistance: TernaryChoice.notSure,
-          raceDistanceBefore: RaceDistanceExperience.once,
-          benchmark: BenchmarkType.fiveK,
-          benchmarkTime: Duration(minutes: 25, seconds: 30),
-        ),
+        manualFitness: null,
       );
 
       final restored = ProfessionalPlanInput.fromJson(input.toJson());

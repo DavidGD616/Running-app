@@ -19,6 +19,7 @@ const professionalPlanInputStrava = {
   fitnessSource: "strava",
   stravaCoachingProfile: {
     dataConfidence: "high",
+    hasUsableRunHistory: true,
     terrain: "rolling",
     paceZones: {
       recovery: {},
@@ -244,7 +245,21 @@ Deno.test("GeneratePlanRequestSchema rejects strava source without strava profil
   }, /strava source requires stravaCoachingProfile/);
 });
 
-Deno.test("GeneratePlanRequestSchema rejects high-confidence strava plus manualFitness", () => {
+Deno.test("GeneratePlanRequestSchema rejects Strava source without usable run history", () => {
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        stravaCoachingProfile: {
+          ...professionalPlanInputStrava.stravaCoachingProfile,
+          hasUsableRunHistory: false,
+        },
+      },
+    });
+  }, /requires at least one usable running activity/);
+});
+
+Deno.test("GeneratePlanRequestSchema rejects Strava-led input plus manualFitness", () => {
   assert.throws(() => {
     GeneratePlanRequestSchema.parse({
       professionalPlanInput: {
@@ -260,7 +275,7 @@ Deno.test("GeneratePlanRequestSchema rejects high-confidence strava plus manualF
         },
       },
     });
-  }, /high-confidence Strava data cannot include manualFitness/);
+  }, /Strava-led input cannot include manualFitness/);
 });
 
 Deno.test("GeneratePlanRequestSchema rejects removed goal priority field", () => {
@@ -487,6 +502,29 @@ Deno.test("GeneratedPlanSchema rejects workoutTarget prose-only pace values", ()
   assert.throws(() => {
     GeneratedPlanSchema.parse(invalid);
   }, /invalid_type/);
+});
+
+Deno.test("GeneratedPlanSchema permits effort targets without pace values", () => {
+  const effortOnly = JSON.parse(JSON.stringify(generatedPlan));
+  effortOnly.sessions[0].workoutTarget.type = "effort";
+  effortOnly.sessions[0].workoutTarget.paceMinSecPerKm = null;
+  effortOnly.sessions[0].workoutTarget.paceMaxSecPerKm = null;
+
+  const parsed = GeneratedPlanSchema.parse(effortOnly);
+
+  assert.equal(parsed.sessions[0].workoutTarget?.type, "effort");
+  assert.equal(parsed.sessions[0].workoutTarget?.paceMinSecPerKm, null);
+  assert.equal(parsed.sessions[0].workoutTarget?.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace targets without both pace values", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.sessions[0].workoutTarget.paceMinSecPerKm = null;
+  invalid.sessions[0].workoutTarget.paceMaxSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Pace workout targets require both pace values/);
 });
 
 Deno.test("GeneratedPlanSchema rejects pace minima above maxima", () => {

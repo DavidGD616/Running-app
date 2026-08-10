@@ -227,11 +227,18 @@ const StravaPaceZonesInputSchema = z.object({
 
 export const StravaCoachingProfileInputSchema = z.object({
   dataConfidence: AcceptedConfidenceSchema,
+  // Retained for backward compatibility. Source selection uses this factual
+  // signal instead of the confidence classification.
+  hasUsableRunHistory: z.boolean().optional(),
   terrain: StravaTerrainSchema.optional(),
   provenance: StravaProvenanceSchema.optional(),
   trainingBase: EvidenceListSchema.default([]),
   endurance: EvidenceListSchema.default([]),
   speedMarkers: EvidenceListSchema.default([]),
+  currentBase: EvidenceListSchema.default([]),
+  recentState: EvidenceListSchema.default([]),
+  experience: EvidenceListSchema.default([]),
+  hasPaceEvidence: z.boolean().optional(),
   recoveryGuardrails: z.array(StravaGuardrailSchema).default([]),
   raceTargets: z.array(StravaRaceTargetSchema).default([]),
   planFocus: StravaPlanFocusSchema.optional(),
@@ -358,23 +365,42 @@ export const ProfessionalPlanInputSchema = z.object({
     return;
   }
 
-  if (input.stravaCoachingProfile == null) {
+  const stravaProfile = input.stravaCoachingProfile;
+  if (stravaProfile == null) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "strava source requires stravaCoachingProfile.",
       path: ["stravaCoachingProfile"],
     });
+  } else {
+    const legacyEvidenceLists = [
+      stravaProfile.trainingBase,
+      stravaProfile.endurance,
+      stravaProfile.speedMarkers,
+      stravaProfile.currentBase,
+      stravaProfile.recentState,
+      stravaProfile.experience,
+    ];
+    const legacyHasUsableRunHistory =
+      (stravaProfile.provenance?.runActivityCount ?? 0) > 0 ||
+      legacyEvidenceLists.some((points) =>
+        points.some((point) => point.value > 0)
+      );
+    const hasUsableRunHistory = stravaProfile.hasUsableRunHistory ??
+      legacyHasUsableRunHistory;
+    if (!hasUsableRunHistory) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "strava source requires at least one usable running activity.",
+        path: ["stravaCoachingProfile", "hasUsableRunHistory"],
+      });
+    }
   }
 
-  if (
-    input.manualFitness != null &&
-    input.stravaCoachingProfile != null &&
-    (input.stravaCoachingProfile as Record<string, unknown>).dataConfidence ===
-      "high"
-  ) {
+  if (input.manualFitness != null && input.stravaCoachingProfile != null) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "high-confidence Strava data cannot include manualFitness.",
+      message: "Strava-led input cannot include manualFitness.",
       path: ["manualFitness"],
     });
   }
@@ -446,10 +472,22 @@ export const WorkoutTargetSchema = z.object({
   schemaVersion: z.number().int().positive(),
   type: z.enum(["pace", "effort", "heartRate"]),
   zone: TargetZoneSchema,
-  paceMinSecPerKm: PaceValueSchema,
-  paceMaxSecPerKm: PaceValueSchema,
+  paceMinSecPerKm: PaceValueSchema.nullable(),
+  paceMaxSecPerKm: PaceValueSchema.nullable(),
   effortCue: z.string().optional(),
 }).superRefine((target, ctx) => {
+  if (
+    target.type === "pace" &&
+    (target.paceMinSecPerKm == null || target.paceMaxSecPerKm == null)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pace workout targets require both pace values.",
+      path: [
+        target.paceMinSecPerKm == null ? "paceMinSecPerKm" : "paceMaxSecPerKm",
+      ],
+    });
+  }
   if (
     target.paceMinSecPerKm != null &&
     target.paceMaxSecPerKm != null &&
@@ -602,11 +640,16 @@ export const RaceGuidanceSchema = z.object({
 
 export const StravaCoachingProfileSnapshotSchema = z.object({
   dataConfidence: AcceptedConfidenceSchema,
+  hasUsableRunHistory: z.boolean().optional(),
   terrain: StravaTerrainSchema.optional(),
   provenance: StravaProvenanceSchema.optional(),
   trainingBase: EvidenceListSchema.optional(),
   endurance: EvidenceListSchema.optional(),
   speedMarkers: EvidenceListSchema.optional(),
+  currentBase: EvidenceListSchema.optional(),
+  recentState: EvidenceListSchema.optional(),
+  experience: EvidenceListSchema.optional(),
+  hasPaceEvidence: z.boolean().optional(),
   recoveryGuardrails: z.array(StravaGuardrailSchema).optional(),
   raceTargets: z.array(StravaRaceTargetSchema).optional(),
   planFocus: StravaPlanFocusSchema.optional(),
@@ -918,8 +961,8 @@ export const trainingPlanResponseJsonSchema = {
                   "longRun",
                 ],
               },
-              paceMinSecPerKm: { type: "integer", minimum: 1 },
-              paceMaxSecPerKm: { type: "integer", minimum: 1 },
+              paceMinSecPerKm: { type: ["integer", "null"], minimum: 1 },
+              paceMaxSecPerKm: { type: ["integer", "null"], minimum: 1 },
               effortCue: { type: "string" },
             },
             required: [
@@ -1106,11 +1149,16 @@ export const trainingPlanResponseJsonSchema = {
       type: "object",
       required: [
         "dataConfidence",
+        "hasUsableRunHistory",
+        "hasPaceEvidence",
         "terrain",
         "provenance",
         "trainingBase",
         "endurance",
         "speedMarkers",
+        "currentBase",
+        "recentState",
+        "experience",
         "recoveryGuardrails",
         "raceTargets",
         "planFocus",
@@ -1118,6 +1166,8 @@ export const trainingPlanResponseJsonSchema = {
       ],
       properties: {
         dataConfidence: { type: "string", enum: ["high", "medium", "limited"] },
+        hasUsableRunHistory: { type: "boolean" },
+        hasPaceEvidence: { type: "boolean" },
         terrain: {
           type: "string",
           enum: ["flat", "rolling", "hilly", "notSure"],
@@ -1178,6 +1228,48 @@ export const trainingPlanResponseJsonSchema = {
           },
         },
         speedMarkers: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              metric: { type: "string" },
+              date: { type: "string" },
+              value: { type: "number" },
+              unit: { type: "string" },
+            },
+            required: ["metric", "date", "value", "unit"],
+            additionalProperties: false,
+          },
+        },
+        currentBase: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              metric: { type: "string" },
+              date: { type: "string" },
+              value: { type: "number" },
+              unit: { type: "string" },
+            },
+            required: ["metric", "date", "value", "unit"],
+            additionalProperties: false,
+          },
+        },
+        recentState: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              metric: { type: "string" },
+              date: { type: "string" },
+              value: { type: "number" },
+              unit: { type: "string" },
+            },
+            required: ["metric", "date", "value", "unit"],
+            additionalProperties: false,
+          },
+        },
+        experience: {
           type: "array",
           items: {
             type: "object",

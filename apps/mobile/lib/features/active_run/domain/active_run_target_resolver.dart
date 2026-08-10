@@ -26,6 +26,13 @@ class ActiveRunTargetResolver {
     required WorkoutTarget? fallbackTarget,
     required StravaPaceZones? paceZones,
   }) {
+    // Effort-only targets intentionally omit measured pace; never synthesize
+    // numeric live guidance from their zone or a session fallback.
+    if (_isEffortOnly(currentBlockTarget) ||
+        (currentBlockTarget == null && _isEffortOnly(fallbackTarget))) {
+      return null;
+    }
+
     final roleZone = _zoneForRole(blockRole);
     final explicitBlockRange = _rangeFor(currentBlockTarget);
     if (explicitBlockRange != null) {
@@ -74,6 +81,12 @@ class ActiveRunTargetResolver {
     }
 
     return null;
+  }
+
+  bool _isEffortOnly(WorkoutTarget? target) {
+    return target?.type == TargetType.effort &&
+        target?.paceMinSecPerKm == null &&
+        target?.paceMaxSecPerKm == null;
   }
 
   ({int min, int max})? _rangeFor(WorkoutTarget? target) {

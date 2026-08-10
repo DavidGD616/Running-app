@@ -50,7 +50,10 @@ ProfessionalPlanInput? buildProfessionalPlanInputFromOnboardingDraft({
       if (manualFitness == null) return null;
     case FitnessSource.strava:
       stravaCoachingProfile = draft.fitness.stravaCoachingProfile;
-      if (stravaCoachingProfile == null) return null;
+      if (stravaCoachingProfile == null ||
+          !stravaCoachingProfile.hasUsableRunHistory) {
+        return null;
+      }
       manualFitness = null;
   }
 
@@ -733,16 +736,17 @@ void _validateFitnessInputContract({
     );
   }
 
-  if (stravaCoachingProfile.dataConfidence == StravaDataConfidence.high &&
-      manualFitness != null) {
+  if (!stravaCoachingProfile.hasUsableRunHistory) {
     throw const FormatException(
-      'Invalid professional plan input: strong Strava data must not include manualFitness.',
+      'Invalid professional plan input: strava source requires usable running history.',
     );
   }
 
-  // limited confidence is intentionally allowed without manualFitness:
-  // the plan generator will produce a conservative base plan and
-  // the user can supplement with manual details in a later iteration.
+  if (manualFitness != null) {
+    throw const FormatException(
+      'Invalid professional plan input: Strava-led input must not include manualFitness.',
+    );
+  }
 }
 
 GoalProfile _requiredGoalProfile(

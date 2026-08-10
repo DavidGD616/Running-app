@@ -35,6 +35,20 @@ void main() {
     expect(restored.device.metrics, {WatchMetric.heartRate, WatchMetric.pace});
   });
 
+  test(
+    'runner profile draft restored from final profile keeps accepted race target',
+    () {
+      final profile = buildRunnerProfile(clock: DateTime(2026, 4, 7, 9, 30));
+
+      final restoredDraft = RunnerProfileDraft.fromRunnerProfile(profile);
+
+      expect(
+        restoredDraft.acceptedRaceTarget?.toJson(),
+        equals(profile.acceptedRaceTarget?.toJson()),
+      );
+    },
+  );
+
   test('runner profile draft schedule planStartDate uses date-only format', () {
     final draft = buildRunnerProfileDraft().copyWith(
       schedule: ScheduleProfileDraft(
@@ -97,6 +111,10 @@ void main() {
       StrengthCategory.lowerBody,
       StrengthCategory.coreMobility,
     });
+    expect(
+      restored.acceptedRaceTarget?.toJson(),
+      equals(profile.acceptedRaceTarget?.toJson()),
+    );
     expect(restored.gender, ProfileGender.other);
     expect(restored.dateOfBirth, DateTime(1991, 11, 4));
     expect(restored.completedOnboardingAt, DateTime(2026, 4, 7, 8));
@@ -402,19 +420,22 @@ void _expectSanitizedStravaCoachingProfile(Map rawJson) {
   );
   expect(guardrail['priority'], 1);
   expect(guardrail['category'], 'recovery_spacing');
-  expect(guardrail.containsKey('message'), isFalse);
+  expect(
+    guardrail['message'],
+    'Keep at least one easy day between hard sessions.',
+  );
 
   final focus = Map<String, dynamic>.from(json['planFocus'] as Map);
   expect(focus['category'], 'focus_threshold_durability');
-  expect(focus.containsKey('summary'), isFalse);
+  expect(focus['summary'], 'Build consistency and threshold durability.');
 
   final encoded = jsonEncode(json);
   expect(
     encoded.contains('Keep at least one easy day between hard sessions.'),
-    isFalse,
+    isTrue,
   );
   expect(
     encoded.contains('Build consistency and threshold durability.'),
-    isFalse,
+    isTrue,
   );
 }

@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:running_app/core/persistence/shared_preferences_provider.dart';
 import 'package:running_app/core/router/route_names.dart';
 import 'package:running_app/core/widgets/app_button.dart';
+import 'package:running_app/features/integrations/domain/models/device_connection.dart';
+import 'package:running_app/features/integrations/presentation/device_connection_provider.dart';
 import 'package:running_app/features/onboarding/presentation/onboarding_provider.dart';
 import 'package:running_app/features/onboarding/presentation/onboarding_values.dart';
 import 'package:running_app/features/onboarding/presentation/screens/strava_connect_screen.dart';
@@ -181,6 +183,12 @@ void main() {
 
       expect(find.text('strava-analysis-screen'), findsOneWidget);
       expect(find.text('fitness-screen'), findsNothing);
+      final connections = container
+          .read(deviceConnectionsProvider)
+          .asData
+          ?.value;
+      expect(connections, hasLength(1));
+      expect(connections?.single.vendor, IntegrationVendor.strava);
     },
   );
 

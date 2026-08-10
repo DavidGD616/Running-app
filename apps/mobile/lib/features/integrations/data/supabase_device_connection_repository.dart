@@ -103,7 +103,7 @@ class SupabaseDeviceConnectionRepository
 
     await _client
         .from('device_connections')
-        .upsert(_connectionRow(uid, connection), onConflict: 'id');
+        .upsert(_connectionRow(uid, connection), onConflict: 'user_id,id');
     await _localCache?.saveConnection(connection);
   }
 
@@ -149,7 +149,7 @@ class SupabaseDeviceConnectionRepository
           uniqueConnections
               .map((connection) => _connectionRow(uid, connection))
               .toList(),
-          onConflict: 'id',
+          onConflict: 'user_id,id',
         );
     await _localCache?.saveConnections(uniqueConnections);
   }

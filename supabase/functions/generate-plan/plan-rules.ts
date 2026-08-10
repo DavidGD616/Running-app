@@ -182,11 +182,6 @@ function athleteSummaryWeeklyVolumeKm(
   const athleteSummary = objectOrNull(fitness?.athleteSummary);
   if (athleteSummary == null) return null;
 
-  // When Strava history is too thin, athleteSummary is only a weak signal and
-  // must not override self-reported fitness (mirrors the prompt guidance), so
-  // skip the volume anchor entirely.
-  if (athleteSummary.insufficientData === true) return null;
-
   const value = athleteSummary.weeklyVolumeKm;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return null;
@@ -1521,10 +1516,23 @@ function taperRacePhasePolicy(experience: string): WorkoutPolicy {
 type CoachNoteLocale = "en" | "es";
 
 const STRAVA_WEEKLY_VOLUME_METRIC = "training_base_weekly_km";
+const STRAVA_CURRENT_BASE_VOLUME_METRIC = "current_base_median_weekly_km";
 const STRAVA_LONG_RUN_METRIC = "endurance_long_run_km";
+const STRAVA_CURRENT_BASE_LONG_RUN_METRIC = "current_base_typical_long_run_km";
+const STRAVA_HISTORIC_LONG_RUN_METRIC =
+  "experience_historic_long_run_ceiling_km";
+const STRAVA_RECENT_MOST_RECENT_RUN_METRIC = "recent_state_most_recent_run_km";
+const STRAVA_RECENT_DAYS_SINCE_RUN_METRIC = "recent_state_days_since_last_run";
+const STRAVA_RECENT_VOLUME_TO_BASE_METRIC = "recent_state_volume_to_base_ratio";
 const STRAVA_WEEKLY_VOLUME_UNIT = "km_per_week";
 const STRAVA_LONG_RUN_UNIT = "km";
-const STRAVA_EVIDENCE_GROUPS = ["trainingBase", "endurance"] as const;
+const STRAVA_EVIDENCE_GROUPS = [
+  "currentBase",
+  "recentState",
+  "experience",
+  "trainingBase",
+  "endurance",
+] as const;
 
 const GUARDRAIL_BLOCKING_VOLUME_RAMP = new Set([
   "recovery_detraining",
@@ -1566,13 +1574,6 @@ function stravaCoachingProfile(profileData: Record<string, unknown>):
   const direct = objectOrNull(profileData.stravaCoachingProfile);
   const nested = objectOrNull(fitness?.stravaCoachingProfile);
   return direct ?? nested ?? null;
-}
-
-function dataConfidence(profileData: Record<string, unknown>): string | null {
-  const profile = stravaCoachingProfile(profileData);
-  if (profile == null) return null;
-  const confidence = profile.dataConfidence;
-  return typeof confidence === "string" ? confidence : null;
 }
 
 function recoveryGuardrails(profileData: Record<string, unknown>): string[] {
@@ -1669,10 +1670,27 @@ function latestEvidenceValue(
   return points.length > 0 ? points[0].value : null;
 }
 
+function latestPositiveEvidenceValue(
+  profileData: Record<string, unknown>,
+  metric: string,
+  unit: string,
+): number | null {
+  const points = evidencePoints(profileData)
+    .filter((point) =>
+      point.metric === metric && point.unit === unit && point.value > 0
+    )
+    .sort(evidenceDateSort);
+  return points.length > 0 ? points[0].value : null;
+}
+
 function stravaWeeklyVolume(
   profileData: Record<string, unknown>,
 ): number | null {
-  return latestEvidenceValue(
+  return latestPositiveEvidenceValue(
+    profileData,
+    STRAVA_CURRENT_BASE_VOLUME_METRIC,
+    STRAVA_WEEKLY_VOLUME_UNIT,
+  ) ?? latestPositiveEvidenceValue(
     profileData,
     STRAVA_WEEKLY_VOLUME_METRIC,
     STRAVA_WEEKLY_VOLUME_UNIT,
@@ -1680,11 +1698,46 @@ function stravaWeeklyVolume(
 }
 
 function stravaLongRun(profileData: Record<string, unknown>): number | null {
-  return latestEvidenceValue(
+  return latestPositiveEvidenceValue(
+    profileData,
+    STRAVA_CURRENT_BASE_LONG_RUN_METRIC,
+    STRAVA_LONG_RUN_UNIT,
+  ) ?? latestPositiveEvidenceValue(
     profileData,
     STRAVA_LONG_RUN_METRIC,
     STRAVA_LONG_RUN_UNIT,
+  ) ?? latestPositiveEvidenceValue(
+    profileData,
+    STRAVA_RECENT_MOST_RECENT_RUN_METRIC,
+    STRAVA_LONG_RUN_UNIT,
   );
+}
+
+function stravaHistoricLongRun(
+  profileData: Record<string, unknown>,
+): number | null {
+  return latestPositiveEvidenceValue(
+    profileData,
+    STRAVA_HISTORIC_LONG_RUN_METRIC,
+    STRAVA_LONG_RUN_UNIT,
+  );
+}
+
+function recentRecoveryNeedsConservatism(
+  profileData: Record<string, unknown>,
+): boolean {
+  const daysSinceLastRun = latestEvidenceValue(
+    profileData,
+    STRAVA_RECENT_DAYS_SINCE_RUN_METRIC,
+    "days",
+  );
+  const volumeToBaseRatio = latestEvidenceValue(
+    profileData,
+    STRAVA_RECENT_VOLUME_TO_BASE_METRIC,
+    "ratio",
+  );
+  return (daysSinceLastRun != null && daysSinceLastRun >= 14) ||
+    (volumeToBaseRatio != null && volumeToBaseRatio < 0.5);
 }
 
 function baselineWeeklyVolumeProfile(
@@ -1697,7 +1750,7 @@ function baselineWeeklyVolumeProfile(
   longRunCeilingKm: null;
 } | null {
   if (
-    hasStrongEvidenceConfidence(profileData) &&
+    hasUsableStravaEvidence(profileData) &&
     !hasBlockingGuardrail(profileData, GUARDRAIL_BLOCKING_VOLUME_RAMP)
   ) {
     const byStrava = stravaWeeklyVolume(profileData);
@@ -1724,19 +1777,34 @@ function baselineWeeklyVolumeProfile(
   };
 }
 
-function hasStrongEvidenceConfidence(
+function hasUsableStravaEvidence(
   profileData: Record<string, unknown>,
 ): boolean {
-  const confidence = dataConfidence(profileData);
-  return confidence === "high" || confidence === "medium";
+  const profile = stravaCoachingProfile(profileData);
+  if (profile?.hasUsableRunHistory === true) return true;
+  if (profile?.hasUsableRunHistory === false) return false;
+  const provenance = objectOrNull(profile?.provenance);
+  if (
+    typeof provenance?.runActivityCount === "number" &&
+    provenance.runActivityCount > 0
+  ) {
+    return true;
+  }
+  // Older snapshots did not have the explicit flag. Evidence itself is the
+  // compatibility signal; dataConfidence is intentionally not consulted.
+  return stravaWeeklyVolume(profileData) != null ||
+    stravaLongRun(profileData) != null ||
+    stravaHistoricLongRun(profileData) != null;
 }
 
 function weeklyVolumeRampFactor(profileData: Record<string, unknown>): number {
   if (
-    hasStrongEvidenceConfidence(profileData) &&
+    hasUsableStravaEvidence(profileData) &&
     !hasBlockingGuardrail(profileData, GUARDRAIL_BLOCKING_VOLUME_RAMP)
   ) {
-    return WEEKLY_VOLUME_RAMP_DEFAULT_FACTOR;
+    return recentRecoveryNeedsConservatism(profileData)
+      ? Math.min(WEEKLY_VOLUME_RAMP_DEFAULT_FACTOR, 1.05)
+      : WEEKLY_VOLUME_RAMP_DEFAULT_FACTOR;
   }
   return WEEKLY_VOLUME_RAMP_FACTOR;
 }
@@ -1748,17 +1816,11 @@ function longRunHistoryFloor(
     return null;
   }
 
-  const acceptedConfidence = dataConfidence(profileData);
-  if (
-    acceptedConfidence != null &&
-    acceptedConfidence !== "high" &&
-    acceptedConfidence !== "medium"
-  ) {
-    return null;
-  }
-
   const stravaEvidence = stravaLongRun(profileData);
   if (stravaEvidence != null) return stravaEvidence * 0.9;
+
+  const historicEvidence = stravaHistoricLongRun(profileData);
+  if (historicEvidence != null) return historicEvidence * 0.9;
 
   return athleteSummaryLongestRecentRunKm(profileData);
 }
@@ -3241,8 +3303,9 @@ function trainingDayCue(
       es: "Movido a tu día preferido para la tirada larga.",
     },
     movedForSpacing: {
-      en: "Moved to keep hard training days spaced safely.",
-      es: "Movido para separar mejor los días duros de entrenamiento.",
+      en: "Moved to give your harder sessions more recovery room.",
+      es:
+        "Movido para dar más margen de recuperación entre tus sesiones más exigentes.",
     },
     restDayAdded: {
       en: "Rest day added to match your selected training days.",
@@ -3260,8 +3323,9 @@ function trainingDayCue(
         "Carrera suave añadida para respetar tus días de entrenamiento seleccionados.",
     },
     adjustedForSpacing: {
-      en: "Adjusted to keep hard training days spaced safely.",
-      es: "Ajustado para separar mejor los días duros de entrenamiento.",
+      en: "Adjusted to give your harder sessions more recovery room.",
+      es:
+        "Ajustado para dar más margen de recuperación entre tus sesiones más exigentes.",
     },
     adjustedForPhase: {
       en: "Adjusted to match phase-appropriate training.",
@@ -3332,16 +3396,7 @@ function canRaisePeakLongRunFromBriefEvidence(
     return false;
   }
 
-  if (
-    coachingBrief.confidence !== "high" &&
-    coachingBrief.confidence !== "medium"
-  ) {
-    return false;
-  }
-
-  if (
-    !hasStrongEvidenceConfidence(profileData)
-  ) {
+  if (!hasUsableStravaEvidence(profileData)) {
     return false;
   }
 
@@ -3696,6 +3751,7 @@ function normalizePositiveNumber(
 
 function weeklyVolumeProfileForBrief(
   coachingBrief: CoachingBrief | null,
+  profileData: Record<string, unknown>,
 ): WeeklyVolumeProfile | null {
   if (coachingBrief == null) return null;
 
@@ -3717,6 +3773,8 @@ function weeklyVolumeProfileForBrief(
   );
   const hasEvidenceSource = coachingBrief.source === "strava" ||
     coachingBrief.source === "mixed";
+  const conservativeRecentState = hasEvidenceSource &&
+    recentRecoveryNeedsConservatism(profileData);
 
   let minimumRatio = WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_LOW_CONFIDENCE;
   let rampFactor = WEEKLY_VOLUME_RAMP_LOW_CONFIDENCE_FACTOR;
@@ -3724,23 +3782,21 @@ function weeklyVolumeProfileForBrief(
     minimumRatio = 0;
   }
 
-  if (hasEvidenceSource && coachingBrief.confidence === "high") {
+  if (hasEvidenceSource) {
     rampFactor = WEEKLY_VOLUME_RAMP_FACTOR;
     minimumRatio = hasAnchor && coachingBrief.currentVolumeKmPerWeek >= 20
-      ? WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_STRONG_EVIDENCE
+      ? conservativeRecentState
+        ? 0
+        : WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_STRONG_EVIDENCE
       : Math.max(
         WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_LOW_CONFIDENCE,
         WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_BY_READINESS[
           coachingBrief.readinessLevel
         ],
       );
-  } else if (coachingBrief.confidence === "medium") {
-    rampFactor = WEEKLY_VOLUME_RAMP_FACTOR;
-    minimumRatio = hasAnchor
-      ? WEEKLY_VOLUME_WEEK_ONE_MIN_RATIO_BY_READINESS[
-        coachingBrief.readinessLevel
-      ]
-      : 0;
+    if (conservativeRecentState) {
+      rampFactor = Math.min(rampFactor, 1.05);
+    }
   }
 
   return {
@@ -3756,7 +3812,7 @@ function weeklyVolumeProfile(
   profileData: Record<string, unknown>,
   coachingBrief: CoachingBrief | null = null,
 ): WeeklyVolumeProfile | null {
-  return weeklyVolumeProfileForBrief(coachingBrief) ??
+  return weeklyVolumeProfileForBrief(coachingBrief, profileData) ??
     baselineWeeklyVolumeProfile(profileData);
 }
 
@@ -4439,6 +4495,50 @@ export function unsupportedCoachingBriefReason(
   return null;
 }
 
+export function clearUnsupportedEffortRacePaceValues(
+  sessions: readonly GeneratedSession[],
+  coachingBrief: CoachingBrief,
+): GeneratedSession[] {
+  if (
+    coachingBrief.ambitiousTarget.supported ||
+    coachingBrief.evidenceTarget.supported
+  ) {
+    return [...sessions];
+  }
+
+  const unsupportedAmbitiousTargetText = unsupportedAmbitiousTargetPattern(
+    coachingBrief,
+  );
+  return sessions.map((session) => {
+    const usesRacePaceTarget = session.type === "racePaceRun" ||
+      session.targetZone === "racePace" ||
+      session.workoutTarget?.zone === "racePace";
+    const workoutTarget = session.workoutTarget;
+    const mentionsUnsupportedTarget = usesRacePaceTarget &&
+      unsupportedAmbitiousTargetText != null &&
+      textMatchesTarget(
+        [session.coachNote, workoutTarget?.effortCue],
+        unsupportedAmbitiousTargetText,
+      );
+    if (
+      !usesRacePaceTarget ||
+      workoutTarget?.type !== "effort" ||
+      mentionsUnsupportedTarget
+    ) {
+      return session;
+    }
+
+    return {
+      ...session,
+      workoutTarget: {
+        ...workoutTarget,
+        paceMinSecPerKm: null,
+        paceMaxSecPerKm: null,
+      },
+    };
+  });
+}
+
 export function validateGeneratedPlanAgainstCoachingBrief(
   plan: Pick<GeneratedPlan, "totalWeeks" | "sessions" | "raceGuidance">,
   coachingBrief: CoachingBrief,
@@ -4472,7 +4572,6 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   const weekOneVolumeKm = weeklyVolumes.get(1) ?? 0;
   if (
     (coachingBrief.source === "strava" || coachingBrief.source === "mixed") &&
-    coachingBrief.confidence === "high" &&
     coachingBrief.currentVolumeKmPerWeek >= 20 &&
     weekOneVolumeKm < coachingBrief.currentVolumeKmPerWeek * 0.55 &&
     coachingBrief.currentVolumeKmPerWeek - weekOneVolumeKm >= 10
@@ -4483,7 +4582,7 @@ export function validateGeneratedPlanAgainstCoachingBrief(
       date: "",
       message: `Week 1 volume ${
         round1(weekOneVolumeKm)
-      } km is far below high-confidence Strava currentVolumeKmPerWeek ${coachingBrief.currentVolumeKmPerWeek}.`,
+      } km is far below Strava currentVolumeKmPerWeek ${coachingBrief.currentVolumeKmPerWeek}.`,
     });
   }
 
@@ -4526,15 +4625,21 @@ export function validateGeneratedPlanAgainstCoachingBrief(
       const usesRacePaceTarget = session.type === "racePaceRun" ||
         session.targetZone === "racePace" ||
         session.workoutTarget?.zone === "racePace";
-      const drivesFromUnsupportedTarget = usesRacePaceTarget &&
+      const requiresEvidenceBackedRacePace = usesRacePaceTarget &&
         !coachingBrief.evidenceTarget.supported;
-      const mentionsUnsupportedTarget =
+      const isEffortLedRaceRhythm = session.workoutTarget?.type === "effort" &&
+        session.workoutTarget.paceMinSecPerKm == null &&
+        session.workoutTarget.paceMaxSecPerKm == null;
+      const mentionsUnsupportedTarget = usesRacePaceTarget &&
         unsupportedAmbitiousTargetText != null &&
         textMatchesTarget(
           [session.coachNote, session.workoutTarget?.effortCue],
           unsupportedAmbitiousTargetText,
         );
-      if (!drivesFromUnsupportedTarget && !mentionsUnsupportedTarget) {
+      if (
+        (!requiresEvidenceBackedRacePace || isEffortLedRaceRhythm) &&
+        !mentionsUnsupportedTarget
+      ) {
         continue;
       }
       violations.push({

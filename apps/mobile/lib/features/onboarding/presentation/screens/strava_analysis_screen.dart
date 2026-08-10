@@ -91,10 +91,8 @@ class _StravaAnalysisScreenState extends ConsumerState<StravaAnalysisScreen> {
         ?.fitness
         .stravaCoachingProfile;
 
-    final confidence = profile?.dataConfidence ?? StravaDataConfidence.limited;
-    final hasUsefulStravaAnalysis =
-        profile != null && confidence == StravaDataConfidence.high;
-    final primaryLabel = hasUsefulStravaAnalysis
+    final hasUsableRunHistory = profile?.hasUsableRunHistory ?? false;
+    final primaryLabel = hasUsableRunHistory
         ? l10n.onboardingStravaAnalysisUseAction
         : l10n.onboardingStravaAnalysisManualContinueAction;
 
@@ -174,12 +172,13 @@ class _StravaAnalysisScreenState extends ConsumerState<StravaAnalysisScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     _AnalysisStatusCard(
-                      confidenceLabel: _confidenceLabel(confidence, l10n),
-                      confidenceDescription: _confidenceDescription(
-                        profile,
-                        confidence,
-                        l10n,
-                      ),
+                      label: l10n.onboardingStravaAnalysisProfileLabel,
+                      title: hasUsableRunHistory
+                          ? l10n.onboardingStravaAnalysisProfileReady
+                          : l10n.onboardingStravaAnalysisNoRuns,
+                      description: hasUsableRunHistory
+                          ? l10n.onboardingStravaAnalysisProfileReadyBody
+                          : l10n.onboardingStravaAnalysisNoRunsBody,
                       windowLabel: profile == null
                           ? l10n.onboardingStravaAnalysisNoDataWindow
                           : l10n.onboardingStravaAnalysisWindow(
@@ -193,7 +192,7 @@ class _StravaAnalysisScreenState extends ConsumerState<StravaAnalysisScreen> {
                             ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    if (profile == null)
+                    if (profile == null || !hasUsableRunHistory)
                       _EmptyAnalysisCard(
                         title: l10n.onboardingStravaAnalysisNoUsefulDataTitle,
                         body: l10n.onboardingStravaAnalysisNoUsefulDataBody,
@@ -288,18 +287,10 @@ class _StravaAnalysisScreenState extends ConsumerState<StravaAnalysisScreen> {
                   ],
                   AppButton(
                     label: primaryLabel,
-                    onPressed: hasUsefulStravaAnalysis
+                    onPressed: hasUsableRunHistory
                         ? _useStravaAnalysis
                         : _continueWithManualDetails,
                   ),
-                  if (hasUsefulStravaAnalysis) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    AppButton(
-                      label: l10n.onboardingStravaAnalysisManualAction,
-                      variant: AppButtonVariant.secondary,
-                      onPressed: _continueWithManualDetails,
-                    ),
-                  ],
                   if (profile != null) ...[
                     const SizedBox(height: AppSpacing.sm),
                     AppButton(
@@ -321,19 +312,19 @@ class _StravaAnalysisScreenState extends ConsumerState<StravaAnalysisScreen> {
 
 class _AnalysisStatusCard extends StatelessWidget {
   const _AnalysisStatusCard({
-    required this.confidenceLabel,
-    required this.confidenceDescription,
+    required this.label,
+    required this.title,
+    required this.description,
     required this.windowLabel,
   });
 
-  final String confidenceLabel;
-  final String confidenceDescription;
+  final String label;
+  final String title;
+  final String description;
   final String windowLabel;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.base),
@@ -346,21 +337,21 @@ class _AnalysisStatusCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            l10n.onboardingStravaAnalysisConfidenceLabel,
+            label,
             style: AppTypography.labelMedium.copyWith(
               color: AppColors.textSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            confidenceLabel,
+            title,
             style: AppTypography.titleLarge.copyWith(
               color: AppColors.accentPrimary,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            confidenceDescription,
+            description,
             style: AppTypography.bodyMedium.copyWith(
               color: AppColors.textSecondary,
             ),
@@ -669,10 +660,7 @@ class _RaceTargetSection extends StatelessWidget {
     NumberFormat numberFormatter,
     NumberFormat distanceFormatter,
   ) {
-    final base = l10n.onboardingStravaAnalysisRaceTargetValue(
-      _formatDuration(target.primaryTime),
-      _confidenceLabel(target.confidence, l10n),
-    );
+    final base = _formatDuration(target.primaryTime);
     final stretch = target.stretchTime == null
         ? null
         : l10n.onboardingStravaAnalysisRaceTargetStretch(
@@ -767,34 +755,6 @@ class _SummaryRowData {
 
   final String label;
   final String value;
-}
-
-String _confidenceLabel(
-  StravaDataConfidence confidence,
-  AppLocalizations l10n,
-) {
-  return switch (confidence) {
-    StravaDataConfidence.high => l10n.onboardingStravaAnalysisConfidenceStrong,
-    StravaDataConfidence.medium => l10n.onboardingStravaAnalysisConfidenceWeak,
-    StravaDataConfidence.limited =>
-      l10n.onboardingStravaAnalysisConfidenceNoUsefulData,
-  };
-}
-
-String _confidenceDescription(
-  StravaCoachingProfile? profile,
-  StravaDataConfidence confidence,
-  AppLocalizations l10n,
-) {
-  if (profile == null) return l10n.onboardingStravaAnalysisNoUsefulDataBody;
-  return switch (confidence) {
-    StravaDataConfidence.high =>
-      l10n.onboardingStravaAnalysisConfidenceStrongBody,
-    StravaDataConfidence.medium =>
-      l10n.onboardingStravaAnalysisConfidenceWeakBody,
-    StravaDataConfidence.limited =>
-      l10n.onboardingStravaAnalysisConfidenceNoUsefulDataBody,
-  };
 }
 
 String _evidenceMetricLabel(String metric, AppLocalizations l10n) {

@@ -1237,6 +1237,7 @@ class RunnerProfile {
     this.gender,
     this.dateOfBirth,
     this.completedOnboardingAt,
+    this.acceptedRaceTarget,
   });
 
   final GoalProfile goal;
@@ -1249,6 +1250,7 @@ class RunnerProfile {
   final ProfileGender? gender;
   final DateTime? dateOfBirth;
   final DateTime? completedOnboardingAt;
+  final AcceptedRaceTarget? acceptedRaceTarget;
   final int schemaVersion;
   final DateTime updatedAt;
 
@@ -1265,6 +1267,7 @@ class RunnerProfile {
     ProfileGender? gender,
     DateTime? dateOfBirth,
     DateTime? completedOnboardingAt,
+    AcceptedRaceTarget? acceptedRaceTarget,
     int? schemaVersion,
     DateTime? updatedAt,
   }) {
@@ -1280,6 +1283,7 @@ class RunnerProfile {
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       completedOnboardingAt:
           completedOnboardingAt ?? this.completedOnboardingAt,
+      acceptedRaceTarget: acceptedRaceTarget ?? this.acceptedRaceTarget,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -1299,6 +1303,7 @@ class RunnerProfile {
       'gender': gender?.name,
       'dateOfBirth': dateOfBirth?.toIso8601String(),
       'completedOnboardingAt': completedOnboardingAt?.toIso8601String(),
+      'acceptedRaceTarget': acceptedRaceTarget?.toJson(),
       'schemaVersion': schemaVersion,
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -1316,6 +1321,15 @@ class RunnerProfile {
     final device = _deviceProfileFromJson(_mapOrEmpty(json['device']));
     final updatedAt = _dateTimeFromJson(json['updatedAt']);
     final schemaVersion = _intOrNull(json['schemaVersion']);
+    AcceptedRaceTarget? acceptedRaceTarget;
+    final rawAcceptedRaceTarget = json['acceptedRaceTarget'];
+    if (rawAcceptedRaceTarget is Map<String, dynamic>) {
+      acceptedRaceTarget = AcceptedRaceTarget.fromJson(rawAcceptedRaceTarget);
+    } else if (rawAcceptedRaceTarget is Map) {
+      acceptedRaceTarget = AcceptedRaceTarget.fromJson(
+        rawAcceptedRaceTarget.map((key, value) => MapEntry('$key', value)),
+      );
+    }
 
     if (goal == null ||
         fitness == null ||
@@ -1340,6 +1354,7 @@ class RunnerProfile {
       gender: _profileGenderFromName(_stringOrNull(json['gender'])),
       dateOfBirth: _dateTimeFromJson(json['dateOfBirth']),
       completedOnboardingAt: _dateTimeFromJson(json['completedOnboardingAt']),
+      acceptedRaceTarget: acceptedRaceTarget,
       schemaVersion: schemaVersion,
       updatedAt: updatedAt,
     );
@@ -1475,6 +1490,7 @@ class RunnerProfileDraft {
       gender: gender,
       dateOfBirth: dateOfBirth,
       completedOnboardingAt: completedOnboardingAt,
+      acceptedRaceTarget: acceptedRaceTarget,
       schemaVersion: 1,
       updatedAt: clock ?? DateTime.now(),
     );
@@ -1501,6 +1517,7 @@ class RunnerProfileDraft {
         hasRaceDate: profile.goal.hasRaceDate,
         raceDate: profile.goal.raceDate,
       ),
+      acceptedRaceTarget: profile.acceptedRaceTarget,
       fitness: FitnessProfileDraft(
         experience: profile.fitness.experience,
         canRun10Min: profile.fitness.canRun10Min,
@@ -1812,31 +1829,7 @@ Map<String, dynamic> _fitnessProfileToJson(FitnessProfile value) {
 Map<String, dynamic> _stravaCoachingProfilePersistenceJson(
   StravaCoachingProfile value,
 ) {
-  final json = value.toJson();
-  final recoveryGuardrails = json['recoveryGuardrails'];
-  if (recoveryGuardrails is List) {
-    json['recoveryGuardrails'] = recoveryGuardrails
-        .map((entry) {
-          if (entry is! Map) return entry;
-          final guardrail = entry.map(
-            (key, nestedValue) => MapEntry('$key', nestedValue),
-          );
-          guardrail.remove('message');
-          return guardrail;
-        })
-        .toList(growable: false);
-  }
-
-  final planFocus = json['planFocus'];
-  if (planFocus is Map) {
-    final focus = planFocus.map(
-      (key, nestedValue) => MapEntry('$key', nestedValue),
-    );
-    focus.remove('summary');
-    json['planFocus'] = focus;
-  }
-
-  return json;
+  return value.toJson();
 }
 
 StravaCoachingProfile? _stravaCoachingProfileFromJson(

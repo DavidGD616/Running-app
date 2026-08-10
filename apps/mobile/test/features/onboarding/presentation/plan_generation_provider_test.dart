@@ -252,6 +252,38 @@ void main() {
           professional['raceCourseTerrain'],
           draft.fitness.stravaCoachingProfile!.terrain.key,
         );
+        final serializedStrava =
+            professional['stravaCoachingProfile'] as Map<String, dynamic>;
+        expect(
+          serializedStrava['hasUsableRunHistory'],
+          expectedCoachingProfile.hasUsableRunHistory,
+        );
+        expect(
+          serializedStrava['currentBase'],
+          expectedCoachingProfile.currentBase
+              .map((point) => point.toJson())
+              .toList(),
+        );
+        expect(
+          serializedStrava['recentState'],
+          expectedCoachingProfile.recentState
+              .map((point) => point.toJson())
+              .toList(),
+        );
+        expect(
+          serializedStrava['experience'],
+          expectedCoachingProfile.experience
+              .map((point) => point.toJson())
+              .toList(),
+        );
+        expect(
+          serializedStrava['hasPaceEvidence'],
+          expectedCoachingProfile.hasPaceEvidence,
+        );
+        final planFocus =
+            serializedStrava['planFocus'] as Map<String, dynamic>?;
+        expect(planFocus, isNotNull);
+        expect(planFocus!['summary'], isNotEmpty);
 
         final acceptedRaceTarget =
             professional['acceptedRaceTarget'] as Map<String, dynamic>?;

@@ -327,28 +327,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'We reviewed your recent running data. Next, confirm the race target we\'ll use for your plan.';
 
   @override
-  String get onboardingStravaAnalysisConfidenceLabel => 'Confidence';
+  String get onboardingStravaAnalysisProfileLabel => 'Strava profile';
 
   @override
-  String get onboardingStravaAnalysisConfidenceStrong => 'Strong data';
+  String get onboardingStravaAnalysisProfileReady => 'Strava data ready';
 
   @override
-  String get onboardingStravaAnalysisConfidenceWeak => 'Weak data';
+  String get onboardingStravaAnalysisProfileReadyBody =>
+      'We\'ll build your plan from your actual running history. Your goal, schedule, and health details add the context Strava cannot know.';
 
   @override
-  String get onboardingStravaAnalysisConfidenceNoUsefulData => 'No useful data';
+  String get onboardingStravaAnalysisNoRuns => 'No running activities found';
 
   @override
-  String get onboardingStravaAnalysisConfidenceStrongBody =>
-      'Your recent runs give us enough evidence to seed your training plan from Strava.';
-
-  @override
-  String get onboardingStravaAnalysisConfidenceWeakBody =>
-      'Your Strava history gives us a few signals, but manual details will make the plan safer.';
-
-  @override
-  String get onboardingStravaAnalysisConfidenceNoUsefulDataBody =>
-      'We could not find enough reliable recent running data to use Strava for this step.';
+  String get onboardingStravaAnalysisNoRunsBody =>
+      'We couldn\'t find a usable run in this Strava account yet. Add a run or continue with manual fitness details.';
 
   @override
   String onboardingStravaAnalysisWindow(
@@ -386,15 +379,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingStravaAnalysisNoUsefulDataTitle =>
-      'Limited Strava signal';
+      'Manual fitness details';
 
   @override
   String get onboardingStravaAnalysisNoUsefulDataBody =>
-      'Continue with manual fitness details so we can build your starting point from answers you control.';
+      'Answer a few fitness questions so we can build your starting point.';
 
   @override
   String get onboardingStravaAnalysisNoSectionData =>
-      'No reliable signal found.';
+      'No data available for this section.';
 
   @override
   String get onboardingStravaAnalysisNoGuardrails =>

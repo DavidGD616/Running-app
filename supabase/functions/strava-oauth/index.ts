@@ -237,7 +237,7 @@ function interpretNonceConsumption(
 
 function buildDeepLink(params: Record<string, string>) {
   const query = new URLSearchParams(params).toString();
-  return `striviq://login-callback?${query}`;
+  return `striviq://strava-callback?${query}`;
 }
 
 function redirectToApp(params: Record<string, string>): Response {
@@ -676,6 +676,8 @@ if (import.meta.main) {
 }
 
 export {
+  buildDeepLink,
+  handleRequest,
   interpretNonceConsumption,
   selectDisconnectAccessToken,
   signState,

@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import {
   addStrideDefaults,
   avoidHardDayTraining,
+  clearUnsupportedEffortRacePaceValues,
   detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
   dropSessionsBeforePlanStartDate,
@@ -1083,7 +1084,7 @@ Deno.test("spaceStressfulSessions swaps adjacent hard sessions apart", () => {
   assert.equal(findSession(sessions, "w1-wed-easy").date, "2026-04-28");
   assert.match(
     findSession(sessions, "w1-tue-tempo").coachNote ?? "",
-    /spaced safely/i,
+    /recovery room/i,
   );
 });
 
@@ -1116,7 +1117,7 @@ Deno.test("spaceStressfulSessions downgrades extra weekly stress", () => {
   assert.equal(downgraded.type, "recoveryRun");
   assert.equal(
     downgraded.coachNote,
-    "Adjusted to keep hard training days spaced safely.",
+    "Adjusted to give your harder sessions more recovery room.",
   );
   assert.doesNotMatch(downgraded.coachNote ?? "", /push hard/i);
   assert.equal(findSession(sessions, "w1-sat-long").type, "longRun");
@@ -1752,7 +1753,10 @@ Deno.test("normalizePeakLongRun raises 10K peak long run with strong Strava/mixe
     goal: { race: "race_10k" },
     fitness: {
       experience: "experience_intermediate",
-      stravaCoachingProfile: { dataConfidence: "high" },
+      stravaCoachingProfile: {
+        dataConfidence: "high",
+        hasUsableRunHistory: true,
+      },
     },
     schedule: { hardDays: [] },
   };
@@ -1845,7 +1849,10 @@ Deno.test(
       goal: { race: "race_10k" },
       fitness: {
         experience: "experience_intermediate",
-        stravaCoachingProfile: { dataConfidence: "high" },
+        stravaCoachingProfile: {
+          dataConfidence: "high",
+          hasUsableRunHistory: true,
+        },
       },
       schedule: { hardDays: [] },
     };
@@ -1888,7 +1895,7 @@ Deno.test(
 );
 
 Deno.test(
-  "normalizePeakLongRun does not raise above static table for low-confidence coaching evidence",
+  "normalizePeakLongRun uses usable Strava evidence despite a legacy limited score",
   () => {
     const sessions = [
       session({
@@ -1924,7 +1931,10 @@ Deno.test(
       goal: { race: "race_10k" },
       fitness: {
         experience: "experience_intermediate",
-        stravaCoachingProfile: { dataConfidence: "high" },
+        stravaCoachingProfile: {
+          dataConfidence: "high",
+          hasUsableRunHistory: true,
+        },
       },
       schedule: { hardDays: [] },
     };
@@ -1957,7 +1967,12 @@ Deno.test(
       s.weekNumber === 10 && s.type === "longRun"
     );
     assert.ok(peakLongRun, "peak phase longRun should exist");
-    assert.equal(peakLongRun!.distanceKm, 12);
+    assert.ok(
+      Math.abs((peakLongRun!.distanceKm ?? 0) - 14.85) < 0.01,
+      `expected evidence-aware target around 14.85km, got ${
+        peakLongRun!.distanceKm
+      }`,
+    );
   },
 );
 
@@ -2096,6 +2111,7 @@ Deno.test(
         experience: "experience_intermediate",
         stravaCoachingProfile: {
           dataConfidence: "high",
+          hasUsableRunHistory: true,
           recoveryGuardrails: [
             {
               category: "recovery_load_spike",
@@ -2107,6 +2123,7 @@ Deno.test(
       },
       stravaCoachingProfile: {
         dataConfidence: "high",
+        hasUsableRunHistory: true,
         recoveryGuardrails: [
           {
             category: "recovery_load_spike",
@@ -2193,7 +2210,10 @@ Deno.test("normalizePeakLongRun does not raise above static table for manual bri
     goal: { race: "race_10k" },
     fitness: {
       experience: "experience_intermediate",
-      stravaCoachingProfile: { dataConfidence: "high" },
+      stravaCoachingProfile: {
+        dataConfidence: "high",
+        hasUsableRunHistory: true,
+      },
     },
     schedule: { hardDays: [] },
   };
@@ -3552,7 +3572,7 @@ Deno.test("mergeTargetedSessionRepairPatches rejects generic policy copy in coac
   const repairs: TargetedSessionRepairPatchItem[] = [{
     sessionId: "w1-copy",
     type: "easyRun",
-    coachNote: "Adjusted to keep hard training days spaced safely.",
+    coachNote: "Adjusted to match phase-appropriate training.",
     workoutTarget: easyWorkouts().easyTarget,
   }];
 
@@ -6451,6 +6471,300 @@ Deno.test("validateGeneratedPlanAgainstCoachingBrief catches post-transform tape
     JSON.stringify(violations),
   );
 });
+
+Deno.test(
+  "validateGeneratedPlanAgainstCoachingBrief ignores unsupported target text in non-race-pace intervals",
+  () => {
+    const violations = validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: 8,
+        raceGuidance: {
+          schemaVersion: 1,
+          raceDayExecution: "Use the evidence target.",
+        },
+        sessions: [
+          {
+            ...session({
+              id: "w6-2026-09-15-intervals",
+              date: "2026-09-15",
+              weekNumber: 6,
+              type: "intervals",
+              targetZone: "interval",
+              coachNote: "Run the repeats at 5:13/km with smooth form.",
+            }),
+            workoutTarget: {
+              schemaVersion: 1,
+              type: "pace",
+              zone: "interval",
+              paceMinSecPerKm: 305,
+              paceMaxSecPerKm: 315,
+              effortCue: "Controlled repeats around 5:13/km.",
+            },
+          },
+        ],
+      },
+      coachingBriefFixture(),
+    );
+
+    assert.ok(
+      !violations.some((violation) =>
+        violation.rule === "coaching_brief_unsupported_ambitious_target"
+      ),
+      JSON.stringify(violations),
+    );
+  },
+);
+
+Deno.test(
+  "validateGeneratedPlanAgainstCoachingBrief still rejects unsupported race-pace workouts",
+  () => {
+    const violations = validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: 8,
+        raceGuidance: {
+          schemaVersion: 1,
+          raceDayExecution: "Use the evidence target.",
+        },
+        sessions: [
+          {
+            ...session({
+              id: "w6-2026-09-15-race-pace",
+              date: "2026-09-15",
+              weekNumber: 6,
+              type: "racePaceRun",
+              targetZone: "racePace",
+              coachNote: "Hold 5:13/km only if it stays controlled.",
+            }),
+            workoutTarget: {
+              schemaVersion: 1,
+              type: "pace",
+              zone: "racePace",
+              paceMinSecPerKm: 310,
+              paceMaxSecPerKm: 316,
+              effortCue: "Race pace: 5:13/km.",
+            },
+          },
+        ],
+      },
+      coachingBriefFixture(),
+    );
+
+    assert.ok(
+      violations.some((violation) =>
+        violation.rule === "coaching_brief_unsupported_ambitious_target" &&
+        violation.sessionId === "w6-2026-09-15-race-pace"
+      ),
+      JSON.stringify(violations),
+    );
+  },
+);
+
+Deno.test(
+  "validateGeneratedPlanAgainstCoachingBrief still rejects unsupported target race guidance",
+  () => {
+    const violations = validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: 8,
+        raceGuidance: {
+          schemaVersion: 1,
+          raceDayExecution: "Hold 5:13/km through the race.",
+        },
+        sessions: [],
+      },
+      coachingBriefFixture(),
+    );
+
+    assert.ok(
+      violations.some((violation) =>
+        violation.rule === "coaching_brief_unsupported_ambitious_target" &&
+        violation.sessionId === "raceGuidance"
+      ),
+      JSON.stringify(violations),
+    );
+  },
+);
+
+Deno.test(
+  "validateGeneratedPlanAgainstCoachingBrief allows effort-led race rhythm without an evidence target",
+  () => {
+    const evidenceTarget = coachingBriefFixture().evidenceTarget;
+    const noEvidenceBrief = coachingBriefFixture({
+      evidenceTarget: {
+        ...evidenceTarget,
+        timeSec: null,
+        paceSecPerKm: null,
+        supported: false,
+        reason: "No measured race target is available.",
+      },
+    });
+    const violations = validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: 10,
+        raceGuidance: {
+          schemaVersion: 1,
+          raceDayExecution: "Start controlled and respond to the day.",
+        },
+        sessions: [
+          {
+            ...session({
+              id: "w9-mon-race-rhythm",
+              date: "2026-09-14",
+              weekNumber: 9,
+              type: "racePaceRun",
+              targetZone: "racePace",
+              coachNote: "Settle into a controlled rhythm by feel.",
+            }),
+            workoutTarget: {
+              schemaVersion: 1,
+              type: "effort",
+              zone: "racePace",
+              paceMinSecPerKm: null,
+              paceMaxSecPerKm: null,
+              effortCue: "Controlled rhythm; stay relaxed and sustainable.",
+            },
+          },
+        ],
+      },
+      noEvidenceBrief,
+    );
+
+    assert.ok(
+      !violations.some((violation) =>
+        violation.rule === "coaching_brief_unsupported_ambitious_target"
+      ),
+      JSON.stringify(violations),
+    );
+  },
+);
+
+Deno.test(
+  "clearUnsupportedEffortRacePaceValues removes pace values from unsupported effort-led race rhythm",
+  () => {
+    const evidenceTarget = coachingBriefFixture().evidenceTarget;
+    const noEvidenceBrief = coachingBriefFixture({
+      evidenceTarget: {
+        ...evidenceTarget,
+        timeSec: null,
+        paceSecPerKm: null,
+        supported: false,
+        reason: "No measured race target is available.",
+      },
+    });
+    const result = clearUnsupportedEffortRacePaceValues(
+      [
+        {
+          ...session({
+            id: "w9-mon-race-rhythm",
+            date: "2026-09-14",
+            weekNumber: 9,
+            type: "racePaceRun",
+            targetZone: "racePace",
+            coachNote: "Settle into a controlled rhythm by feel.",
+          }),
+          workoutTarget: {
+            schemaVersion: 1,
+            type: "effort",
+            zone: "racePace",
+            paceMinSecPerKm: 315,
+            paceMaxSecPerKm: 330,
+            effortCue: "Controlled rhythm; stay relaxed and sustainable.",
+          },
+        },
+      ],
+      noEvidenceBrief,
+    );
+
+    assert.equal(result[0].workoutTarget?.type, "effort");
+    assert.equal(result[0].workoutTarget?.paceMinSecPerKm, null);
+    assert.equal(result[0].workoutTarget?.paceMaxSecPerKm, null);
+  },
+);
+
+Deno.test(
+  "clearUnsupportedEffortRacePaceValues keeps evidence-backed effort race pace values",
+  () => {
+    const result = clearUnsupportedEffortRacePaceValues(
+      [
+        {
+          ...session({
+            id: "w9-mon-evidence-rhythm",
+            date: "2026-09-14",
+            weekNumber: 9,
+            type: "racePaceRun",
+            targetZone: "racePace",
+            coachNote: "Settle into a controlled rhythm by feel.",
+          }),
+          workoutTarget: {
+            schemaVersion: 1,
+            type: "effort",
+            zone: "racePace",
+            paceMinSecPerKm: 325,
+            paceMaxSecPerKm: 330,
+            effortCue: "Controlled rhythm; stay relaxed and sustainable.",
+          },
+        },
+      ],
+      coachingBriefFixture(),
+    );
+
+    assert.equal(result[0].workoutTarget?.paceMinSecPerKm, 325);
+    assert.equal(result[0].workoutTarget?.paceMaxSecPerKm, 330);
+  },
+);
+
+Deno.test(
+  "validateGeneratedPlanAgainstCoachingBrief rejects paced race rhythm without an evidence target",
+  () => {
+    const evidenceTarget = coachingBriefFixture().evidenceTarget;
+    const noEvidenceBrief = coachingBriefFixture({
+      evidenceTarget: {
+        ...evidenceTarget,
+        timeSec: null,
+        paceSecPerKm: null,
+        supported: false,
+        reason: "No measured race target is available.",
+      },
+    });
+    const violations = validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: 10,
+        raceGuidance: {
+          schemaVersion: 1,
+          raceDayExecution: "Start controlled and respond to the day.",
+        },
+        sessions: [
+          {
+            ...session({
+              id: "w10-mon-light-rhythm",
+              date: "2026-09-21",
+              weekNumber: 10,
+              type: "racePaceRun",
+              targetZone: "racePace",
+              coachNote: "Settle into a controlled rhythm by feel.",
+            }),
+            workoutTarget: {
+              schemaVersion: 1,
+              type: "pace",
+              zone: "racePace",
+              paceMinSecPerKm: 315,
+              paceMaxSecPerKm: 330,
+              effortCue: "Controlled rhythm; stay relaxed and sustainable.",
+            },
+          },
+        ],
+      },
+      noEvidenceBrief,
+    );
+
+    assert.ok(
+      violations.some((violation) =>
+        violation.rule === "coaching_brief_unsupported_ambitious_target" &&
+        violation.sessionId === "w10-mon-light-rhythm"
+      ),
+      JSON.stringify(violations),
+    );
+  },
+);
 
 Deno.test("unsupportedCoachingBriefReason rejects custom race briefs before generation", () => {
   const reason = unsupportedCoachingBriefReason(

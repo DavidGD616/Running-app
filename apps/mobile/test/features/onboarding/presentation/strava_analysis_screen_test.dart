@@ -67,6 +67,7 @@ void main() {
 
   Future<ProviderContainer> createContainer({
     StravaDataConfidence confidence = StravaDataConfidence.high,
+    bool hasUsableRunHistory = true,
     UnitSystem unitSystem = UnitSystem.km,
     _FakeStravaService? service,
     SharedPreferences? existingPrefs,
@@ -99,7 +100,10 @@ void main() {
         .read(onboardingProvider.notifier)
         .setStravaCoachingProfile(
           summary: _buildAthleteSummary(),
-          coachingProfile: _buildStravaCoachingProfile(confidence: confidence),
+          coachingProfile: _buildStravaCoachingProfile(
+            confidence: confidence,
+            hasUsableRunHistory: hasUsableRunHistory,
+          ),
         );
     await container.pump();
     return container;
@@ -158,7 +162,7 @@ void main() {
   }
 
   testWidgets(
-    'high confidence renders sections, dates, pace zones, and Strava primary action',
+    'usable Strava history renders sections, dates, pace zones, and Strava primary action',
     (tester) async {
       final container = await createContainer();
       addTearDown(container.dispose);
@@ -199,7 +203,7 @@ void main() {
         findsAtLeastNWidgets(1),
       );
       expect(
-        find.text(l10n.onboardingStravaAnalysisConfidenceStrong),
+        find.text(l10n.onboardingStravaAnalysisProfileReady),
         findsOneWidget,
       );
       expect(
@@ -224,7 +228,7 @@ void main() {
     },
   );
 
-  testWidgets('medium confidence uses manual-details primary action', (
+  testWidgets('medium legacy confidence still uses Strava primary action', (
     tester,
   ) async {
     final container = await createContainer(
@@ -237,23 +241,16 @@ void main() {
     final context = tester.element(find.byType(StravaAnalysisScreen));
     final l10n = AppLocalizations.of(context)!;
     expect(
-      find.text(l10n.onboardingStravaAnalysisConfidenceWeak),
-      findsOneWidget,
-    );
-    expect(
-      find.widgetWithText(
-        AppButton,
-        l10n.onboardingStravaAnalysisManualContinueAction,
-      ),
+      find.text(l10n.onboardingStravaAnalysisProfileReady),
       findsOneWidget,
     );
     expect(
       find.widgetWithText(AppButton, l10n.onboardingStravaAnalysisUseAction),
-      findsNothing,
+      findsOneWidget,
     );
   });
 
-  testWidgets('limited confidence uses manual-details primary action', (
+  testWidgets('limited legacy confidence still uses Strava primary action', (
     tester,
   ) async {
     final container = await createContainer(
@@ -266,14 +263,13 @@ void main() {
     final context = tester.element(find.byType(StravaAnalysisScreen));
     final l10n = AppLocalizations.of(context)!;
     expect(
-      find.text(l10n.onboardingStravaAnalysisConfidenceNoUsefulData),
+      find.text(l10n.onboardingStravaAnalysisProfileReady),
       findsOneWidget,
     );
+    expect(find.textContaining('1:55:00\n'), findsOneWidget);
+    expect(find.text(l10n.onboardingStravaAnalysisNoRuns), findsNothing);
     expect(
-      find.widgetWithText(
-        AppButton,
-        l10n.onboardingStravaAnalysisManualContinueAction,
-      ),
+      find.widgetWithText(AppButton, l10n.onboardingStravaAnalysisUseAction),
       findsOneWidget,
     );
   });
@@ -295,7 +291,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(l10n.onboardingStravaAnalysisConfidenceStrong),
+      find.text(l10n.onboardingStravaAnalysisProfileReady),
       findsOneWidget,
     );
     expect(find.textContaining('32,5 km/semana'), findsOneWidget);
@@ -410,33 +406,34 @@ void main() {
     },
   );
 
-  testWidgets(
-    'manual primary action clears Strava state and routes to manual fitness',
-    (tester) async {
-      final container = await createContainer(
-        confidence: StravaDataConfidence.medium,
-      );
-      addTearDown(container.dispose);
+  testWidgets('zero usable Strava runs route to manual fitness', (
+    tester,
+  ) async {
+    final container = await createContainer(
+      confidence: StravaDataConfidence.limited,
+      hasUsableRunHistory: false,
+    );
+    addTearDown(container.dispose);
 
-      await pumpAnalysis(tester, container);
+    await pumpAnalysis(tester, container);
 
-      final context = tester.element(find.byType(StravaAnalysisScreen));
-      final l10n = AppLocalizations.of(context)!;
-      await tester.tap(
-        find.widgetWithText(
-          AppButton,
-          l10n.onboardingStravaAnalysisManualContinueAction,
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+    final context = tester.element(find.byType(StravaAnalysisScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.text(l10n.onboardingStravaAnalysisNoRuns), findsOneWidget);
+    await tester.tap(
+      find.widgetWithText(
+        AppButton,
+        l10n.onboardingStravaAnalysisManualContinueAction,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-      final draft = container.read(onboardingProvider).value!;
-      expect(find.text('fitness-screen'), findsOneWidget);
-      expect(draft.fitness.fitnessSource, OnboardingValues.fitnessSourceManual);
-      expect(draft.fitness.stravaCoachingProfile, isNull);
-    },
-  );
+    final draft = container.read(onboardingProvider).value!;
+    expect(find.text('fitness-screen'), findsOneWidget);
+    expect(draft.fitness.fitnessSource, OnboardingValues.fitnessSourceManual);
+    expect(draft.fitness.stravaCoachingProfile, isNull);
+  });
 
   testWidgets('failed disconnect shows localized error and stays on analysis', (
     tester,
@@ -497,7 +494,7 @@ void main() {
     },
   );
 
-  testWidgets('high confidence primary routes to race target', (tester) async {
+  testWidgets('usable Strava primary routes to race target', (tester) async {
     final container = await createContainer();
     addTearDown(container.dispose);
 
@@ -535,6 +532,7 @@ AthleteSummary _buildAthleteSummary() {
 
 StravaCoachingProfile _buildStravaCoachingProfile({
   required StravaDataConfidence confidence,
+  bool hasUsableRunHistory = true,
 }) {
   final evidence = StravaEvidencePoint(
     metric: 'training_base_weekly_km',
@@ -620,5 +618,6 @@ StravaCoachingProfile _buildStravaCoachingProfile({
       category: 'focus_threshold_and_endurance',
       summary: 'Build consistency and threshold durability from raw summary.',
     ),
+    hasUsableRunHistory: hasUsableRunHistory,
   );
 }

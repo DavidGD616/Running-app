@@ -692,47 +692,35 @@ abstract class AppLocalizations {
   /// **'We reviewed your recent running data. Next, confirm the race target we\'ll use for your plan.'**
   String get onboardingStravaAnalysisSubtitle;
 
-  /// No description provided for @onboardingStravaAnalysisConfidenceLabel.
+  /// No description provided for @onboardingStravaAnalysisProfileLabel.
   ///
   /// In en, this message translates to:
-  /// **'Confidence'**
-  String get onboardingStravaAnalysisConfidenceLabel;
+  /// **'Strava profile'**
+  String get onboardingStravaAnalysisProfileLabel;
 
-  /// No description provided for @onboardingStravaAnalysisConfidenceStrong.
+  /// No description provided for @onboardingStravaAnalysisProfileReady.
   ///
   /// In en, this message translates to:
-  /// **'Strong data'**
-  String get onboardingStravaAnalysisConfidenceStrong;
+  /// **'Strava data ready'**
+  String get onboardingStravaAnalysisProfileReady;
 
-  /// No description provided for @onboardingStravaAnalysisConfidenceWeak.
+  /// No description provided for @onboardingStravaAnalysisProfileReadyBody.
   ///
   /// In en, this message translates to:
-  /// **'Weak data'**
-  String get onboardingStravaAnalysisConfidenceWeak;
+  /// **'We\'ll build your plan from your actual running history. Your goal, schedule, and health details add the context Strava cannot know.'**
+  String get onboardingStravaAnalysisProfileReadyBody;
 
-  /// No description provided for @onboardingStravaAnalysisConfidenceNoUsefulData.
+  /// No description provided for @onboardingStravaAnalysisNoRuns.
   ///
   /// In en, this message translates to:
-  /// **'No useful data'**
-  String get onboardingStravaAnalysisConfidenceNoUsefulData;
+  /// **'No running activities found'**
+  String get onboardingStravaAnalysisNoRuns;
 
-  /// No description provided for @onboardingStravaAnalysisConfidenceStrongBody.
+  /// No description provided for @onboardingStravaAnalysisNoRunsBody.
   ///
   /// In en, this message translates to:
-  /// **'Your recent runs give us enough evidence to seed your training plan from Strava.'**
-  String get onboardingStravaAnalysisConfidenceStrongBody;
-
-  /// No description provided for @onboardingStravaAnalysisConfidenceWeakBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Your Strava history gives us a few signals, but manual details will make the plan safer.'**
-  String get onboardingStravaAnalysisConfidenceWeakBody;
-
-  /// No description provided for @onboardingStravaAnalysisConfidenceNoUsefulDataBody.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not find enough reliable recent running data to use Strava for this step.'**
-  String get onboardingStravaAnalysisConfidenceNoUsefulDataBody;
+  /// **'We couldn\'t find a usable run in this Strava account yet. Add a run or continue with manual fitness details.'**
+  String get onboardingStravaAnalysisNoRunsBody;
 
   /// No description provided for @onboardingStravaAnalysisWindow.
   ///
@@ -795,19 +783,19 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStravaAnalysisNoUsefulDataTitle.
   ///
   /// In en, this message translates to:
-  /// **'Limited Strava signal'**
+  /// **'Manual fitness details'**
   String get onboardingStravaAnalysisNoUsefulDataTitle;
 
   /// No description provided for @onboardingStravaAnalysisNoUsefulDataBody.
   ///
   /// In en, this message translates to:
-  /// **'Continue with manual fitness details so we can build your starting point from answers you control.'**
+  /// **'Answer a few fitness questions so we can build your starting point.'**
   String get onboardingStravaAnalysisNoUsefulDataBody;
 
   /// No description provided for @onboardingStravaAnalysisNoSectionData.
   ///
   /// In en, this message translates to:
-  /// **'No reliable signal found.'**
+  /// **'No data available for this section.'**
   String get onboardingStravaAnalysisNoSectionData;
 
   /// No description provided for @onboardingStravaAnalysisNoGuardrails.

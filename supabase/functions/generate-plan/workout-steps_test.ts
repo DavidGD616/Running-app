@@ -226,6 +226,34 @@ Deno.test("buildWorkoutSteps builds race-pace run with focused quality block", (
   assert.equal(steps[1].distanceMeters, 5000);
 });
 
+Deno.test(
+  "buildWorkoutSteps keeps effort-only race rhythm free of pace-zone fallback",
+  () => {
+    const steps = buildWorkoutSteps(
+      baseSession({
+        id: "effort-race-rhythm",
+        date: "2026-06-20",
+        type: "racePaceRun",
+        durationMinutes: 30,
+        targetZone: "racePace",
+        workoutTarget: {
+          schemaVersion: 1,
+          type: "effort",
+          zone: "racePace",
+          paceMinSecPerKm: null,
+          paceMaxSecPerKm: null,
+          effortCue: "Controlled rhythm by feel.",
+        },
+      }),
+      PAZE_ZONE_FIXTURE,
+    );
+
+    assert.equal(steps[0].target?.zone, "racePace");
+    assert.equal(steps[0].target?.paceMinSecPerKm, undefined);
+    assert.equal(steps[0].target?.paceMaxSecPerKm, undefined);
+  },
+);
+
 Deno.test("buildWorkoutSteps preserves interval repeat behavior", () => {
   const steps = buildWorkoutSteps(baseSession({
     id: "intervals",
@@ -504,5 +532,6 @@ function baseSession(
     strideReps: overrides.strideReps ?? null,
     strideSeconds: overrides.strideSeconds ?? null,
     strideRecoverySeconds: overrides.strideRecoverySeconds ?? null,
+    workoutTarget: overrides.workoutTarget ?? null,
   };
 }
