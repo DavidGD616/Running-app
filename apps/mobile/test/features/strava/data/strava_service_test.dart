@@ -206,6 +206,28 @@ void main() {
       expect(invocations.map((invocation) => invocation.name), ['strava-sync']);
     });
 
+    test(
+      'does not reuse cached Strava data after the account changes',
+      () async {
+        final invocations = <_FunctionInvocation>[];
+        var userId = 'runner-a';
+        final service = _buildService(
+          invocations: invocations,
+          syncFailureStatus: 200,
+          currentUserId: () => userId,
+        );
+
+        await service.fetchAthlete();
+        userId = 'runner-b';
+        await service.fetchAthlete();
+
+        expect(invocations.map((invocation) => invocation.name), [
+          'strava-sync',
+          'strava-sync',
+        ]);
+      },
+    );
+
     test('maps disconnect failures to disconnectFailed', () async {
       final invocations = <_FunctionInvocation>[];
       final service = _buildService(
@@ -237,6 +259,7 @@ RealStravaService _buildService({
   int oauthStartStatus = 200,
   int disconnectStatus = 200,
   StravaWebAuthenticator? onAuthenticate,
+  String? Function()? currentUserId,
   Map<String, Object?>? syncPayload,
 }) {
   var syncCallCount = 0;
@@ -245,6 +268,7 @@ RealStravaService _buildService({
   return RealStravaService(
     client: SupabaseClient('https://example.supabase.co', 'anon-key'),
     hasAuthSession: () => true,
+    currentUserId: currentUserId ?? () => 'test-runner',
     stravaClientId: '12345',
     oauthRedirectUri: 'https://example.supabase.co/functions/v1/strava-oauth',
     webAuthenticator:

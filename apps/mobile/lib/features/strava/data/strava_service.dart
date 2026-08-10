@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/supabase/supabase_client_provider.dart';
+import '../../auth/presentation/auth_state_provider.dart';
 import '../domain/models/strava_athlete.dart';
 
 typedef StravaFunctionInvoker =
@@ -119,6 +120,7 @@ class RealStravaService implements StravaService {
     StravaFunctionInvoker? functionInvoker,
     StravaWebAuthenticator? webAuthenticator,
     bool Function()? hasAuthSession,
+    String? Function()? currentUserId,
     String? stravaClientId,
     String? oauthRedirectUri,
   }) : _functionInvoker =
@@ -127,6 +129,7 @@ class RealStravaService implements StravaService {
        _webAuthenticator = webAuthenticator ?? FlutterWebAuth2.authenticate,
        _hasAuthSession =
            hasAuthSession ?? (() => client.auth.currentUser != null),
+       _currentUserId = currentUserId ?? (() => client.auth.currentUser?.id),
        _stravaClientId = stravaClientId ?? _defaultStravaClientId,
        _oauthRedirectUri = oauthRedirectUri;
 
@@ -140,11 +143,14 @@ class RealStravaService implements StravaService {
   final StravaFunctionInvoker _functionInvoker;
   final StravaWebAuthenticator _webAuthenticator;
   final bool Function() _hasAuthSession;
+  final String? Function() _currentUserId;
   final String _stravaClientId;
   final String? _oauthRedirectUri;
 
   StravaAthleteDataBundle? _cachedBundle;
+  String? _cachedUserId;
   Future<StravaAthleteDataBundle>? _inFlightSync;
+  String? _inFlightUserId;
 
   @override
   Future<StravaAthlete> fetchAthlete() async {
@@ -177,24 +183,45 @@ class RealStravaService implements StravaService {
       );
     }
     _cachedBundle = null;
+    _cachedUserId = null;
   }
 
   Future<StravaAthleteDataBundle> _ensureSyncedBundle() {
+    final userId = _currentUserId();
+    if (userId == null || !_hasAuthSession()) {
+      return Future<StravaAthleteDataBundle>.error(
+        const StravaServiceException(StravaServiceErrorCode.missingAuthSession),
+      );
+    }
+
+    if (_cachedUserId != userId) {
+      _cachedBundle = null;
+      _cachedUserId = null;
+    }
+
     final cachedBundle = _cachedBundle;
     if (cachedBundle != null) return Future.value(cachedBundle);
 
     final inFlight = _inFlightSync;
-    if (inFlight != null) return inFlight;
+    if (inFlight != null && _inFlightUserId == userId) return inFlight;
 
-    final syncFuture = _syncBundle()
+    late final Future<StravaAthleteDataBundle> syncFuture;
+    syncFuture = _syncBundle()
         .then((bundle) {
-          _cachedBundle = bundle;
+          if (_currentUserId() == userId) {
+            _cachedBundle = bundle;
+            _cachedUserId = userId;
+          }
           return bundle;
         })
         .whenComplete(() {
-          _inFlightSync = null;
+          if (identical(_inFlightSync, syncFuture)) {
+            _inFlightSync = null;
+            _inFlightUserId = null;
+          }
         });
     _inFlightSync = syncFuture;
+    _inFlightUserId = userId;
     return syncFuture;
   }
 
@@ -395,6 +422,7 @@ final stravaServiceProvider = Provider<StravaService>((ref) {
     return const MockStravaService();
   }
   final client = ref.watch(supabaseClientProvider);
+  ref.watch(currentUserProvider);
   return RealStravaService(client: client);
 });
 

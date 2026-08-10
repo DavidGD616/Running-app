@@ -444,13 +444,14 @@ class StrengthPreferences {
   final SameDayOrderPreference? sameDayOrder;
 
   Map<String, dynamic> toJson() {
-    return {
-      'lifts': lifts,
-      'weeklyFrequency': weeklyFrequency,
-      'categories': _sortedCanonicalKeys(categories),
-      'preferredDays': _sortedCanonicalKeys(preferredDays),
-      'sameDayOrder': sameDayOrder?.key,
-    };
+    return removeNullValues({
+          'lifts': lifts,
+          'weeklyFrequency': weeklyFrequency,
+          'categories': _sortedCanonicalKeys(categories),
+          'preferredDays': _sortedCanonicalKeys(preferredDays),
+          'sameDayOrder': sameDayOrder?.key,
+        })
+        as Map<String, dynamic>;
   }
 
   factory StrengthPreferences.fromJson(Map<String, dynamic> json) {
