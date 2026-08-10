@@ -4499,74 +4499,42 @@ export function clearUnsupportedEffortRacePaceValues(
   sessions: readonly GeneratedSession[],
   coachingBrief: CoachingBrief,
 ): GeneratedSession[] {
-  if (coachingBrief.ambitiousTarget.supported) {
+  if (
+    coachingBrief.ambitiousTarget.supported ||
+    coachingBrief.evidenceTarget.supported
+  ) {
     return [...sessions];
   }
 
   const unsupportedAmbitiousTargetText = unsupportedAmbitiousTargetPattern(
     coachingBrief,
   );
-  const hasUnsupportedText = unsupportedAmbitiousTargetText != null;
-
   return sessions.map((session) => {
     const usesRacePaceTarget = session.type === "racePaceRun" ||
       session.targetZone === "racePace" ||
       session.workoutTarget?.zone === "racePace";
-    if (!usesRacePaceTarget) return session;
-
     const workoutTarget = session.workoutTarget;
-    if (workoutTarget == null) {
-      if (!hasUnsupportedText) return session;
-
-      const sanitizedCoachNote = sanitizeUnsupportedTargetText(
-        session.coachNote,
+    const mentionsUnsupportedTarget = usesRacePaceTarget &&
+      unsupportedAmbitiousTargetText != null &&
+      textMatchesTarget(
+        [session.coachNote, workoutTarget?.effortCue],
         unsupportedAmbitiousTargetText,
       );
-      if (sanitizedCoachNote === session.coachNote) return session;
-
-      return {
-        ...session,
-        coachNote: sanitizedCoachNote,
-      };
-    }
-
-    const sanitizedCoachNote = hasUnsupportedText
-      ? sanitizeUnsupportedTargetText(
-        session.coachNote,
-        unsupportedAmbitiousTargetText,
-      )
-      : session.coachNote;
-    const sanitizedEffortCue = hasUnsupportedText
-      ? sanitizeUnsupportedTargetText(
-        workoutTarget.effortCue,
-        unsupportedAmbitiousTargetText,
-      )
-      : workoutTarget.effortCue;
-    const sanitizedWorkoutTarget: NonNullable<typeof workoutTarget> = {
-      ...workoutTarget,
-      effortCue: sanitizedEffortCue ?? "",
-      ...(coachingBrief.evidenceTarget.supported ? {} : {
-        type: "effort",
-        paceMinSecPerKm: null,
-        paceMaxSecPerKm: null,
-      }),
-    };
-
     if (
-      sanitizedCoachNote === session.coachNote &&
-      sanitizedEffortCue === workoutTarget.effortCue &&
-      sanitizedWorkoutTarget.type === workoutTarget.type &&
-      sanitizedWorkoutTarget.paceMinSecPerKm ===
-        workoutTarget.paceMinSecPerKm &&
-      sanitizedWorkoutTarget.paceMaxSecPerKm === workoutTarget.paceMaxSecPerKm
+      !usesRacePaceTarget ||
+      workoutTarget?.type !== "effort" ||
+      mentionsUnsupportedTarget
     ) {
       return session;
     }
 
     return {
       ...session,
-      coachNote: sanitizedCoachNote,
-      workoutTarget: sanitizedWorkoutTarget,
+      workoutTarget: {
+        ...workoutTarget,
+        paceMinSecPerKm: null,
+        paceMaxSecPerKm: null,
+      },
     };
   });
 }
@@ -4576,10 +4544,7 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   coachingBrief: CoachingBrief,
 ): ScheduleValidationViolation[] {
   const violations: ScheduleValidationViolation[] = [];
-  const sessions = clearUnsupportedEffortRacePaceValues(
-    plan.sessions,
-    coachingBrief,
-  );
+  const sessions = plan.sessions;
 
   if (plan.totalWeeks !== coachingBrief.planLengthWeeks) {
     violations.push({
@@ -4704,20 +4669,6 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   }
 
   return violations;
-}
-
-function sanitizeUnsupportedTargetText(
-  note: string | null | undefined,
-  targetPattern: RegExp,
-): string | null {
-  if (note == null) return null;
-
-  const sanitized = note
-    .replace(new RegExp(targetPattern.source, "gi"), "")
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+([.,;:!?])/g, "$1")
-    .trim();
-  return sanitized.length > 0 ? sanitized : null;
 }
 
 function weeklyRunVolumeKm(

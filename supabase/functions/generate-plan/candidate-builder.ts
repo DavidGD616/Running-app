@@ -380,16 +380,8 @@ export async function buildCandidatePlan({
     resolvedPlanStartDate,
   );
   const idNormalizedSessions = normalizeSessionIds(planStartFilteredSessions);
-  // Repair patches can legitimately change a session after the initial model
-  // validation. Normalize target text one final time before both validating and
-  // returning the candidate so a rejected stretch target cannot turn an
-  // otherwise usable first generation into a late 500.
-  const targetNormalizedSessions = clearUnsupportedEffortRacePaceValues(
-    idNormalizedSessions,
-    coachingBrief,
-  );
   const genericCoachCopyViolations = detectGenericCoachCopyViolations(
-    targetNormalizedSessions,
+    idNormalizedSessions,
   );
   if (genericCoachCopyViolations.length > 0) {
     console.error("Generated plan failed generic coach note validation", {
@@ -414,21 +406,18 @@ export async function buildCandidatePlan({
   );
   const finalViolations = [
     ...validateGeneratedPlanShape(
-      targetNormalizedSessions,
+      idNormalizedSessions,
       safeGeneratedPlan.totalWeeks,
       sanitizedForValidation,
       generationStartedAt,
       resolvedPlanStartDate,
     ),
-    ...validateGeneratedSchedule(
-      targetNormalizedSessions,
-      sanitizedForValidation,
-    ),
+    ...validateGeneratedSchedule(idNormalizedSessions, sanitizedForValidation),
     ...validateGeneratedPlanAgainstCoachingBrief(
       {
         totalWeeks: safeGeneratedPlan.totalWeeks,
         raceGuidance: safeGeneratedPlan.raceGuidance,
-        sessions: targetNormalizedSessions,
+        sessions: idNormalizedSessions,
       },
       coachingBrief,
     ),
@@ -448,7 +437,7 @@ export async function buildCandidatePlan({
   }
 
   const sessionsWithSteps = addStrideDefaults(
-    targetNormalizedSessions,
+    idNormalizedSessions,
     generationProfileWithPlanStartDate,
     safeGeneratedPlan.totalWeeks,
     locale,

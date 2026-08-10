@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/presentation/auth_state_provider.dart';
 import '../data/activity_repository.dart';
 import '../domain/models/activity_record.dart';
 
@@ -17,9 +16,6 @@ class ActivitiesNotifier extends AsyncNotifier<List<ActivityRecord>> {
 
   @override
   Future<List<ActivityRecord>> build() async {
-    // Activities are account-scoped. Rebuild from the repository after an
-    // auth transition instead of retaining the previous runner's state.
-    ref.watch(currentUserProvider);
     final buildEpoch = _mutationEpoch;
     final activities = await _asyncRepository.loadAllActivities();
 

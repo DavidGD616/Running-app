@@ -180,42 +180,6 @@ Deno.test("GeneratePlanRequestSchema accepts manual source with manualFitness", 
   assert.ok(parsed.professionalPlanInput?.manualFitness != null);
 });
 
-Deno.test("GeneratePlanRequestSchema accepts no-strength input with optional fields omitted", () => {
-  const parsed = GeneratePlanRequestSchema.parse({
-    professionalPlanInput: {
-      ...professionalPlanInputStrava,
-      strengthPreferences: {
-        lifts: false,
-        categories: [],
-        preferredDays: [],
-      },
-    },
-  });
-
-  assert.equal(parsed.professionalPlanInput?.strengthPreferences.lifts, false);
-  assert.equal(
-    parsed.professionalPlanInput?.strengthPreferences.weeklyFrequency,
-    undefined,
-  );
-});
-
-Deno.test("GeneratePlanRequestSchema normalizes legacy Strava plan focus", () => {
-  const parsed = GeneratePlanRequestSchema.parse({
-    professionalPlanInput: {
-      ...professionalPlanInputStrava,
-      stravaCoachingProfile: {
-        ...professionalPlanInputStrava.stravaCoachingProfile,
-        planFocus: { category: "focus_threshold_and_endurance" },
-      },
-    },
-  });
-
-  assert.equal(
-    parsed.professionalPlanInput?.stravaCoachingProfile?.planFocus?.summary,
-    "focus_threshold_and_endurance",
-  );
-});
-
 Deno.test("GeneratePlanRequestSchema accepts schedule.planStartDate in YYYY-MM-DD", () => {
   const parsed = GeneratePlanRequestSchema.parse({
     professionalPlanInput: {

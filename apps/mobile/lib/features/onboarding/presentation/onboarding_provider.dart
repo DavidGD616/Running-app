@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/persistence/shared_preferences_provider.dart';
-import '../../auth/presentation/auth_state_provider.dart';
 import '../../integrations/presentation/device_connection_provider.dart';
 import '../../strava/domain/athlete_summary.dart';
 import '../../profile/data/runner_profile_repository.dart';
@@ -20,9 +19,6 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
 
   @override
   Future<RunnerProfileDraft> build() async {
-    // A draft belongs to the authenticated runner. Rebuild it on account
-    // changes so deleting and recreating an account cannot reuse old answers.
-    ref.watch(currentUserProvider);
     final persistedProfile = await _repository.loadProfileAsync();
     if (persistedProfile != null) {
       return RunnerProfileDraft.fromRunnerProfile(persistedProfile);

@@ -76,32 +76,6 @@ void main() {
       expect(restored.manualFitness!.benchmark, BenchmarkType.oneKmRun);
     });
 
-    test('omits unused no-strength fields from the server payload', () {
-      final input = _baseInput(
-        fitnessSource: FitnessSource.strava,
-        stravaCoachingProfile: _stravaProfile(
-          confidence: StravaDataConfidence.high,
-        ),
-        manualFitness: null,
-        strengthPreferences: const StrengthPreferences(lifts: false),
-      );
-
-      final json = input.toJson();
-      final strength = Map<String, dynamic>.from(
-        json['strengthPreferences'] as Map,
-      );
-
-      expect(strength['lifts'], isFalse);
-      expect(strength['categories'], isEmpty);
-      expect(strength['preferredDays'], isEmpty);
-      expect(strength.containsKey('weeklyFrequency'), isFalse);
-      expect(strength.containsKey('sameDayOrder'), isFalse);
-      expect(
-        ProfessionalPlanInput.fromJson(json).strengthPreferences.lifts,
-        isFalse,
-      );
-    });
-
     test('JSON round-trip remains stable for professional plan input', () {
       final input = _baseInput(
         fitnessSource: FitnessSource.strava,
@@ -538,13 +512,6 @@ ProfessionalPlanInput _baseInput({
   required FitnessSource fitnessSource,
   required StravaCoachingProfile? stravaCoachingProfile,
   required ManualFitnessInput? manualFitness,
-  StrengthPreferences strengthPreferences = const StrengthPreferences(
-    lifts: true,
-    weeklyFrequency: 2,
-    categories: {StrengthCategory.lowerBody, StrengthCategory.coreMobility},
-    preferredDays: {WeekdayChoice.monday, WeekdayChoice.wednesday},
-    sameDayOrder: SameDayOrderPreference.runFirst,
-  ),
   RaceCourseTerrain? raceCourseTerrain = RaceCourseTerrain.rolling,
   DateTime? planStartDate,
 }) {
@@ -585,7 +552,13 @@ ProfessionalPlanInput _baseInput({
       injuryHistory: InjuryHistoryChoice.none,
       hasHealthConditions: BinaryChoice.no,
     ),
-    strengthPreferences: strengthPreferences,
+    strengthPreferences: const StrengthPreferences(
+      lifts: true,
+      weeklyFrequency: 2,
+      categories: {StrengthCategory.lowerBody, StrengthCategory.coreMobility},
+      preferredDays: {WeekdayChoice.monday, WeekdayChoice.wednesday},
+      sameDayOrder: SameDayOrderPreference.runFirst,
+    ),
     planIntensity: PlanIntensity.balanced,
     unitPreference: 'metric',
     locale: 'en',

@@ -193,14 +193,8 @@ const StravaRaceTargetSchema = z.object({
 
 const StravaPlanFocusSchema = z.object({
   category: z.string(),
-  // Older mobile builds stored only the canonical category. Normalize that
-  // legacy payload at the API boundary so a server rollout cannot make the
-  // first plan request from an installed client fail validation.
-  summary: z.string().optional(),
-}).strict().transform((focus) => ({
-  ...focus,
-  summary: focus.summary ?? focus.category,
-}));
+  summary: z.string(),
+}).strict();
 
 const StravaPaceZoneInputSchema = z.object({
   paceMinSecPerKm: z.number().int().positive().optional(),
