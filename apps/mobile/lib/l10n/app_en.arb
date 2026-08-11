@@ -668,6 +668,112 @@
   "trainingDaysLabel": "Training days per week",
   "@trainingDaysLabel": { "description": "Section label on schedule screen" },
 
+  "scheduleRunningDaysLabel": "Choose your running days",
+  "@scheduleRunningDaysLabel": { "description": "Section label for selected weekday running days on the onboarding schedule screen" },
+
+  "scheduleRunningDaysHelper": "Select the weekdays you normally run.",
+  "@scheduleRunningDaysHelper": { "description": "Helper text for selected weekday running days" },
+
+  "scheduleRunningDaysClubHelper": "Club run days are selected automatically. Edit a club run to change its days.",
+  "@scheduleRunningDaysClubHelper": { "description": "Helper text explaining how club run days affect the weekday selector" },
+
+  "scheduleProtectedClubDaySemantics": "{day}, protected club day",
+  "@scheduleProtectedClubDaySemantics": {
+    "description": "Screen-reader label for a weekday locked by a protected club run",
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+
+  "scheduleClubDaySemantics": "{day}, club run day",
+  "@scheduleClubDaySemantics": {
+    "description": "Screen-reader label for a weekday managed by a flexible club run",
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+
+  "scheduleRunningClubsTitle": "Running clubs",
+  "@scheduleRunningClubsTitle": { "description": "Section title for recurring running-club commitments" },
+
+  "scheduleRunningClubsSubtitle": "Add recurring club runs you want to keep visible in your schedule.",
+  "@scheduleRunningClubsSubtitle": { "description": "Helper text for the running clubs section" },
+
+  "scheduleAddRunningClub": "Add a club run",
+  "@scheduleAddRunningClub": { "description": "Action to open the add club run editor" },
+
+  "scheduleEditRunningClub": "Edit club run",
+  "@scheduleEditRunningClub": { "description": "Tooltip and editor title for changing a club run" },
+
+  "scheduleClubNameLabel": "Club name",
+  "@scheduleClubNameLabel": { "description": "Optional field label for a club run name" },
+
+  "scheduleClubNameHint": "e.g. Tuesday & Wednesday Run Club",
+  "@scheduleClubNameHint": { "description": "Example club name placeholder" },
+
+  "scheduleClubDaysLabel": "Club run days",
+  "@scheduleClubDaysLabel": { "description": "Section label for recurring club run weekdays" },
+
+  "scheduleClubDistanceLabel": "Typical distance per run",
+  "@scheduleClubDistanceLabel": { "description": "Field label for the usual distance of a club run" },
+
+  "scheduleClubDistanceHint": "Enter distance",
+  "@scheduleClubDistanceHint": { "description": "Distance field placeholder in the club run editor" },
+
+  "scheduleClubFlexibilityLabel": "How flexible is this?",
+  "@scheduleClubFlexibilityLabel": { "description": "Section label for club run flexibility" },
+
+  "scheduleClubProtected": "Protected",
+  "@scheduleClubProtected": { "description": "Club run flexibility option for a non-negotiable commitment" },
+
+  "scheduleClubFlexible": "Flexible",
+  "@scheduleClubFlexible": { "description": "Club run flexibility option for an adjustable commitment" },
+
+  "scheduleClubProtectedHelper": "Marks this run as non-negotiable.",
+  "@scheduleClubProtectedHelper": { "description": "Helper text for protected club run commitments in the UI-only setup flow" },
+
+  "scheduleClubEffortLabel": "Usual effort",
+  "@scheduleClubEffortLabel": { "description": "Section label for a club run effort category" },
+
+  "clubRunEffortEasySocial": "Easy / social",
+  "@clubRunEffortEasySocial": { "description": "Club run effort option" },
+
+  "clubRunEffortSteady": "Steady",
+  "@clubRunEffortSteady": { "description": "Club run effort option" },
+
+  "clubRunEffortWorkout": "Workout",
+  "@clubRunEffortWorkout": { "description": "Club run effort option" },
+
+  "clubRunEffortVaries": "Varies",
+  "@clubRunEffortVaries": { "description": "Club run effort option" },
+
+  "scheduleClubSave": "Save club",
+  "@scheduleClubSave": { "description": "Action to save a new or edited club run" },
+
+  "scheduleClubRemove": "Remove club",
+  "@scheduleClubRemove": { "description": "Tooltip and action to remove a club run" },
+
+  "scheduleClubDefaultName": "Club run",
+  "@scheduleClubDefaultName": { "description": "Fallback display name for an unnamed club run" },
+
+  "scheduleClubCardDetails": "{days} · {distance}",
+  "@scheduleClubCardDetails": {
+    "description": "Compact club run card metadata",
+    "placeholders": {
+      "days": { "type": "String" },
+      "distance": { "type": "String" }
+    }
+  },
+
+  "scheduleProtectedCommitment": "Protected commitment",
+  "@scheduleProtectedCommitment": { "description": "Status label for a protected recurring club run" },
+
+  "scheduleClubDayRequired": "Choose at least one club run day.",
+  "@scheduleClubDayRequired": { "description": "Validation message for a club run without selected weekdays" },
+
+  "scheduleClubDistanceInvalid": "Enter a distance greater than 0.",
+  "@scheduleClubDistanceInvalid": { "description": "Validation message for invalid club run distance" },
+
   "longRunDayLabel": "Preferred long run day",
   "@longRunDayLabel": { "description": "Section label on schedule screen" },
 
@@ -1354,10 +1460,28 @@
     "description": "Schedule value in summary",
     "placeholders": { "days": { "type": "String" } }
   },
+  "summaryRunningDaysCount": "{days} running days",
+  "@summaryRunningDaysCount": {
+    "description": "Fallback schedule summary value when a legacy profile has a count but no weekday selection",
+    "placeholders": { "days": { "type": "String" } }
+  },
   "summaryScheduleDetail": "Long run {longRun} · Weekdays {weekday}",
   "@summaryScheduleDetail": {
     "description": "Schedule detail in summary",
     "placeholders": { "longRun": { "type": "String" }, "weekday": { "type": "String" } }
+  },
+  "summaryClubRunsCount": "{count, plural, =1{1 club run} other{{count} club runs}}",
+  "@summaryClubRunsCount": {
+    "description": "Club run count shown in the onboarding schedule summary",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "summaryScheduleDetailWithClubs": "{schedule} · {clubs}",
+  "@summaryScheduleDetailWithClubs": {
+    "description": "Schedule detail with the number of club runs",
+    "placeholders": {
+      "schedule": { "type": "String" },
+      "clubs": { "type": "String" }
+    }
   },
   "summaryNoPain": "No current pain",
   "@summaryNoPain": { "description": "Health value when no pain" },

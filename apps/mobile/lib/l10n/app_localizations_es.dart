@@ -836,6 +836,109 @@ class AppLocalizationsEs extends AppLocalizations {
   String get trainingDaysLabel => 'Días de entrenamiento por semana';
 
   @override
+  String get scheduleRunningDaysLabel => 'Elige tus días de running';
+
+  @override
+  String get scheduleRunningDaysHelper =>
+      'Selecciona los días entre semana en los que sueles correr.';
+
+  @override
+  String get scheduleRunningDaysClubHelper =>
+      'Los días de salida del club se seleccionan automáticamente. Edita una salida del club para cambiar sus días.';
+
+  @override
+  String scheduleProtectedClubDaySemantics(String day) {
+    return '$day, día de club protegido';
+  }
+
+  @override
+  String scheduleClubDaySemantics(String day) {
+    return '$day, día de salida del club';
+  }
+
+  @override
+  String get scheduleRunningClubsTitle => 'Clubes de running';
+
+  @override
+  String get scheduleRunningClubsSubtitle =>
+      'Añade salidas de club recurrentes que quieras mantener visibles en tu horario.';
+
+  @override
+  String get scheduleAddRunningClub => 'Añadir una salida de club';
+
+  @override
+  String get scheduleEditRunningClub => 'Editar salida de club';
+
+  @override
+  String get scheduleClubNameLabel => 'Nombre del club';
+
+  @override
+  String get scheduleClubNameHint =>
+      'p. ej., Club de running de martes y miércoles';
+
+  @override
+  String get scheduleClubDaysLabel => 'Días de salida del club';
+
+  @override
+  String get scheduleClubDistanceLabel => 'Distancia habitual por salida';
+
+  @override
+  String get scheduleClubDistanceHint => 'Introduce la distancia';
+
+  @override
+  String get scheduleClubFlexibilityLabel => '¿Qué tan flexible es esto?';
+
+  @override
+  String get scheduleClubProtected => 'Protegida';
+
+  @override
+  String get scheduleClubFlexible => 'Flexible';
+
+  @override
+  String get scheduleClubProtectedHelper =>
+      'Marca esta salida como no negociable.';
+
+  @override
+  String get scheduleClubEffortLabel => 'Esfuerzo habitual';
+
+  @override
+  String get clubRunEffortEasySocial => 'Suave / social';
+
+  @override
+  String get clubRunEffortSteady => 'Constante';
+
+  @override
+  String get clubRunEffortWorkout => 'Entrenamiento';
+
+  @override
+  String get clubRunEffortVaries => 'Varía';
+
+  @override
+  String get scheduleClubSave => 'Guardar club';
+
+  @override
+  String get scheduleClubRemove => 'Eliminar club';
+
+  @override
+  String get scheduleClubDefaultName => 'Salida de club';
+
+  @override
+  String scheduleClubCardDetails(String days, String distance) {
+    return '$days · $distance';
+  }
+
+  @override
+  String get scheduleProtectedCommitment => 'Compromiso protegido';
+
+  @override
+  String get scheduleClubDayRequired =>
+      'Elige al menos un día de salida del club.';
+
+  @override
+  String get scheduleClubDistanceInvalid =>
+      'Introduce una distancia mayor que 0.';
+
+  @override
   String get longRunDayLabel => 'Día preferido para la carrera larga';
 
   @override
@@ -1549,8 +1652,29 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String summaryRunningDaysCount(String days) {
+    return '$days días de running';
+  }
+
+  @override
   String summaryScheduleDetail(String longRun, String weekday) {
     return 'Tirada larga $longRun · Entre semana $weekday';
+  }
+
+  @override
+  String summaryClubRunsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count salidas de club',
+      one: '1 salida de club',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String summaryScheduleDetailWithClubs(String schedule, String clubs) {
+    return '$schedule · $clubs';
   }
 
   @override

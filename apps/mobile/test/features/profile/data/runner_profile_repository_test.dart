@@ -36,6 +36,60 @@ void main() {
   });
 
   test(
+    'runner profile draft schedule stores running days and club commitments',
+    () {
+      final draft = buildRunnerProfileDraft().copyWith(
+        schedule: const ScheduleProfileDraft(
+          trainingDays: 4,
+          longRunDay: WeekdayChoice.monday,
+          weekdayTime: TimeSlot.min45,
+          weekendTime: TimeSlot.min90,
+          runningDays: {WeekdayChoice.monday, WeekdayChoice.wednesday},
+          hardDays: {WeekdayChoice.friday},
+          clubRuns: [
+            ClubRunCommitment(
+              name: 'Morning Pace',
+              days: {WeekdayChoice.tuesday, WeekdayChoice.wednesday},
+              distanceKm: 9.66,
+              isProtected: true,
+              effort: ClubRunEffort.workout,
+            ),
+          ],
+        ),
+      );
+
+      final restored = RunnerProfileDraft.fromJson(draft.toJson());
+
+      expect(restored.schedule.runningDays, {
+        WeekdayChoice.monday,
+        WeekdayChoice.wednesday,
+      });
+      expect(restored.schedule.clubRuns.length, 1);
+      expect(restored.schedule.clubRuns.first.name, 'Morning Pace');
+      expect(restored.schedule.clubRuns.first.days, {
+        WeekdayChoice.tuesday,
+        WeekdayChoice.wednesday,
+      });
+      expect(restored.schedule.clubRuns.first.distanceKm, 9.66);
+      expect(restored.schedule.clubRuns.first.isProtected, isTrue);
+      expect(restored.schedule.clubRuns.first.effort, ClubRunEffort.workout);
+    },
+  );
+
+  test('legacy schedule JSON without running-days fields remains valid', () {
+    final legacyJson = Map<String, dynamic>.from(
+      buildRunnerProfileDraft().toJson(),
+    );
+    (legacyJson['schedule'] as Map).remove('runningDays');
+    (legacyJson['schedule'] as Map).remove('clubRuns');
+
+    final restored = RunnerProfileDraft.fromJson(legacyJson);
+
+    expect(restored.schedule.runningDays, isEmpty);
+    expect(restored.schedule.clubRuns, isEmpty);
+  });
+
+  test(
     'runner profile draft restored from final profile keeps accepted race target',
     () {
       final profile = buildRunnerProfile(clock: DateTime(2026, 4, 7, 9, 30));

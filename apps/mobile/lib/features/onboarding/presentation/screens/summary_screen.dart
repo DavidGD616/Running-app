@@ -103,16 +103,29 @@ class SummaryScreen extends ConsumerWidget {
   }
 
   String _scheduleValue(RunnerProfileDraft a, AppLocalizations l10n) {
-    final days = a.schedule.trainingDaysKey;
-    return days != null ? l10n.summaryDaysPerWeek(days) : '—';
+    final runningDays = a.schedule.runningDayKeys;
+    if (runningDays.isNotEmpty) {
+      return runningDays
+          .map((day) => OnboardingValues.localizeDay(day, l10n))
+          .join(', ');
+    }
+    final legacyCount = a.schedule.trainingDaysKey;
+    return legacyCount != null
+        ? l10n.summaryRunningDaysCount(legacyCount)
+        : '—';
   }
 
   String _scheduleDetail(RunnerProfileDraft a, AppLocalizations l10n) {
     final longRun = a.schedule.longRunDayKey;
     final weekday = a.schedule.weekdayTimeKey;
-    return l10n.summaryScheduleDetail(
+    final scheduleDetail = l10n.summaryScheduleDetail(
       longRun != null ? OnboardingValues.localizeDay(longRun, l10n) : '—',
       weekday != null ? OnboardingValues.localizeTimeSlot(weekday, l10n) : '—',
+    );
+    if (a.schedule.clubRuns.isEmpty) return scheduleDetail;
+    return l10n.summaryScheduleDetailWithClubs(
+      scheduleDetail,
+      l10n.summaryClubRunsCount(a.schedule.clubRuns.length),
     );
   }
 

@@ -281,6 +281,55 @@
     }
   },
   "trainingDaysLabel": "Días de entrenamiento por semana",
+  "scheduleRunningDaysLabel": "Elige tus días de running",
+  "scheduleRunningDaysHelper": "Selecciona los días entre semana en los que sueles correr.",
+  "scheduleRunningDaysClubHelper": "Los días de salida del club se seleccionan automáticamente. Edita una salida del club para cambiar sus días.",
+  "scheduleProtectedClubDaySemantics": "{day}, día de club protegido",
+  "@scheduleProtectedClubDaySemantics": {
+    "description": "Etiqueta para lectores de pantalla de un día bloqueado por una salida de club protegida",
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+  "scheduleClubDaySemantics": "{day}, día de salida del club",
+  "@scheduleClubDaySemantics": {
+    "description": "Etiqueta para lectores de pantalla de un día gestionado por una salida de club flexible",
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+  "scheduleRunningClubsTitle": "Clubes de running",
+  "scheduleRunningClubsSubtitle": "Añade salidas de club recurrentes que quieras mantener visibles en tu horario.",
+  "scheduleAddRunningClub": "Añadir una salida de club",
+  "scheduleEditRunningClub": "Editar salida de club",
+  "scheduleClubNameLabel": "Nombre del club",
+  "scheduleClubNameHint": "p. ej., Club de running de martes y miércoles",
+  "scheduleClubDaysLabel": "Días de salida del club",
+  "scheduleClubDistanceLabel": "Distancia habitual por salida",
+  "scheduleClubDistanceHint": "Introduce la distancia",
+  "scheduleClubFlexibilityLabel": "¿Qué tan flexible es esto?",
+  "scheduleClubProtected": "Protegida",
+  "scheduleClubFlexible": "Flexible",
+  "scheduleClubProtectedHelper": "Marca esta salida como no negociable.",
+  "scheduleClubEffortLabel": "Esfuerzo habitual",
+  "clubRunEffortEasySocial": "Suave / social",
+  "clubRunEffortSteady": "Constante",
+  "clubRunEffortWorkout": "Entrenamiento",
+  "clubRunEffortVaries": "Varía",
+  "scheduleClubSave": "Guardar club",
+  "scheduleClubRemove": "Eliminar club",
+  "scheduleClubDefaultName": "Salida de club",
+  "scheduleClubCardDetails": "{days} · {distance}",
+  "@scheduleClubCardDetails": {
+    "description": "Metadatos compactos de la tarjeta de salida de club",
+    "placeholders": {
+      "days": { "type": "String" },
+      "distance": { "type": "String" }
+    }
+  },
+  "scheduleProtectedCommitment": "Compromiso protegido",
+  "scheduleClubDayRequired": "Elige al menos un día de salida del club.",
+  "scheduleClubDistanceInvalid": "Introduce una distancia mayor que 0.",
   "longRunDayLabel": "Día preferido para la carrera larga",
   "longRunDayHelper": "Este es el pilar de tu plan semanal",
   "dayMon": "Lun",
@@ -518,7 +567,10 @@
   "summaryCanRun10Min": "Puede correr 10 min: {yesNo}",
   "summaryFitnessDetail": "{days} días/sem · {volume} semanales",
   "summaryDaysPerWeek": "{days} días por semana",
+  "summaryRunningDaysCount": "{days} días de running",
   "summaryScheduleDetail": "Tirada larga {longRun} · Entre semana {weekday}",
+  "summaryClubRunsCount": "{count, plural, =1{1 salida de club} other{{count} salidas de club}}",
+  "summaryScheduleDetailWithClubs": "{schedule} · {clubs}",
   "summaryNoPain": "Sin dolor actualmente",
   "summaryWithPain": "Dolor: {level}",
   "summaryHealthDetail": "Historial de lesiones: {injury} · Condiciones: {conditions}",

@@ -279,6 +279,119 @@ enum WeekdayChoice implements CanonicalKeyed {
       _enumByKey(key, values, (value) => value.key);
 }
 
+enum ClubRunEffort implements CanonicalKeyed {
+  easySocial('easy_social'),
+  steady('steady'),
+  workout('workout'),
+  varies('varies');
+
+  const ClubRunEffort(this.key);
+
+  @override
+  final String key;
+
+  static ClubRunEffort? fromKey(String? key) =>
+      _enumByKey(key, values, (value) => value.key);
+}
+
+class ClubRunCommitment {
+  const ClubRunCommitment({
+    this.name,
+    required this.days,
+    required this.distanceKm,
+    this.isProtected = false,
+    required this.effort,
+  });
+
+  final String? name;
+  final Set<WeekdayChoice> days;
+  final double distanceKm;
+  final bool isProtected;
+  final ClubRunEffort effort;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'name': name,
+      'days': _sortedCanonicalKeys(days),
+      'distanceKm': distanceKm,
+      'isProtected': isProtected,
+      'effort': effort.key,
+    }..removeWhere((_, value) => value == null);
+  }
+
+  factory ClubRunCommitment.fromJson(Map<String, dynamic> json) {
+    final name = _stringOrNull(json['name']);
+    final distanceKm = _doubleFromJson(json['distanceKm']);
+    final effort = ClubRunEffort.fromKey(_stringOrNull(json['effort']));
+    final isProtected = _boolOrNull(json['isProtected']) ?? false;
+    final days = _enumSetByKeys(
+      _stringListOrEmpty(json['days']),
+      WeekdayChoice.values,
+      (value) => value.key,
+    );
+
+    if (distanceKm == null || distanceKm <= 0) {
+      throw FormatException(
+        'Invalid club run commitment: distanceKm must > 0.',
+      );
+    }
+    if (days.isEmpty) {
+      throw FormatException(
+        'Invalid club run commitment: at least one day is required.',
+      );
+    }
+    if (effort == null) {
+      throw FormatException('Invalid club run commitment: effort is required.');
+    }
+
+    return ClubRunCommitment(
+      name: name,
+      days: days,
+      distanceKm: distanceKm,
+      isProtected: isProtected,
+      effort: effort,
+    );
+  }
+
+  ClubRunCommitment copyWith({
+    String? name,
+    bool clearName = false,
+    Set<WeekdayChoice>? days,
+    double? distanceKm,
+    bool? isProtected,
+    ClubRunEffort? effort,
+  }) {
+    return ClubRunCommitment(
+      name: clearName ? null : (name ?? this.name),
+      days: days ?? this.days,
+      distanceKm: distanceKm ?? this.distanceKm,
+      isProtected: isProtected ?? this.isProtected,
+      effort: effort ?? this.effort,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ClubRunCommitment) return false;
+    return other.name == name &&
+        other.days.length == days.length &&
+        other.days.containsAll(days) &&
+        other.distanceKm == distanceKm &&
+        other.isProtected == isProtected &&
+        other.effort == effort;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    Object.hashAll(_sortedCanonicalKeys(days)),
+    distanceKm,
+    isProtected,
+    effort,
+  );
+}
+
 enum TimeSlot implements CanonicalKeyed {
   min20('time_20_min'),
   min30('time_30_min'),
@@ -1020,6 +1133,8 @@ class ScheduleProfile {
     required this.weekdayTime,
     required this.weekendTime,
     this.hardDays = const {},
+    this.runningDays = const {},
+    this.clubRuns = const [],
     this.preferredTimeOfDay,
     this.planStartDate,
   });
@@ -1029,6 +1144,8 @@ class ScheduleProfile {
   final TimeSlot weekdayTime;
   final TimeSlot weekendTime;
   final Set<WeekdayChoice> hardDays;
+  final Set<WeekdayChoice> runningDays;
+  final List<ClubRunCommitment> clubRuns;
   final PreferredTimeOfDay? preferredTimeOfDay;
   final DateTime? planStartDate;
 }
@@ -1040,6 +1157,8 @@ class ScheduleProfileDraft {
     this.weekdayTime,
     this.weekendTime,
     this.hardDays = const {},
+    this.runningDays = const {},
+    this.clubRuns = const [],
     this.preferredTimeOfDay,
     this.planStartDate,
   });
@@ -1049,6 +1168,8 @@ class ScheduleProfileDraft {
   final TimeSlot? weekdayTime;
   final TimeSlot? weekendTime;
   final Set<WeekdayChoice> hardDays;
+  final Set<WeekdayChoice> runningDays;
+  final List<ClubRunCommitment> clubRuns;
   final PreferredTimeOfDay? preferredTimeOfDay;
   final DateTime? planStartDate;
 
@@ -1058,6 +1179,9 @@ class ScheduleProfileDraft {
   String? get weekendTimeKey => weekendTime?.key;
   List<String> get hardDayKeys =>
       hardDays.map((day) => day.key).toList(growable: false);
+  List<String> get runningDayKeys => _sortedCanonicalKeys(runningDays);
+  List<Map<String, dynamic>> get clubRunCommitmentsJson =>
+      clubRuns.map((commitment) => commitment.toJson()).toList(growable: false);
   String? get preferredTimeOfDayKey => preferredTimeOfDay?.key;
 
   ScheduleProfile? toProfileOrNull() {
@@ -1074,6 +1198,8 @@ class ScheduleProfileDraft {
       weekdayTime: weekdayTime!,
       weekendTime: weekendTime!,
       hardDays: hardDays,
+      runningDays: runningDays,
+      clubRuns: clubRuns,
       preferredTimeOfDay: preferredTimeOfDay,
       planStartDate: planStartDate == null
           ? null
@@ -1545,6 +1671,8 @@ class RunnerProfileDraft {
         weekdayTime: profile.schedule.weekdayTime,
         weekendTime: profile.schedule.weekendTime,
         hardDays: profile.schedule.hardDays,
+        runningDays: profile.schedule.runningDays,
+        clubRuns: profile.schedule.clubRuns,
         preferredTimeOfDay: profile.schedule.preferredTimeOfDay,
         planStartDate: profile.schedule.planStartDate,
       ),
@@ -1643,23 +1771,40 @@ class RunnerProfileDraft {
 
   static ScheduleProfileDraft scheduleFromInput({
     required String trainingDays,
+    List<String>? runningDays,
     required String longRunDay,
     required String weekdayTime,
     required String weekendTime,
-    required List<String> hardDays,
+    List<String>? hardDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
+    List<ClubRunCommitment>? clubRuns,
   }) {
+    final explicitRunningDays = runningDays != null;
+    final runningDaySet = _enumSetByKeys(
+      runningDays,
+      WeekdayChoice.values,
+      (value) => value.key,
+    );
+    final longRunDayEnum = WeekdayChoice.fromKey(longRunDay);
+    final compatibilityTrainingDays = _intFromString(trainingDays);
+    final mergedTrainingDays = {...runningDaySet, ?longRunDayEnum};
+    final resolvedTrainingDays = explicitRunningDays
+        ? mergedTrainingDays.length
+        : compatibilityTrainingDays;
+
     return ScheduleProfileDraft(
-      trainingDays: _intFromString(trainingDays),
-      longRunDay: WeekdayChoice.fromKey(longRunDay),
+      trainingDays: resolvedTrainingDays,
+      longRunDay: longRunDayEnum,
       weekdayTime: TimeSlot.fromKey(weekdayTime),
       weekendTime: TimeSlot.fromKey(weekendTime),
       hardDays: _enumSetByKeys(
-        hardDays,
+        hardDays ?? const [],
         WeekdayChoice.values,
         (value) => value.key,
       ),
+      runningDays: runningDaySet,
+      clubRuns: clubRuns ?? const [],
       preferredTimeOfDay: PreferredTimeOfDay.fromKey(preferredTimeOfDay),
       planStartDate: planStartDate,
     );
@@ -1955,7 +2100,12 @@ Map<String, dynamic> _scheduleProfileDraftToJson(ScheduleProfileDraft value) {
     'weekdayTime': value.weekdayTimeKey,
     'weekendTime': value.weekendTimeKey,
     'hardDays': value.hardDayKeys,
+    'runningDays': value.runningDayKeys,
     'preferredTimeOfDay': value.preferredTimeOfDayKey,
+    if (value.clubRuns.isNotEmpty)
+      'clubRuns': value.clubRuns
+          .map((run) => run.toJson())
+          .toList(growable: false),
     if (value.planStartDate != null)
       'planStartDate': _dateOnlyToJson(value.planStartDate),
   };
@@ -1972,11 +2122,37 @@ ScheduleProfileDraft _scheduleProfileDraftFromJson(Map<String, dynamic> json) {
       WeekdayChoice.values,
       (value) => value.key,
     ),
+    runningDays: _enumSetByKeys(
+      _stringListOrEmpty(json['runningDays']),
+      WeekdayChoice.values,
+      (value) => value.key,
+    ),
+    clubRuns: _clubRunCommitmentsFromJson(json['clubRuns']),
     preferredTimeOfDay: PreferredTimeOfDay.fromKey(
       _stringOrNull(json['preferredTimeOfDay']),
     ),
     planStartDate: _dateOnlyFromJson(json['planStartDate']),
   );
+}
+
+List<ClubRunCommitment> _clubRunCommitmentsFromJson(Object? value) {
+  if (value is! List) return const [];
+  final commitments = <ClubRunCommitment>[];
+  for (final raw in value) {
+    if (raw is! Map) {
+      continue;
+    }
+    try {
+      commitments.add(
+        ClubRunCommitment.fromJson(
+          raw.map((key, nestedValue) => MapEntry('$key', nestedValue)),
+        ),
+      );
+    } on FormatException {
+      continue;
+    }
+  }
+  return commitments;
 }
 
 Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
@@ -1986,6 +2162,10 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
     'weekdayTime': value.weekdayTime.key,
     'weekendTime': value.weekendTime.key,
     'hardDays': _sortedCanonicalKeys(value.hardDays),
+    'runningDays': _sortedCanonicalKeys(value.runningDays),
+    'clubRuns': value.clubRuns
+        .map((run) => run.toJson())
+        .toList(growable: false),
     'preferredTimeOfDay': value.preferredTimeOfDay?.key,
     if (value.planStartDate != null)
       'planStartDate': _dateOnlyToJson(value.planStartDate),

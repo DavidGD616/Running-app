@@ -1555,6 +1555,186 @@ abstract class AppLocalizations {
   /// **'Training days per week'**
   String get trainingDaysLabel;
 
+  /// Section label for selected weekday running days on the onboarding schedule screen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your running days'**
+  String get scheduleRunningDaysLabel;
+
+  /// Helper text for selected weekday running days
+  ///
+  /// In en, this message translates to:
+  /// **'Select the weekdays you normally run.'**
+  String get scheduleRunningDaysHelper;
+
+  /// Helper text explaining how club run days affect the weekday selector
+  ///
+  /// In en, this message translates to:
+  /// **'Club run days are selected automatically. Edit a club run to change its days.'**
+  String get scheduleRunningDaysClubHelper;
+
+  /// Screen-reader label for a weekday locked by a protected club run
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, protected club day'**
+  String scheduleProtectedClubDaySemantics(String day);
+
+  /// Screen-reader label for a weekday managed by a flexible club run
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, club run day'**
+  String scheduleClubDaySemantics(String day);
+
+  /// Section title for recurring running-club commitments
+  ///
+  /// In en, this message translates to:
+  /// **'Running clubs'**
+  String get scheduleRunningClubsTitle;
+
+  /// Helper text for the running clubs section
+  ///
+  /// In en, this message translates to:
+  /// **'Add recurring club runs you want to keep visible in your schedule.'**
+  String get scheduleRunningClubsSubtitle;
+
+  /// Action to open the add club run editor
+  ///
+  /// In en, this message translates to:
+  /// **'Add a club run'**
+  String get scheduleAddRunningClub;
+
+  /// Tooltip and editor title for changing a club run
+  ///
+  /// In en, this message translates to:
+  /// **'Edit club run'**
+  String get scheduleEditRunningClub;
+
+  /// Optional field label for a club run name
+  ///
+  /// In en, this message translates to:
+  /// **'Club name'**
+  String get scheduleClubNameLabel;
+
+  /// Example club name placeholder
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Tuesday & Wednesday Run Club'**
+  String get scheduleClubNameHint;
+
+  /// Section label for recurring club run weekdays
+  ///
+  /// In en, this message translates to:
+  /// **'Club run days'**
+  String get scheduleClubDaysLabel;
+
+  /// Field label for the usual distance of a club run
+  ///
+  /// In en, this message translates to:
+  /// **'Typical distance per run'**
+  String get scheduleClubDistanceLabel;
+
+  /// Distance field placeholder in the club run editor
+  ///
+  /// In en, this message translates to:
+  /// **'Enter distance'**
+  String get scheduleClubDistanceHint;
+
+  /// Section label for club run flexibility
+  ///
+  /// In en, this message translates to:
+  /// **'How flexible is this?'**
+  String get scheduleClubFlexibilityLabel;
+
+  /// Club run flexibility option for a non-negotiable commitment
+  ///
+  /// In en, this message translates to:
+  /// **'Protected'**
+  String get scheduleClubProtected;
+
+  /// Club run flexibility option for an adjustable commitment
+  ///
+  /// In en, this message translates to:
+  /// **'Flexible'**
+  String get scheduleClubFlexible;
+
+  /// Helper text for protected club run commitments in the UI-only setup flow
+  ///
+  /// In en, this message translates to:
+  /// **'Marks this run as non-negotiable.'**
+  String get scheduleClubProtectedHelper;
+
+  /// Section label for a club run effort category
+  ///
+  /// In en, this message translates to:
+  /// **'Usual effort'**
+  String get scheduleClubEffortLabel;
+
+  /// Club run effort option
+  ///
+  /// In en, this message translates to:
+  /// **'Easy / social'**
+  String get clubRunEffortEasySocial;
+
+  /// Club run effort option
+  ///
+  /// In en, this message translates to:
+  /// **'Steady'**
+  String get clubRunEffortSteady;
+
+  /// Club run effort option
+  ///
+  /// In en, this message translates to:
+  /// **'Workout'**
+  String get clubRunEffortWorkout;
+
+  /// Club run effort option
+  ///
+  /// In en, this message translates to:
+  /// **'Varies'**
+  String get clubRunEffortVaries;
+
+  /// Action to save a new or edited club run
+  ///
+  /// In en, this message translates to:
+  /// **'Save club'**
+  String get scheduleClubSave;
+
+  /// Tooltip and action to remove a club run
+  ///
+  /// In en, this message translates to:
+  /// **'Remove club'**
+  String get scheduleClubRemove;
+
+  /// Fallback display name for an unnamed club run
+  ///
+  /// In en, this message translates to:
+  /// **'Club run'**
+  String get scheduleClubDefaultName;
+
+  /// Compact club run card metadata
+  ///
+  /// In en, this message translates to:
+  /// **'{days} · {distance}'**
+  String scheduleClubCardDetails(String days, String distance);
+
+  /// Status label for a protected recurring club run
+  ///
+  /// In en, this message translates to:
+  /// **'Protected commitment'**
+  String get scheduleProtectedCommitment;
+
+  /// Validation message for a club run without selected weekdays
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one club run day.'**
+  String get scheduleClubDayRequired;
+
+  /// Validation message for invalid club run distance
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a distance greater than 0.'**
+  String get scheduleClubDistanceInvalid;
+
   /// Section label on schedule screen
   ///
   /// In en, this message translates to:
@@ -2905,11 +3085,29 @@ abstract class AppLocalizations {
   /// **'{days} days per week'**
   String summaryDaysPerWeek(String days);
 
+  /// Fallback schedule summary value when a legacy profile has a count but no weekday selection
+  ///
+  /// In en, this message translates to:
+  /// **'{days} running days'**
+  String summaryRunningDaysCount(String days);
+
   /// Schedule detail in summary
   ///
   /// In en, this message translates to:
   /// **'Long run {longRun} · Weekdays {weekday}'**
   String summaryScheduleDetail(String longRun, String weekday);
+
+  /// Club run count shown in the onboarding schedule summary
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 club run} other{{count} club runs}}'**
+  String summaryClubRunsCount(int count);
+
+  /// Schedule detail with the number of club runs
+  ///
+  /// In en, this message translates to:
+  /// **'{schedule} · {clubs}'**
+  String summaryScheduleDetailWithClubs(String schedule, String clubs);
 
   /// Health value when no pain
   ///

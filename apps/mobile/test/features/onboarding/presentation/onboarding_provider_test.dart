@@ -291,6 +291,82 @@ void main() {
   );
 
   test(
+    'setSchedule derives trainingDays from running days and long-run day',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final container = _testContainer(prefs);
+      addTearDown(container.dispose);
+      await container.read(onboardingProvider.future);
+
+      container
+          .read(onboardingProvider.notifier)
+          .setSchedule(
+            trainingDays: '6',
+            longRunDay: WeekdayChoice.wednesday.key,
+            weekdayTime: TimeSlot.min45.key,
+            weekendTime: TimeSlot.min90.key,
+            runningDays: [WeekdayChoice.monday.key, WeekdayChoice.tuesday.key],
+            hardDays: null,
+          );
+      await Future<void>.delayed(Duration.zero);
+
+      final schedule = container.read(onboardingProvider).value!.schedule;
+      expect(schedule.trainingDays, 3);
+      expect(schedule.runningDays, {
+        WeekdayChoice.monday,
+        WeekdayChoice.tuesday,
+      });
+      expect(schedule.hardDays, isEmpty);
+      expect(schedule.longRunDay, WeekdayChoice.wednesday);
+    },
+  );
+
+  test(
+    'setSchedule stores running-club commitments while plan start date is retained',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final container = _testContainer(prefs);
+      addTearDown(container.dispose);
+      await container.read(onboardingProvider.future);
+
+      container
+          .read(onboardingProvider.notifier)
+          .setSchedule(
+            trainingDays: '3',
+            longRunDay: WeekdayChoice.wednesday.key,
+            weekdayTime: TimeSlot.min45.key,
+            weekendTime: TimeSlot.min90.key,
+            runningDays: [
+              WeekdayChoice.tuesday.key,
+              WeekdayChoice.wednesday.key,
+            ],
+            clubRuns: [
+              ClubRunCommitment(
+                name: 'City Club',
+                days: {WeekdayChoice.tuesday, WeekdayChoice.wednesday},
+                distanceKm: 9.66,
+                isProtected: true,
+                effort: ClubRunEffort.steady,
+              ),
+            ],
+          );
+      await Future<void>.delayed(Duration.zero);
+
+      final schedule = container.read(onboardingProvider).value!.schedule;
+      expect(schedule.clubRuns, isNotEmpty);
+      expect(schedule.clubRuns.first.name, 'City Club');
+      expect(schedule.clubRuns.first.days, {
+        WeekdayChoice.tuesday,
+        WeekdayChoice.wednesday,
+      });
+      expect(schedule.clubRuns.first.distanceKm, 9.66);
+      expect(schedule.clubRuns.first.isProtected, isTrue);
+      expect(schedule.clubRuns.first.effort, ClubRunEffort.steady);
+      expect(schedule.trainingDays, 2);
+    },
+  );
+
+  test(
     'setting Strava coaching profile stores canonical source and curated profile only',
     () async {
       final prefs = await SharedPreferences.getInstance();
