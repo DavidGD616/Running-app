@@ -179,24 +179,25 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   }
 
   Set<String> _legacyRunningDayKeys(ScheduleProfileDraft schedule) {
-    const weekdays = [
+    const days = [
       OnboardingValues.dayMon,
       OnboardingValues.dayTue,
       OnboardingValues.dayWed,
       OnboardingValues.dayThu,
       OnboardingValues.dayFri,
+      OnboardingValues.daySat,
+      OnboardingValues.daySun,
     ];
     final hardDays = schedule.hardDayKeys.toSet();
+    final longRunDay = schedule.longRunDayKey;
     final availableDays = [
-      ...weekdays.where((day) => !hardDays.contains(day)),
-      ...weekdays.where(hardDays.contains),
+      if (longRunDay != null && days.contains(longRunDay)) longRunDay,
+      ...days.where((day) => day != longRunDay && !hardDays.contains(day)),
+      ...days.where((day) => day != longRunDay && hardDays.contains(day)),
     ];
-    final longRunUsesWeekday = weekdays.contains(schedule.longRunDayKey);
     final legacyDayCount = schedule.trainingDays ?? 1;
-    final desiredWeekdayCount = (legacyDayCount - (longRunUsesWeekday ? 0 : 1))
-        .clamp(1, weekdays.length)
-        .toInt();
-    return availableDays.take(desiredWeekdayCount).toSet();
+    final desiredDayCount = legacyDayCount.clamp(1, days.length).toInt();
+    return availableDays.take(desiredDayCount).toSet();
   }
 
   bool _isComplete({
@@ -228,6 +229,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     setState(() {
       if (_manualRunningDays.contains(day)) {
         _manualRunningDays.remove(day);
+        if (_longRunDay == day) {
+          _longRunDay = null;
+        }
       } else {
         _manualRunningDays.add(day);
       }
@@ -378,6 +382,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       OnboardingValues.dayWed,
       OnboardingValues.dayThu,
       OnboardingValues.dayFri,
+      OnboardingValues.daySat,
+      OnboardingValues.daySun,
     ];
 
     final weekdayTimeOptions = [
@@ -612,6 +618,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                                 onTap: () {
                                   setState(() {
                                     _longRunDay = day;
+                                    if (!_clubRunDayKeys.contains(day)) {
+                                      _manualRunningDays.add(day);
+                                    }
                                   });
                                   _scrollToBottom();
                                 },
@@ -1174,12 +1183,14 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = widget.l10n;
-    final weekdays = [
+    final runDays = [
       OnboardingValues.dayMon,
       OnboardingValues.dayTue,
       OnboardingValues.dayWed,
       OnboardingValues.dayThu,
       OnboardingValues.dayFri,
+      OnboardingValues.daySat,
+      OnboardingValues.daySun,
     ];
     final effortOptions = [
       ClubRunEffort.easySocial,
@@ -1220,7 +1231,7 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
-              children: weekdays
+              children: runDays
                   .map(
                     (day) => _Chip(
                       key: ValueKey('club-run-day-$day'),

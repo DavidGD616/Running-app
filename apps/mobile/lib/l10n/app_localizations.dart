@@ -1561,10 +1561,10 @@ abstract class AppLocalizations {
   /// **'Choose your running days'**
   String get scheduleRunningDaysLabel;
 
-  /// Helper text for selected weekday running days
+  /// Helper text for selected running days
   ///
   /// In en, this message translates to:
-  /// **'Select the weekdays you normally run.'**
+  /// **'Select the days you normally run.'**
   String get scheduleRunningDaysHelper;
 
   /// Helper text explaining how club run days affect the weekday selector
@@ -1621,7 +1621,7 @@ abstract class AppLocalizations {
   /// **'e.g. Tuesday & Wednesday Run Club'**
   String get scheduleClubNameHint;
 
-  /// Section label for recurring club run weekdays
+  /// Section label for recurring club run days
   ///
   /// In en, this message translates to:
   /// **'Club run days'**
@@ -1723,7 +1723,7 @@ abstract class AppLocalizations {
   /// **'Protected commitment'**
   String get scheduleProtectedCommitment;
 
-  /// Validation message for a club run without selected weekdays
+  /// Validation message for a club run without selected days
   ///
   /// In en, this message translates to:
   /// **'Choose at least one club run day.'**

@@ -840,7 +840,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get scheduleRunningDaysHelper =>
-      'Selecciona los días entre semana en los que sueles correr.';
+      'Selecciona los días en los que sueles correr.';
 
   @override
   String get scheduleRunningDaysClubHelper =>

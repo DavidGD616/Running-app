@@ -834,8 +834,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scheduleRunningDaysLabel => 'Choose your running days';
 
   @override
-  String get scheduleRunningDaysHelper =>
-      'Select the weekdays you normally run.';
+  String get scheduleRunningDaysHelper => 'Select the days you normally run.';
 
   @override
   String get scheduleRunningDaysClubHelper =>

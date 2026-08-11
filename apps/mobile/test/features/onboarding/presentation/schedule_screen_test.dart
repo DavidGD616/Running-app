@@ -397,6 +397,59 @@ void main() {
     },
   );
 
+  testWidgets('running and club day choices include Saturday and Sunday', (
+    tester,
+  ) async {
+    final fixedNow = DateTime(2026, 6, 1, 9, 30);
+    final draft = buildRunnerProfileDraft().copyWith(
+      schedule: const ScheduleProfileDraft(
+        trainingDays: 2,
+        longRunDay: WeekdayChoice.saturday,
+        weekdayTime: TimeSlot.min45,
+        weekendTime: TimeSlot.min90,
+        runningDays: {WeekdayChoice.saturday, WeekdayChoice.sunday},
+      ),
+    );
+    final notifier = _TestOnboardingNotifier(draft);
+    await tester.pumpWidget(
+      buildApp(
+        notifier: notifier,
+        mode: ScheduleFlowMode.changeSchedule,
+        now: fixedNow,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('schedule-running-day-day_sat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('schedule-running-day-day_sun')),
+      findsOneWidget,
+    );
+
+    final addClubRun = find.byKey(
+      const ValueKey<String>('schedule-add-club-run'),
+    );
+    await tester.scrollUntilVisible(
+      addClubRun,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(addClubRun);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('club-run-day-day_sat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('club-run-day-day_sun')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('editing a club run replaces its managed running days', (
     tester,
   ) async {

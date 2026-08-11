@@ -282,7 +282,7 @@
   },
   "trainingDaysLabel": "Días de entrenamiento por semana",
   "scheduleRunningDaysLabel": "Elige tus días de running",
-  "scheduleRunningDaysHelper": "Selecciona los días entre semana en los que sueles correr.",
+  "scheduleRunningDaysHelper": "Selecciona los días en los que sueles correr.",
   "scheduleRunningDaysClubHelper": "Los días de salida del club se seleccionan automáticamente. Edita una salida del club para cambiar sus días.",
   "scheduleProtectedClubDaySemantics": "{day}, día de club protegido",
   "@scheduleProtectedClubDaySemantics": {

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the numeric weekday-count input with weekday selection and let runners record protected recurring club runs without changing plan-generation behavior.
+**Goal:** Replace the numeric running-day count with day selection across the full week and let runners record protected recurring club runs without changing plan-generation behavior.
 
-**Architecture:** Keep the existing `trainingDays` integer as a derived compatibility value for existing summaries and plan input. Add canonical selected weekdays and club-run commitments to the schedule profile/draft, persist them through the existing JSON profile contract, and render/edit them only in the onboarding schedule UI. The new club fields are deliberately not consumed by professional plan generation in this change.
+**Architecture:** Keep the existing `trainingDays` integer as a derived compatibility value for existing summaries and plan input. Add canonical selected days and club-run commitments to the schedule profile/draft, persist them through the existing JSON profile contract, and render/edit them only in the onboarding schedule UI. The new club fields are deliberately not consumed by professional plan generation in this change.
 
 **Tech Stack:** Flutter/Dart, Material 3, Riverpod, Flutter localization (ARB/gen-l10n), shared profile JSON persistence, widget tests.
 
@@ -83,7 +83,7 @@ class ClubRunCommitment {
 }
 ```
 
-Add `runningDays` and `clubRuns` with empty defaults to both `ScheduleProfile` and `ScheduleProfileDraft`; read absent JSON fields as empty values. Change `scheduleFromInput` to parse the selected weekdays, then derive `trainingDays` from the union of selected weekdays and the long-run day. Preserve the legacy `hardDays` field in the model/JSON only for backwards compatibility, while the new schedule UI sends an empty list.
+Add `runningDays` and `clubRuns` with empty defaults to both `ScheduleProfile` and `ScheduleProfileDraft`; read absent JSON fields as empty values. Change `scheduleFromInput` to parse the selected days, then derive `trainingDays` from their union with the long-run day. Preserve the legacy `hardDays` field in the model/JSON only for backwards compatibility, retaining it when an older schedule is re-saved.
 
 - [ ] **Step 4: Run the focused tests and verify they pass**
 
@@ -125,9 +125,9 @@ Expected: widget finder failures because the new labels, editor, and protected c
 
 - [ ] **Step 3: Implement the localized schedule UI**
 
-Replace the `trainingDays` segmented control with a weekday `Wrap` for Monday–Friday. Show club-derived weekdays as selected locked chips; require at least one selected weekday. Keep the existing all-week long-run selector and duration controls. Remove the hard-days section entirely.
+Replace the `trainingDays` segmented control with a day `Wrap` for Monday–Sunday. Show club-derived days as selected managed chips; require at least one selected day. Keep the long-run selector and duration controls. Remove the hard-days section entirely.
 
-Add a localized `Running clubs` section with a list of cards and an `Add` action. Its modal editor captures optional name, Monday–Friday recurring days, a positive typical distance in the active unit system, protected/flexible selection, and usual effort. Convert typed display distance to canonical kilometers before storing it. A protected card must show its days, formatted distance, and protected label; edit/remove actions remain in the UI but do not affect plan generation.
+Add a localized `Running clubs` section with a list of cards and an `Add` action. Its modal editor captures optional name, Monday–Sunday recurring days, a positive typical distance in the active unit system, protected/flexible selection, and usual effort. Convert typed display distance to canonical kilometers before storing it. A protected card must show its days, formatted distance, and protected label; edit/remove actions remain in the UI but do not affect plan generation.
 
 - [ ] **Step 4: Add English and Spanish ARB messages, then regenerate localization**
 
@@ -139,7 +139,7 @@ Expected: generated localization files update without manual edits and both loca
 
 Run: `cd apps/mobile && flutter test test/features/onboarding/presentation/schedule_screen_test.dart`
 
-Expected: PASS for selected weekdays, protected club cards, validation, date behavior, and the absence of hard-days UI.
+Expected: PASS for selected days, protected club cards, validation, date behavior, and the absence of hard-days UI.
 
 ### Task 3: Verify compatibility and visual behavior
 
@@ -163,7 +163,7 @@ Expected: `flutter analyze` reports no issues and every test passes.
 
 Run: `cd apps/mobile && flutter run -d "iPhone 17 Pro" --dart-define-from-file=config/dart_defines.env`
 
-Expected: the app launches on the already-booted iOS simulator. Walk the onboarding schedule route and confirm Tuesday/Wednesday protected 6-mi club runs render as locked weekday chips and cards.
+Expected: the app launches on the already-booted iOS simulator. Walk the onboarding schedule route and confirm Tuesday/Wednesday protected 6-mi club runs render as managed day chips and cards.
 
 ### Task 4: Commit only feature-owned files
 

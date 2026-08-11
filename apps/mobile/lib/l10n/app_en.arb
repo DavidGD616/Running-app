@@ -671,8 +671,8 @@
   "scheduleRunningDaysLabel": "Choose your running days",
   "@scheduleRunningDaysLabel": { "description": "Section label for selected weekday running days on the onboarding schedule screen" },
 
-  "scheduleRunningDaysHelper": "Select the weekdays you normally run.",
-  "@scheduleRunningDaysHelper": { "description": "Helper text for selected weekday running days" },
+  "scheduleRunningDaysHelper": "Select the days you normally run.",
+  "@scheduleRunningDaysHelper": { "description": "Helper text for selected running days" },
 
   "scheduleRunningDaysClubHelper": "Club run days are selected automatically. Edit a club run to change its days.",
   "@scheduleRunningDaysClubHelper": { "description": "Helper text explaining how club run days affect the weekday selector" },
@@ -712,7 +712,7 @@
   "@scheduleClubNameHint": { "description": "Example club name placeholder" },
 
   "scheduleClubDaysLabel": "Club run days",
-  "@scheduleClubDaysLabel": { "description": "Section label for recurring club run weekdays" },
+  "@scheduleClubDaysLabel": { "description": "Section label for recurring club run days" },
 
   "scheduleClubDistanceLabel": "Typical distance per run",
   "@scheduleClubDistanceLabel": { "description": "Field label for the usual distance of a club run" },
@@ -769,7 +769,7 @@
   "@scheduleProtectedCommitment": { "description": "Status label for a protected recurring club run" },
 
   "scheduleClubDayRequired": "Choose at least one club run day.",
-  "@scheduleClubDayRequired": { "description": "Validation message for a club run without selected weekdays" },
+  "@scheduleClubDayRequired": { "description": "Validation message for a club run without selected days" },
 
   "scheduleClubDistanceInvalid": "Enter a distance greater than 0.",
   "@scheduleClubDistanceInvalid": { "description": "Validation message for invalid club run distance" },
