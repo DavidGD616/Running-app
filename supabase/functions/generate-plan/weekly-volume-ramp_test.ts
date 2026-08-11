@@ -78,7 +78,7 @@ function profileWithSummary(weeklyVolumeKm: number): Record<string, unknown> {
         longestRecentRunKm: 12,
       },
     },
-    schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+    schedule: { longRunDay: null, trainingDays: 2 },
   };
 }
 
@@ -115,7 +115,7 @@ function profileWithStravaWeeklyVolume(
       ],
       recoveryGuardrails: options.guardrails,
     },
-    schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+    schedule: { longRunDay: null, trainingDays: 2 },
   };
 }
 
@@ -178,7 +178,7 @@ Deno.test("normalizeWeeklyVolumeRamp raises generic low first week with high-con
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -216,7 +216,7 @@ Deno.test("normalizeWeeklyVolumeRamp caps non-taper weeks by coaching brief max"
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -259,7 +259,7 @@ Deno.test("normalizeWeeklyVolumeRamp strictly enforces brief max without toleran
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -291,7 +291,7 @@ Deno.test("normalizeWeeklyVolumeRamp applies brief max cap even with zero curren
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -329,7 +329,7 @@ Deno.test("normalizeWeeklyVolumeRamp caps week-1 long runs at coaching brief lon
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -366,7 +366,7 @@ Deno.test("normalizeWeeklyVolumeRamp applies conservative manual brief anchoring
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -416,7 +416,7 @@ Deno.test("normalizeWeeklyVolumeRamp does not scale taper weeks toward anchors",
     {
       goal: { race: "race_half_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -528,7 +528,7 @@ Deno.test("normalizeWeeklyVolumeRamp ignores acceptedRaceTarget for volume basel
           acuteChronicRatio: 1.0,
         },
       },
-      schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+      schedule: { longRunDay: null, trainingDays: 2 },
     },
     8,
     "en",
@@ -600,7 +600,7 @@ Deno.test("normalizeWeeklyVolumeRamp is a no-op when athleteSummary is absent", 
   const manualProfile: Record<string, unknown> = {
     goal: { race: "race_half_marathon", raceDate: null },
     fitness: { experience: "experience_intermediate" },
-    schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+    schedule: { longRunDay: null, trainingDays: 2 },
   };
 
   const result = normalizeWeeklyVolumeRamp(sessions, manualProfile, 8, "en");
@@ -626,7 +626,7 @@ Deno.test("normalizeWeeklyVolumeRamp uses factual summary volume despite legacy 
         insufficientData: true,
       },
     },
-    schedule: { hardDays: [], longRunDay: null, trainingDays: 2 },
+    schedule: { longRunDay: null, trainingDays: 2 },
   };
 
   const result = normalizeWeeklyVolumeRamp(sessions, profile, 8, "en");

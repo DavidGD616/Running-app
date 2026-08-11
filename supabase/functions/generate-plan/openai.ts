@@ -143,7 +143,6 @@ const SAFE_SCHEDULE_KEYS = [
   "longRunDay",
   "weekdayTime",
   "weekendTime",
-  "hardDays",
   "preferredTimeOfDay",
   "planStartDate",
 ] as const;

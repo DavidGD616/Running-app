@@ -280,12 +280,11 @@ const ScheduleProfileSchema = z.object({
   longRunDay: WeekdaySchema,
   weekdayTime: TimeSlotSchema,
   weekendTime: TimeSlotSchema,
-  hardDays: z.array(WeekdaySchema),
   preferredTimeOfDay: PreferredTimeOfDaySchema.optional(),
   planStartDate: z.string().refine(isCalendarDateOnly, {
     message: "schedule.planStartDate must be a valid YYYY-MM-DD date.",
   }).optional(),
-});
+}).strict();
 
 const HealthProfileSchema = z.object({
   painLevel: PainLevelSchema,

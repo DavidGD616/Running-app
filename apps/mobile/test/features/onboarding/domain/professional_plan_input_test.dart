@@ -159,6 +159,26 @@ void main() {
       );
     });
 
+    test('professional payload rejects unrecognized schedule keys', () {
+      final input =
+          _baseInput(
+            fitnessSource: FitnessSource.strava,
+            stravaCoachingProfile: _stravaProfile(
+              confidence: StravaDataConfidence.medium,
+            ),
+            manualFitness: null,
+          ).toJson()..update('schedule', (value) {
+            final schedule = Map<String, dynamic>.from(value as Map)
+              ..['unknownScheduleKey'] = true;
+            return schedule;
+          });
+
+      expect(
+        () => ProfessionalPlanInput.fromJson(input),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
     test('onboarding draft schedule planStartDate is forwarded to input', () {
       final draft =
           _withAcceptedSuggestedRaceTarget(
@@ -169,7 +189,6 @@ void main() {
               longRunDay: WeekdayChoice.sunday,
               weekdayTime: TimeSlot.min45,
               weekendTime: TimeSlot.min90,
-              hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
               preferredTimeOfDay: PreferredTimeOfDay.morning,
               planStartDate: DateTime(2026, 6, 13, 8, 15),
             ),
@@ -200,7 +219,6 @@ void main() {
                 longRunDay: WeekdayChoice.sunday,
                 weekdayTime: TimeSlot.min45,
                 weekendTime: TimeSlot.min90,
-                hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
                 preferredTimeOfDay: PreferredTimeOfDay.morning,
                 planStartDate: DateTime(2026, 6, 13, 8, 15),
               ),
@@ -543,7 +561,6 @@ ProfessionalPlanInput _baseInput({
       longRunDay: WeekdayChoice.sunday,
       weekdayTime: TimeSlot.min45,
       weekendTime: TimeSlot.min90,
-      hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
       preferredTimeOfDay: PreferredTimeOfDay.morning,
       planStartDate: planStartDate,
     ),

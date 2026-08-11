@@ -217,7 +217,6 @@ RunnerProfile _newGoalProfileWithPlanStart({required DateTime date}) {
       longRunDay: profile.schedule.longRunDay,
       weekdayTime: profile.schedule.weekdayTime,
       weekendTime: profile.schedule.weekendTime,
-      hardDays: profile.schedule.hardDays,
       preferredTimeOfDay: profile.schedule.preferredTimeOfDay,
       planStartDate: date,
     ),

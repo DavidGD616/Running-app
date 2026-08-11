@@ -139,7 +139,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   DateTime? _planStartDate;
   String? _selectedStartDateKey;
   final Set<String> _manualRunningDays = {};
-  final Set<String> _legacyHardDays = {};
   final List<ClubRunCommitment> _clubRuns = [];
 
   final _scrollController = ScrollController();
@@ -165,39 +164,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     _clubRuns
       ..clear()
       ..addAll(draft.schedule.clubRuns);
-    _legacyHardDays
-      ..clear()
-      ..addAll(draft.schedule.hardDayKeys);
     final storedRunningDays = draft.schedule.runningDayKeys.toSet();
     _manualRunningDays
       ..clear()
       ..addAll(
-        storedRunningDays.isEmpty && draft.schedule.trainingDays != null
-            ? _legacyRunningDayKeys(draft.schedule)
-            : storedRunningDays.where((day) => !_clubRunDayKeys.contains(day)),
+        storedRunningDays.where((day) => !_clubRunDayKeys.contains(day)),
       );
-  }
-
-  Set<String> _legacyRunningDayKeys(ScheduleProfileDraft schedule) {
-    const days = [
-      OnboardingValues.dayMon,
-      OnboardingValues.dayTue,
-      OnboardingValues.dayWed,
-      OnboardingValues.dayThu,
-      OnboardingValues.dayFri,
-      OnboardingValues.daySat,
-      OnboardingValues.daySun,
-    ];
-    final hardDays = schedule.hardDayKeys.toSet();
-    final longRunDay = schedule.longRunDayKey;
-    final availableDays = [
-      if (longRunDay != null && days.contains(longRunDay)) longRunDay,
-      ...days.where((day) => day != longRunDay && !hardDays.contains(day)),
-      ...days.where((day) => day != longRunDay && hardDays.contains(day)),
-    ];
-    final legacyDayCount = schedule.trainingDays ?? 1;
-    final desiredDayCount = legacyDayCount.clamp(1, days.length).toInt();
-    return availableDays.take(desiredDayCount).toSet();
   }
 
   bool _isComplete({
@@ -784,7 +756,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                               runningDays: selectedRunningDayKeys.toList(
                                 growable: false,
                               ),
-                              hardDays: _legacyHardDays.toList(growable: false),
                               clubRuns: List.unmodifiable(_clubRuns),
                               planStartDate: isOnboardingMode
                                   ? onboardingPlanStartDate

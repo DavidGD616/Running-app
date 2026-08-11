@@ -1004,9 +1004,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get time2plusHours => '2+ hours';
 
   @override
-  String get hardDaysLabel => 'Days that are hard to train';
-
-  @override
   String get selectAllThatApply => 'Select all that apply';
 
   @override

@@ -849,9 +849,6 @@
   "time2plusHours": "2+ hours",
   "@time2plusHours": { "description": "2+ hours time chip" },
 
-  "hardDaysLabel": "Days that are hard to train",
-  "@hardDaysLabel": { "description": "Section label on schedule screen" },
-
   "selectAllThatApply": "Select all that apply",
   "@selectAllThatApply": { "description": "Helper text for multi-select sections" },
 

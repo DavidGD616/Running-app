@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:running_app/features/profile/domain/models/runner_profile.dart';
 import 'package:running_app/features/settings/domain/change_schedule_models.dart';
 import 'package:running_app/features/training_plan/domain/models/training_plan.dart';
+import 'package:running_app/features/user_preferences/domain/user_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/runner_profile_fixtures.dart';
@@ -56,6 +58,60 @@ void main() {
     final sunday = draft.availability.days.firstWhere((day) => day.day == 7);
     expect(firstDay.maxDurationMinutes, 45);
     expect(sunday.maxDurationMinutes, 90);
+  });
+
+  test('prioritizes selected profile running days over plan-derived days', () {
+    final base = buildRunnerProfileDraft();
+    final profile = base
+        .copyWith(
+          schedule: const ScheduleProfileDraft(
+            trainingDays: 4,
+            longRunDay: WeekdayChoice.sunday,
+            weekdayTime: TimeSlot.min45,
+            weekendTime: TimeSlot.min90,
+            runningDays: {
+              WeekdayChoice.wednesday,
+              WeekdayChoice.friday,
+              WeekdayChoice.saturday,
+            },
+            preferredTimeOfDay: PreferredTimeOfDay.morning,
+          ),
+        )
+        .toRunnerProfile(
+          gender: ProfileGender.female,
+          dateOfBirth: DateTime(1993, 5, 12),
+          clock: now,
+        )!;
+    final activePlan = TrainingPlan.fromJson(
+      _planJson(
+        id: 'plan-with-conflicting-days',
+        sessions: [
+          _sessionJson(
+            id: 'run-1',
+            date: DateTime(2026, 7, 13),
+            type: 'easyRun',
+          ),
+          _sessionJson(
+            id: 'run-2',
+            date: DateTime(2026, 7, 14),
+            type: 'tempoRun',
+          ),
+          _sessionJson(
+            id: 'run-3',
+            date: DateTime(2026, 7, 16),
+            type: 'easyRun',
+          ),
+        ],
+      ),
+    )!;
+
+    final draft = ChangeScheduleDraft.inferFromLegacyProfileAndActivePlan(
+      profile: profile,
+      activePlan: activePlan,
+      clock: now,
+    );
+
+    expect(draft.availability.availableDays, [3, 5, 6, 7]);
   });
 
   test('derives a canonical Monday-to-Sunday comparison for both plans', () {

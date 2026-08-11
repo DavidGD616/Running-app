@@ -16,7 +16,6 @@ void main() {
           longRunDay: WeekdayChoice.sunday,
           weekdayTime: TimeSlot.min45,
           weekendTime: TimeSlot.min90,
-          hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
         ),
         planPreference: PlanPreferenceChoice.balanced,
         healthChanged: false,
@@ -40,7 +39,6 @@ void main() {
           'longRunDay': 'day_sun',
           'weekdayTime': 'time_45_min',
           'weekendTime': 'time_90_min',
-          'hardDays': ['day_thu', 'day_tue'],
           'planStartDate': '2026-07-16',
         },
         'trainingPreferences': {'planPreference': 'plan_balanced'},
@@ -74,7 +72,6 @@ void main() {
           longRunDay: WeekdayChoice.sunday,
           weekdayTime: TimeSlot.min45,
           weekendTime: TimeSlot.min90,
-          hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
         ),
         planPreference: PlanPreferenceChoice.performance,
         healthChanged: false,
@@ -99,6 +96,17 @@ void main() {
       expect(payload['health'], isNot(contains('recordedOn')));
     },
   );
+
+  test('new-goal schedule rejects unrecognized JSON keys', () {
+    final json = const NewGoalSchedule(
+      trainingDays: 4,
+      longRunDay: WeekdayChoice.sunday,
+      weekdayTime: TimeSlot.min45,
+      weekendTime: TimeSlot.min90,
+    ).toJson()..['unknownScheduleKey'] = true;
+
+    expect(() => NewGoalSchedule.fromJson(json), throwsFormatException);
+  });
 
   test(
     'recommendation parser reads server-shaped timeline and estimate source',
@@ -199,7 +207,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday,
         weekdayTime: TimeSlot.min45,
         weekendTime: TimeSlot.min90,
-        hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
       ),
       planPreference: PlanPreferenceChoice.performance,
       healthChanged: true,
@@ -233,7 +240,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday,
         weekdayTime: TimeSlot.min45,
         weekendTime: TimeSlot.min90,
-        hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
       ),
       planPreference: PlanPreferenceChoice.balanced,
       healthChanged: false,

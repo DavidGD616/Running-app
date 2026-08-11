@@ -37,7 +37,7 @@ This file records the decisions made during product discovery for the Strava pro
 31. Strava Analysis is mandatory after connecting Strava.
 32. For strong data, present "Use Strava Analysis" as the recommended path.
 33. Weekly run days are 100 percent user choice.
-34. Hard-to-train days and preferred long-run day are user preferences.
+34. Preferred long-run day is a user preference.
 35. Strava Analysis shows observed run frequency, not a recommendation.
 36. Show general pace zones and race-specific pace after goal is known.
 37. Include terrain/elevation context.
@@ -185,7 +185,6 @@ This file records the decisions made during product discovery for the Strava pro
 
 - Task 10 completed in commit `17d2c69` - "feat(generate-plan): apply Strava safety plan rules"
 - Deterministic rules now keep `schedule.trainingDays` authoritative. Strava runs per week affects safety sizing only, not run-day count.
-- Hard-to-train days remain rest when possible. Overconstrained hard days are easy or recovery only.
 - Strava coaching profile evidence and guardrails are used before legacy `athleteSummary` for weekly volume, ramp, and peak long-run safety.
 - Final safety prevents later long-run normalization from bypassing Strava caps.
 - Aggressive accepted race targets cannot bypass volume or long-run safety caps.

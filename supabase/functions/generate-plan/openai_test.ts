@@ -40,7 +40,6 @@ const messageProfile = {
     longRunDay: "day_sun",
     weekdayTime: "time_45_min",
     weekendTime: "time_90_min",
-    hardDays: ["day_tue", "day_thu"],
     preferredTimeOfDay: "time_of_day_morning",
   },
   health: {
@@ -909,6 +908,19 @@ Deno.test("sanitizeProfileForOpenAi preserves planStartDate inside schedule", ()
   );
   const userPrompt = parseUserPromptProfile(userPromptMessage.content);
   assert.equal(userPrompt.schedule.planStartDate, "2026-06-08");
+});
+
+Deno.test("sanitizeProfileForOpenAi forwards only approved schedule fields", () => {
+  const sanitized = sanitizeProfileForOpenAi(messageProfile);
+  const schedule = sanitized.schedule as Record<string, unknown>;
+
+  assert.deepEqual(Object.keys(schedule).sort(), [
+    "longRunDay",
+    "preferredTimeOfDay",
+    "trainingDays",
+    "weekdayTime",
+    "weekendTime",
+  ]);
 });
 
 Deno.test(

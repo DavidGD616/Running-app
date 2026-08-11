@@ -1132,7 +1132,6 @@ class ScheduleProfile {
     required this.longRunDay,
     required this.weekdayTime,
     required this.weekendTime,
-    this.hardDays = const {},
     this.runningDays = const {},
     this.clubRuns = const [],
     this.preferredTimeOfDay,
@@ -1143,7 +1142,6 @@ class ScheduleProfile {
   final WeekdayChoice longRunDay;
   final TimeSlot weekdayTime;
   final TimeSlot weekendTime;
-  final Set<WeekdayChoice> hardDays;
   final Set<WeekdayChoice> runningDays;
   final List<ClubRunCommitment> clubRuns;
   final PreferredTimeOfDay? preferredTimeOfDay;
@@ -1156,7 +1154,6 @@ class ScheduleProfileDraft {
     this.longRunDay,
     this.weekdayTime,
     this.weekendTime,
-    this.hardDays = const {},
     this.runningDays = const {},
     this.clubRuns = const [],
     this.preferredTimeOfDay,
@@ -1167,7 +1164,6 @@ class ScheduleProfileDraft {
   final WeekdayChoice? longRunDay;
   final TimeSlot? weekdayTime;
   final TimeSlot? weekendTime;
-  final Set<WeekdayChoice> hardDays;
   final Set<WeekdayChoice> runningDays;
   final List<ClubRunCommitment> clubRuns;
   final PreferredTimeOfDay? preferredTimeOfDay;
@@ -1177,8 +1173,6 @@ class ScheduleProfileDraft {
   String? get longRunDayKey => longRunDay?.key;
   String? get weekdayTimeKey => weekdayTime?.key;
   String? get weekendTimeKey => weekendTime?.key;
-  List<String> get hardDayKeys =>
-      hardDays.map((day) => day.key).toList(growable: false);
   List<String> get runningDayKeys => _sortedCanonicalKeys(runningDays);
   List<Map<String, dynamic>> get clubRunCommitmentsJson =>
       clubRuns.map((commitment) => commitment.toJson()).toList(growable: false);
@@ -1197,7 +1191,6 @@ class ScheduleProfileDraft {
       longRunDay: longRunDay!,
       weekdayTime: weekdayTime!,
       weekendTime: weekendTime!,
-      hardDays: hardDays,
       runningDays: runningDays,
       clubRuns: clubRuns,
       preferredTimeOfDay: preferredTimeOfDay,
@@ -1670,7 +1663,6 @@ class RunnerProfileDraft {
         longRunDay: profile.schedule.longRunDay,
         weekdayTime: profile.schedule.weekdayTime,
         weekendTime: profile.schedule.weekendTime,
-        hardDays: profile.schedule.hardDays,
         runningDays: profile.schedule.runningDays,
         clubRuns: profile.schedule.clubRuns,
         preferredTimeOfDay: profile.schedule.preferredTimeOfDay,
@@ -1775,7 +1767,6 @@ class RunnerProfileDraft {
     required String longRunDay,
     required String weekdayTime,
     required String weekendTime,
-    List<String>? hardDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
     List<ClubRunCommitment>? clubRuns,
@@ -1798,11 +1789,6 @@ class RunnerProfileDraft {
       longRunDay: longRunDayEnum,
       weekdayTime: TimeSlot.fromKey(weekdayTime),
       weekendTime: TimeSlot.fromKey(weekendTime),
-      hardDays: _enumSetByKeys(
-        hardDays ?? const [],
-        WeekdayChoice.values,
-        (value) => value.key,
-      ),
       runningDays: runningDaySet,
       clubRuns: clubRuns ?? const [],
       preferredTimeOfDay: PreferredTimeOfDay.fromKey(preferredTimeOfDay),
@@ -2099,7 +2085,6 @@ Map<String, dynamic> _scheduleProfileDraftToJson(ScheduleProfileDraft value) {
     'longRunDay': value.longRunDayKey,
     'weekdayTime': value.weekdayTimeKey,
     'weekendTime': value.weekendTimeKey,
-    'hardDays': value.hardDayKeys,
     'runningDays': value.runningDayKeys,
     'preferredTimeOfDay': value.preferredTimeOfDayKey,
     if (value.clubRuns.isNotEmpty)
@@ -2111,17 +2096,25 @@ Map<String, dynamic> _scheduleProfileDraftToJson(ScheduleProfileDraft value) {
   };
 }
 
+const _scheduleJsonKeys = <String>{
+  'trainingDays',
+  'longRunDay',
+  'weekdayTime',
+  'weekendTime',
+  'runningDays',
+  'clubRuns',
+  'preferredTimeOfDay',
+  'planStartDate',
+};
+
 ScheduleProfileDraft _scheduleProfileDraftFromJson(Map<String, dynamic> json) {
+  _assertOnlyAllowedKeys(json, _scheduleJsonKeys, context: 'schedule');
+
   return ScheduleProfileDraft(
     trainingDays: _intOrNull(json['trainingDays']),
     longRunDay: WeekdayChoice.fromKey(_stringOrNull(json['longRunDay'])),
     weekdayTime: TimeSlot.fromKey(_stringOrNull(json['weekdayTime'])),
     weekendTime: TimeSlot.fromKey(_stringOrNull(json['weekendTime'])),
-    hardDays: _enumSetByKeys(
-      _stringListOrEmpty(json['hardDays']),
-      WeekdayChoice.values,
-      (value) => value.key,
-    ),
     runningDays: _enumSetByKeys(
       _stringListOrEmpty(json['runningDays']),
       WeekdayChoice.values,
@@ -2161,7 +2154,6 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
     'longRunDay': value.longRunDay.key,
     'weekdayTime': value.weekdayTime.key,
     'weekendTime': value.weekendTime.key,
-    'hardDays': _sortedCanonicalKeys(value.hardDays),
     'runningDays': _sortedCanonicalKeys(value.runningDays),
     'clubRuns': value.clubRuns
         .map((run) => run.toJson())
@@ -2174,6 +2166,18 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
 
 ScheduleProfile? _scheduleProfileFromJson(Map<String, dynamic> json) =>
     _scheduleProfileDraftFromJson(json).toProfileOrNull();
+
+void _assertOnlyAllowedKeys(
+  Map<String, dynamic> json,
+  Set<String> allowedKeys, {
+  required String context,
+}) {
+  for (final key in json.keys) {
+    if (!allowedKeys.contains(key)) {
+      throw FormatException('Invalid $context: unrecognized key "$key".');
+    }
+  }
+}
 
 Map<String, dynamic> _healthProfileDraftToJson(HealthProfileDraft value) {
   return {

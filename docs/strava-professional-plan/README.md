@@ -220,7 +220,6 @@ These should stay user-owned and should not be overridden by Strava:
 - Race date, when applicable.
 - Weekly training days.
 - Preferred long-run day.
-- Hard-to-train days.
 - Health and injury constraints.
 - Lower-body/leg-day constraints and same-day run/lift order.
 - Unit preference.

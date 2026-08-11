@@ -1882,7 +1882,7 @@ export function normalizeTrainingDayCount(
   const targetTrainingDays = targetTrainingDaysFor(profileData);
   if (targetTrainingDays == null) return sessions;
 
-  const hardDays = hardDaySetFor(profileData);
+  const legStrengthDays = legStrengthDaySetFor(profileData);
   const minimumDate = planStartDate != null
     ? parsePlanStartDateValue(planStartDate)
     : parsePlanStartDateValue(
@@ -1901,7 +1901,7 @@ export function normalizeTrainingDayCount(
       normalizeWeekTrainingDays(
         sessionsByWeek.get(weekNumber) ?? [],
         targetTrainingDays,
-        hardDays,
+        legStrengthDays,
         profileData,
         locale,
         minimumDate,
@@ -2100,7 +2100,7 @@ export function addStrideDefaults(
   locale: CoachNoteLocale = "en",
 ): GeneratedSession[] {
   const config = strideConfigFor(profileData) ?? beginnerStrideConfig();
-  const hardDays = hardDaySetFor(profileData);
+  const legStrengthDays = legStrengthDaySetFor(profileData);
   const raceWeeks = raceWeekNumbersFor(sessions, profileData, totalWeeks);
   const protectedFirstTrainingId = firstStrideProtectedSessionId(
     sessions,
@@ -2119,7 +2119,7 @@ export function addStrideDefaults(
       enforceWeekStrides(
         sessionsByWeek.get(weekNumber) ?? [],
         config,
-        hardDays,
+        legStrengthDays,
         raceWeeks.has(weekNumber),
         protectedFirstTrainingId,
         locale,
@@ -2176,26 +2176,30 @@ function fillWeekRestDays(
   return adjusted.sort(compareSessionsByDate);
 }
 
-export function avoidHardDayTraining(
+export function avoidLegStrengthDayTraining(
   sessions: GeneratedSession[],
   profileData: Record<string, unknown>,
   locale: CoachNoteLocale = "en",
 ): GeneratedSession[] {
-  const hardDays = hardDaySetFor(profileData);
-  if (hardDays.size === 0) return sessions;
+  const legStrengthDays = legStrengthDaySetFor(profileData);
+  if (legStrengthDays.size === 0) return sessions;
 
   const adjusted = sessions.map((session) => ({ ...session }));
   for (let i = 0; i < adjusted.length; i += 1) {
     const session = adjusted[i];
     if (!isStressfulSession(session)) continue;
     if (isGoalRaceSession(session, profileData)) continue;
-    if (!hardDays.has(dayKeyForDate(session.date))) continue;
+    if (!legStrengthDays.has(dayKeyForDate(session.date))) continue;
 
-    const swapIndex = findHardDaySwapIndex(adjusted, i, hardDays);
+    const swapIndex = findLegStrengthDaySwapIndex(
+      adjusted,
+      i,
+      legStrengthDays,
+    );
     if (swapIndex == null) continue;
 
     const swapSession = adjusted[swapIndex];
-    adjusted[i] = withScheduleNote(
+    adjusted[i] = withStrengthScheduleNote(
       { ...session, date: swapSession.date },
       locale,
     );
@@ -2210,7 +2214,7 @@ export function spaceStressfulSessions(
   profileData: Record<string, unknown>,
   locale: CoachNoteLocale = "en",
 ): GeneratedSession[] {
-  const hardDays = hardDaySetFor(profileData);
+  const legStrengthDays = legStrengthDaySetFor(profileData);
   const sessionsByWeek = new Map<number, GeneratedSession[]>();
   for (const session of sessions) {
     const weekSessions = sessionsByWeek.get(session.weekNumber) ?? [];
@@ -2225,7 +2229,12 @@ export function spaceStressfulSessions(
         compareSessionsByDate,
       );
       const limited = limitWeeklyStressDays(weekSessions, profileData, locale);
-      return separateAdjacentStressDays(limited, hardDays, profileData, locale);
+      return separateAdjacentStressDays(
+        limited,
+        legStrengthDays,
+        profileData,
+        locale,
+      );
     })
     .sort(compareSessionsByDate);
 }
@@ -2238,8 +2247,8 @@ export function placeLongRunsOnPreferredDay(
   const preferredDay = preferredLongRunDayFor(profileData);
   if (preferredDay == null) return sessions;
 
-  const hardDays = hardDaySetFor(profileData);
-  if (hardDays.has(preferredDay)) return sessions;
+  const legStrengthDays = legStrengthDaySetFor(profileData);
+  if (legStrengthDays.has(preferredDay)) return sessions;
 
   const sessionsByWeek = new Map<number, GeneratedSession[]>();
   for (const session of sessions) {
@@ -2254,7 +2263,7 @@ export function placeLongRunsOnPreferredDay(
       placeWeekLongRun(
         sessionsByWeek.get(weekNumber) ?? [],
         preferredDay,
-        hardDays,
+        legStrengthDays,
         profileData,
         locale,
       )
@@ -2265,7 +2274,7 @@ export function placeLongRunsOnPreferredDay(
 function normalizeWeekTrainingDays(
   sessions: GeneratedSession[],
   targetTrainingDays: number,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   profileData: Record<string, unknown>,
   locale: CoachNoteLocale,
   minimumDate?: string | null,
@@ -2281,19 +2290,21 @@ function normalizeWeekTrainingDays(
   }
 
   while (trainingDayCount(adjusted) < targetTrainingDays) {
-    const restIndex = findRestDayToTrain(adjusted, hardDays);
+    const restIndex = findRestDayToTrain(adjusted, legStrengthDays);
     if (restIndex != null) {
       adjusted[restIndex] = toEasyTrainingDay(
         adjusted[restIndex],
-        hardDays,
+        legStrengthDays,
         locale,
       );
       continue;
     }
 
-    const date = findMissingWeekDate(adjusted, hardDays, minimumDate);
+    const date = findMissingWeekDate(adjusted, legStrengthDays, minimumDate);
     if (date == null) break;
-    adjusted.push(createEasyTrainingDay(adjusted[0], date, hardDays, locale));
+    adjusted.push(
+      createEasyTrainingDay(adjusted[0], date, legStrengthDays, locale),
+    );
     adjusted.sort(compareSessionsByDate);
   }
 
@@ -2303,7 +2314,7 @@ function normalizeWeekTrainingDays(
 function placeWeekLongRun(
   sessions: GeneratedSession[],
   preferredDay: string,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   profileData: Record<string, unknown>,
   locale: CoachNoteLocale,
 ): GeneratedSession[] {
@@ -2322,7 +2333,7 @@ function placeWeekLongRun(
     index !== longRunIndex &&
     dayKeyForDate(session.date) === preferredDay &&
     isLowStressSession(session) &&
-    !hardDays.has(dayKeyForDate(session.date)) &&
+    !legStrengthDays.has(dayKeyForDate(session.date)) &&
     !wouldCreateAdjacentStress(adjusted, longRunIndex, session.date)
   );
   if (swapIndex < 0) return adjusted;
@@ -2359,7 +2370,7 @@ function limitWeeklyStressDays(
 
 function separateAdjacentStressDays(
   sessions: GeneratedSession[],
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   profileData: Record<string, unknown>,
   locale: CoachNoteLocale,
 ): GeneratedSession[] {
@@ -2381,7 +2392,11 @@ function separateAdjacentStressDays(
       const stressIndex = stressIndexToMove(adjusted, i - 1, i, profileData);
       if (stressIndex == null) continue;
 
-      const swapIndex = findSpacingSwapIndex(adjusted, stressIndex, hardDays);
+      const swapIndex = findSpacingSwapIndex(
+        adjusted,
+        stressIndex,
+        legStrengthDays,
+      );
       if (swapIndex != null) {
         const stressSession = adjusted[stressIndex];
         const swapSession = adjusted[swapIndex];
@@ -2617,7 +2632,7 @@ function stressMoveScore(session: GeneratedSession): number {
 function findSpacingSwapIndex(
   sessions: GeneratedSession[],
   stressIndex: number,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): number | null {
   const stressSession = sessions[stressIndex];
   let bestIndex: number | null = null;
@@ -2628,7 +2643,7 @@ function findSpacingSwapIndex(
 
     const candidate = sessions[i];
     if (!isLowStressSession(candidate)) continue;
-    if (hardDays.has(dayKeyForDate(candidate.date))) continue;
+    if (legStrengthDays.has(dayKeyForDate(candidate.date))) continue;
     if (wouldCreateAdjacentStress(sessions, stressIndex, candidate.date)) {
       continue;
     }
@@ -2682,18 +2697,18 @@ function spacingSwapScore(
 
 function findRestDayToTrain(
   sessions: GeneratedSession[],
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): number | null {
-  let hardDayFallback: number | null = null;
+  let legStrengthDayFallback: number | null = null;
 
   for (let i = 0; i < sessions.length; i += 1) {
     const session = sessions[i];
     if (session.type !== "restDay") continue;
-    if (!hardDays.has(dayKeyForDate(session.date))) return i;
-    hardDayFallback ??= i;
+    if (!legStrengthDays.has(dayKeyForDate(session.date))) return i;
+    legStrengthDayFallback ??= i;
   }
 
-  return hardDayFallback;
+  return legStrengthDayFallback;
 }
 
 function toRestDay(
@@ -2720,19 +2735,19 @@ function toRestDay(
 
 function toEasyTrainingDay(
   session: GeneratedSession,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   locale: CoachNoteLocale,
 ): GeneratedSession {
-  const isHardDay = hardDays.has(dayKeyForDate(session.date));
+  const isLegStrengthDay = legStrengthDays.has(dayKeyForDate(session.date));
   return {
     ...session,
-    type: isHardDay ? "recoveryRun" : "easyRun",
+    type: isLegStrengthDay ? "recoveryRun" : "easyRun",
     distanceKm: null,
-    durationMinutes: isHardDay ? 25 : 35,
-    coachNote: isHardDay
+    durationMinutes: isLegStrengthDay ? 25 : 35,
+    coachNote: isLegStrengthDay
       ? trainingDayCue("shortRecoveryAdded", locale)
       : trainingDayCue("easyRunAdded", locale),
-    targetZone: isHardDay ? "recovery" : "easy",
+    targetZone: isLegStrengthDay ? "recovery" : "easy",
     warmUpMinutes: null,
     coolDownMinutes: null,
     intervalReps: null,
@@ -2772,7 +2787,7 @@ function toEasyStressFallback(
 function createEasyTrainingDay(
   template: GeneratedSession,
   date: string,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   locale: CoachNoteLocale,
 ): GeneratedSession {
   return toEasyTrainingDay(
@@ -2794,7 +2809,7 @@ function createEasyTrainingDay(
       strideSeconds: null,
       strideRecoverySeconds: null,
     },
-    hardDays,
+    legStrengthDays,
     locale,
   );
 }
@@ -2826,7 +2841,7 @@ function createRestDay(
 
 function findMissingWeekDate(
   sessions: GeneratedSession[],
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   minimumDate?: string | null,
 ): string | null {
   const weekStart = weekStartDateFor(sessions);
@@ -2843,7 +2858,7 @@ function findMissingWeekDate(
     .filter((date) => !existingDates.has(date))
     .filter((date) => minimumDate == null || date >= minimumDate);
 
-  return candidates.find((date) => !hardDays.has(dayKeyForDate(date))) ??
+  return candidates.find((date) => !legStrengthDays.has(dayKeyForDate(date))) ??
     candidates[0] ??
     null;
 }
@@ -2920,7 +2935,7 @@ function beginnerStrideConfig(): StrideConfig {
 function enforceWeekStrides(
   sessions: GeneratedSession[],
   config: StrideConfig,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   isRaceWeek: boolean,
   protectedFirstTrainingId: string | null,
   locale: CoachNoteLocale,
@@ -2930,7 +2945,7 @@ function enforceWeekStrides(
     if (
       isRaceWeek ||
       sanitized.id === protectedFirstTrainingId ||
-      !isStridePlacementEligible(sanitized, hardDays)
+      !isStridePlacementEligible(sanitized, legStrengthDays)
     ) {
       return withoutStrides(sanitized);
     }
@@ -2939,12 +2954,12 @@ function enforceWeekStrides(
 
   if (isRaceWeek) return adjusted;
 
-  trimExtraStrideSessions(adjusted, config, hardDays);
+  trimExtraStrideSessions(adjusted, config, legStrengthDays);
   if (config.addDefaults) {
     addMissingStrideSessions(
       adjusted,
       config,
-      hardDays,
+      legStrengthDays,
       protectedFirstTrainingId,
       locale,
     );
@@ -2967,7 +2982,7 @@ function sanitizeStrideValues(session: GeneratedSession): GeneratedSession {
 function trimExtraStrideSessions(
   sessions: GeneratedSession[],
   config: StrideConfig,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): void {
   const existing = sessions.filter((session) => hasStrides(session));
   if (existing.length <= config.maxPerWeek) return;
@@ -2976,7 +2991,7 @@ function trimExtraStrideSessions(
     existing,
     sessions,
     config.maxPerWeek,
-    hardDays,
+    legStrengthDays,
   );
 
   for (let i = 0; i < sessions.length; i += 1) {
@@ -2989,7 +3004,7 @@ function trimExtraStrideSessions(
 function addMissingStrideSessions(
   sessions: GeneratedSession[],
   config: StrideConfig,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
   protectedFirstTrainingId: string | null,
   locale: CoachNoteLocale,
 ): void {
@@ -3002,11 +3017,11 @@ function addMissingStrideSessions(
       .filter((session) =>
         session.id !== protectedFirstTrainingId &&
         !hasStrides(session) &&
-        isStridePlacementEligible(session, hardDays)
+        isStridePlacementEligible(session, legStrengthDays)
       )
       .sort((a, b) =>
-        stridePlacementScore(a, sessions, existing, hardDays) -
-        stridePlacementScore(b, sessions, existing, hardDays)
+        stridePlacementScore(a, sessions, existing, legStrengthDays) -
+        stridePlacementScore(b, sessions, existing, legStrengthDays)
       )[0];
 
     if (candidate == null) return;
@@ -3026,15 +3041,15 @@ function selectBestStrideSessions(
   candidates: GeneratedSession[],
   weekSessions: GeneratedSession[],
   maxCount: number,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): Set<string> {
   const remaining = [...candidates];
   const selected: GeneratedSession[] = [];
 
   while (selected.length < maxCount && remaining.length > 0) {
     remaining.sort((a, b) =>
-      stridePlacementScore(a, weekSessions, selected, hardDays) -
-      stridePlacementScore(b, weekSessions, selected, hardDays)
+      stridePlacementScore(a, weekSessions, selected, legStrengthDays) -
+      stridePlacementScore(b, weekSessions, selected, legStrengthDays)
     );
     selected.push(remaining.shift()!);
   }
@@ -3044,10 +3059,10 @@ function selectBestStrideSessions(
 
 function isStridePlacementEligible(
   session: GeneratedSession,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): boolean {
   if (!["easyRun", "recoveryRun"].includes(session.type)) return false;
-  if (hardDays.has(dayKeyForDate(session.date))) return false;
+  if (legStrengthDays.has(dayKeyForDate(session.date))) return false;
   if (isStressfulSession(session)) return false;
   return true;
 }
@@ -3080,7 +3095,7 @@ function stridePlacementScore(
   session: GeneratedSession,
   weekSessions: GeneratedSession[],
   selectedStrideSessions: GeneratedSession[],
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): number {
   let score = session.type === "easyRun" ? 0 : 4;
 
@@ -3095,7 +3110,7 @@ function stridePlacementScore(
   ) {
     score += 15;
   }
-  if (hardDays.has(dayKeyForDate(session.date))) score += 100;
+  if (legStrengthDays.has(dayKeyForDate(session.date))) score += 100;
 
   return score;
 }
@@ -3146,10 +3161,10 @@ function appendStrideCue(
   return `${coachNote} ${strideCue}`;
 }
 
-function findHardDaySwapIndex(
+function findLegStrengthDaySwapIndex(
   sessions: GeneratedSession[],
   sourceIndex: number,
-  hardDays: Set<string>,
+  legStrengthDays: Set<string>,
 ): number | null {
   const source = sessions[sourceIndex];
   let bestIndex: number | null = null;
@@ -3160,7 +3175,7 @@ function findHardDaySwapIndex(
 
     const candidate = sessions[i];
     if (candidate.weekNumber !== source.weekNumber) continue;
-    if (hardDays.has(dayKeyForDate(candidate.date))) continue;
+    if (legStrengthDays.has(dayKeyForDate(candidate.date))) continue;
     if (!isLowStressSession(candidate)) continue;
 
     const score = sessionSwapScore(candidate);
@@ -3173,15 +3188,15 @@ function findHardDaySwapIndex(
   return bestIndex;
 }
 
-function hardDaySetFor(profileData: Record<string, unknown>): Set<string> {
-  const schedule = objectOrNull(profileData.schedule);
-  const hardDays = Array.isArray(schedule?.hardDays) ? schedule.hardDays : [];
+function legStrengthDaySetFor(
+  profileData: Record<string, unknown>,
+): Set<string> {
   const strength = strengthPreferences(profileData);
-  const legDays = hasLegStrengthPreference(strength)
+  const legStrengthDays = hasLegStrengthPreference(strength)
     ? strength.preferredDays
     : [];
   return new Set(
-    [...hardDays, ...legDays].filter((day): day is string =>
+    legStrengthDays.filter((day): day is string =>
       typeof day === "string" && day.startsWith("day_")
     ),
   );
@@ -3259,11 +3274,11 @@ function sessionSwapScore(session: GeneratedSession): number {
   }
 }
 
-function withScheduleNote(
+function withStrengthScheduleNote(
   session: GeneratedSession,
   locale: CoachNoteLocale,
 ): GeneratedSession {
-  const scheduleCue = trainingDayCue("movedAwayFromHardDay", locale);
+  const scheduleCue = trainingDayCue("movedForStrength", locale);
   const coachNote = session.coachNote;
   if (!coachNote) return { ...session, coachNote: scheduleCue };
   if (coachNote.toLowerCase().includes(scheduleCue.toLowerCase())) {
@@ -3283,8 +3298,7 @@ type TrainingDayCueKey =
   | "adjustedForPhase"
   | "peakLongRunNormalized"
   | "strideAdded"
-  | "movedAwayFromHardDay"
-  | "hardDayRecoveryFallback"
+  | "movedForStrength"
   | "firstSessionEasyStart"
   | "peakLongRunGuardrailCapped";
 
@@ -3340,15 +3354,10 @@ function trainingDayCue(
       es:
         "Termina con progresivos relajados: rápidos pero controlados, no un sprint.",
     },
-    movedAwayFromHardDay: {
-      en: "Moved away from a day you marked hard to train.",
-      es: "Movido fuera de un día que marcaste como difícil para entrenar.",
-    },
-    hardDayRecoveryFallback: {
-      en:
-        "Short recovery run kept because your selected training schedule is tight.",
+    movedForStrength: {
+      en: "Moved to give your leg-strength work more recovery room.",
       es:
-        "Carrera corta de recuperación mantenida porque tu horario seleccionado es ajustado.",
+        "Movido para dar más margen de recuperación a tu trabajo de fuerza de piernas.",
     },
     firstSessionEasyStart: {
       en:
@@ -4219,163 +4228,6 @@ function marathonReductionFactor(race: string): number {
   }
 }
 
-export function preferRestOnHardDays(
-  sessions: GeneratedSession[],
-  profileData: Record<string, unknown>,
-  locale: CoachNoteLocale = "en",
-): GeneratedSession[] {
-  const hardDays = hardDaySetFor(profileData);
-  const targetTrainingDays = targetTrainingDaysFor(profileData);
-  if (hardDays.size === 0 || targetTrainingDays == null) return sessions;
-
-  const sessionsByWeek = new Map<number, GeneratedSession[]>();
-  for (const session of sessions) {
-    const weekSessions = sessionsByWeek.get(session.weekNumber) ?? [];
-    weekSessions.push({ ...session });
-    sessionsByWeek.set(session.weekNumber, weekSessions);
-  }
-
-  return Array.from(sessionsByWeek.keys())
-    .sort((a, b) => a - b)
-    .flatMap((weekNumber) =>
-      preferRestOnHardDaysForWeek(
-        sessionsByWeek.get(weekNumber) ?? [],
-        hardDays,
-        targetTrainingDays,
-        profileData,
-        locale,
-      )
-    )
-    .sort(compareSessionsByDate);
-}
-
-function preferRestOnHardDaysForWeek(
-  sessions: GeneratedSession[],
-  hardDays: Set<string>,
-  targetTrainingDays: number,
-  profileData: Record<string, unknown>,
-  locale: CoachNoteLocale,
-): GeneratedSession[] {
-  const adjusted = sessions.map((session) => ({ ...session })).sort(
-    compareSessionsByDate,
-  );
-
-  const nonHardDates = new Set(
-    adjusted
-      .filter((session) => !hardDays.has(dayKeyForDate(session.date)))
-      .map((session) => session.date.slice(0, 10)),
-  );
-  const canSatisfyWithoutHardDays = nonHardDates.size >= targetTrainingDays;
-
-  for (let i = 0; i < adjusted.length; i += 1) {
-    const session = adjusted[i];
-    if (!isTrainingDay(session)) continue;
-    if (isGoalRaceSession(session, profileData)) continue;
-    if (!hardDays.has(dayKeyForDate(session.date))) continue;
-
-    if (canSatisfyWithoutHardDays) {
-      const swapIndex = findNonHardRestSwapIndex(adjusted, i, hardDays);
-      if (swapIndex != null) {
-        const swapSession = adjusted[swapIndex];
-        adjusted[swapIndex] = withScheduleNote(
-          { ...session, date: swapSession.date },
-          locale,
-        );
-        adjusted[i] = toRestDay({ ...swapSession, date: session.date }, locale);
-        continue;
-      }
-      adjusted[i] = toRestDay(session, locale);
-      continue;
-    }
-
-    if (isStressfulSession(session)) {
-      adjusted[i] = toHardDayLowStressFallback(session, locale);
-    }
-  }
-
-  while (trainingDayCount(adjusted) > targetTrainingDays) {
-    const index = findHardDaySessionToRest(adjusted, hardDays, profileData);
-    if (index == null) break;
-    adjusted[index] = toRestDay(adjusted[index], locale);
-  }
-
-  return adjusted.sort(compareSessionsByDate);
-}
-
-function findHardDaySessionToRest(
-  sessions: GeneratedSession[],
-  hardDays: Set<string>,
-  profileData: Record<string, unknown>,
-): number | null {
-  let bestIndex: number | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (let i = 0; i < sessions.length; i += 1) {
-    const session = sessions[i];
-    if (!isTrainingDay(session)) continue;
-    if (isGoalRaceSession(session, profileData)) continue;
-    if (!hardDays.has(dayKeyForDate(session.date))) continue;
-
-    const score = restConversionScore(session);
-    if (score < bestScore) {
-      bestIndex = i;
-      bestScore = score;
-    }
-  }
-
-  return bestIndex;
-}
-
-function findNonHardRestSwapIndex(
-  sessions: GeneratedSession[],
-  sourceIndex: number,
-  hardDays: Set<string>,
-): number | null {
-  const source = sessions[sourceIndex];
-  let bestIndex: number | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (let i = 0; i < sessions.length; i += 1) {
-    if (i === sourceIndex) continue;
-    const candidate = sessions[i];
-    if (candidate.weekNumber !== source.weekNumber) continue;
-    if (candidate.type !== "restDay") continue;
-    if (hardDays.has(dayKeyForDate(candidate.date))) continue;
-
-    const score = Math.abs(
-      dayOffsetInWeek(source.date) - dayOffsetInWeek(candidate.date),
-    );
-    if (score < bestScore) {
-      bestIndex = i;
-      bestScore = score;
-    }
-  }
-
-  return bestIndex;
-}
-
-function toHardDayLowStressFallback(
-  session: GeneratedSession,
-  locale: CoachNoteLocale,
-): GeneratedSession {
-  return {
-    ...session,
-    type: "recoveryRun",
-    distanceKm: null,
-    durationMinutes: Math.min(30, Math.max(20, session.durationMinutes ?? 25)),
-    coachNote: trainingDayCue("hardDayRecoveryFallback", locale),
-    targetZone: "recovery",
-    warmUpMinutes: null,
-    coolDownMinutes: null,
-    intervalReps: null,
-    intervalRepDistanceMeters: null,
-    intervalRecoverySeconds: null,
-    strideReps: null,
-    strideSeconds: null,
-    strideRecoverySeconds: null,
-  };
-}
-
 export function normalizeFirstPlannedSession(
   sessions: GeneratedSession[],
   profileData: Record<string, unknown>,
@@ -4460,8 +4312,7 @@ function uniqueSessionId(baseId: string, usedIds: Set<string>): string {
 
 export type ScheduleValidationViolation = {
   rule:
-    | "stressful_session_on_hard_day"
-    | "avoidable_training_on_hard_day"
+    | "stressful_session_on_leg_strength_day"
     | "first_session_is_stressful"
     | "session_before_plan_start"
     | "session_id_date_mismatch"
@@ -4898,57 +4749,23 @@ export function validateGeneratedSchedule(
   sessions: GeneratedSession[],
   profileData: Record<string, unknown>,
 ): ScheduleValidationViolation[] {
-  const hardDays = hardDaySetFor(profileData);
-  const targetTrainingDays = targetTrainingDaysFor(profileData);
+  const legStrengthDays = legStrengthDaySetFor(profileData);
   const preferredLongRunDay = preferredLongRunDayFor(profileData);
   const violations: ScheduleValidationViolation[] = [];
   const sorted = [...sessions].sort(compareSessionsByDate);
 
-  const nonHardDateCountByWeek = new Map<number, number>();
-  for (
-    const weekNumber of new Set(sorted.map((session) => session.weekNumber))
-  ) {
-    const weekNonHardDateCount = new Set(
-      sorted
-        .filter((session) =>
-          session.weekNumber === weekNumber &&
-          !hardDays.has(dayKeyForDate(session.date))
-        )
-        .map((session) => session.date.slice(0, 10)),
-    ).size;
-    nonHardDateCountByWeek.set(weekNumber, weekNonHardDateCount);
-  }
-
   for (const session of sorted) {
     const dayKey = dayKeyForDate(session.date);
     if (
-      hardDays.has(dayKey) &&
+      legStrengthDays.has(dayKey) &&
       isStressfulSession(session) &&
       !isGoalRaceSession(session, profileData)
     ) {
       violations.push({
-        rule: "stressful_session_on_hard_day",
+        rule: "stressful_session_on_leg_strength_day",
         sessionId: session.id,
         date: session.date,
-        message:
-          `${session.type} is scheduled on ${dayKey}, which is marked hard to train.`,
-      });
-    }
-
-    if (
-      targetTrainingDays != null &&
-      (nonHardDateCountByWeek.get(session.weekNumber) ?? 0) >=
-        targetTrainingDays &&
-      hardDays.has(dayKey) &&
-      isTrainingDay(session) &&
-      !isGoalRaceSession(session, profileData)
-    ) {
-      violations.push({
-        rule: "avoidable_training_on_hard_day",
-        sessionId: session.id,
-        date: session.date,
-        message:
-          `${session.type} is scheduled on avoidable hard day ${dayKey}.`,
+        message: `${session.type} is scheduled on leg-strength day ${dayKey}.`,
       });
     }
 
@@ -4976,7 +4793,10 @@ export function validateGeneratedSchedule(
     });
   }
 
-  if (preferredLongRunDay != null && !hardDays.has(preferredLongRunDay)) {
+  if (
+    preferredLongRunDay != null &&
+    !legStrengthDays.has(preferredLongRunDay)
+  ) {
     for (
       const weekNumber of new Set(sorted.map((session) => session.weekNumber))
     ) {

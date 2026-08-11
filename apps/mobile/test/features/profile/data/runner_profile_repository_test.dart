@@ -28,10 +28,6 @@ void main() {
       const Duration(hours: 1, minutes: 55),
     );
     expect(restored.fitness.experience, RunnerExperience.intermediate);
-    expect(restored.schedule.hardDays, {
-      WeekdayChoice.thursday,
-      WeekdayChoice.tuesday,
-    });
     expect(restored.device.metrics, {WatchMetric.heartRate, WatchMetric.pace});
   });
 
@@ -45,7 +41,6 @@ void main() {
           weekdayTime: TimeSlot.min45,
           weekendTime: TimeSlot.min90,
           runningDays: {WeekdayChoice.monday, WeekdayChoice.wednesday},
-          hardDays: {WeekdayChoice.friday},
           clubRuns: [
             ClubRunCommitment(
               name: 'Morning Pace',
@@ -89,6 +84,26 @@ void main() {
     expect(restored.schedule.clubRuns, isEmpty);
   });
 
+  test('schedule JSON rejects unrecognized keys', () {
+    final draftJson = buildRunnerProfileDraft().toJson();
+    final draftSchedule = Map<String, dynamic>.from(
+      draftJson['schedule'] as Map,
+    )..['unknownScheduleKey'] = true;
+    draftJson['schedule'] = draftSchedule;
+
+    expect(() => RunnerProfileDraft.fromJson(draftJson), throwsFormatException);
+
+    final profileJson = buildRunnerProfile(
+      clock: DateTime(2026, 4, 7, 8),
+    ).toJson();
+    final profileSchedule = Map<String, dynamic>.from(
+      profileJson['schedule'] as Map,
+    )..['unknownScheduleKey'] = true;
+    profileJson['schedule'] = profileSchedule;
+
+    expect(() => RunnerProfile.fromJson(profileJson), throwsFormatException);
+  });
+
   test(
     'runner profile draft restored from final profile keeps accepted race target',
     () {
@@ -110,7 +125,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday,
         weekdayTime: TimeSlot.min45,
         weekendTime: TimeSlot.min90,
-        hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
         preferredTimeOfDay: PreferredTimeOfDay.morning,
         planStartDate: DateTime(2026, 6, 7, 8, 30),
       ),
@@ -133,7 +147,6 @@ void main() {
             longRunDay: WeekdayChoice.sunday,
             weekdayTime: TimeSlot.min45,
             weekendTime: TimeSlot.min90,
-            hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
             preferredTimeOfDay: PreferredTimeOfDay.morning,
             planStartDate: DateTime(2026, 6, 7, 8, 30),
           ),

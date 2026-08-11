@@ -302,7 +302,6 @@ void main() {
         expect(schedule, isNotNull);
         expect(schedule!['trainingDays'], draft.schedule.trainingDays);
         expect(schedule['weekdayTime'], draft.schedule.weekdayTime!.key);
-        expect((schedule['hardDays'] as List).length, 2);
 
         final health = professional['health'] as Map<String, dynamic>?;
         expect(health, isNotNull);

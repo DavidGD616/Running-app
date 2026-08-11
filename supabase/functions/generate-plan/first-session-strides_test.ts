@@ -98,7 +98,7 @@ function profile({
   return {
     goal: { race: "race_5k", raceDate },
     fitness: { experience },
-    schedule: { hardDays: [], longRunDay: null, trainingDays: null },
+    schedule: { longRunDay: null, trainingDays: null },
   };
 }
 

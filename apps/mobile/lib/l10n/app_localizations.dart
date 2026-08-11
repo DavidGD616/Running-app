@@ -1885,12 +1885,6 @@ abstract class AppLocalizations {
   /// **'2+ hours'**
   String get time2plusHours;
 
-  /// Section label on schedule screen
-  ///
-  /// In en, this message translates to:
-  /// **'Days that are hard to train'**
-  String get hardDaysLabel;
-
   /// Helper text for multi-select sections
   ///
   /// In en, this message translates to:

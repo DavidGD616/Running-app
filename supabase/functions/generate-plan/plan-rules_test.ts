@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import {
   addStrideDefaults,
-  avoidHardDayTraining,
+  avoidLegStrengthDayTraining,
   clearUnsupportedEffortRacePaceValues,
   detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
@@ -24,7 +24,6 @@ import {
   phaseForWeekFromCoachingBrief,
   phasePlanFor,
   placeLongRunsOnPreferredDay,
-  preferRestOnHardDays,
   resolvePlanStartDate,
   restoreSessionCoachNotes,
   smoothLongRunProgression,
@@ -274,7 +273,7 @@ Deno.test("addStrideDefaults does not auto-add beginner strides", () => {
   assert.equal(strideCount(sessions), 0);
 });
 
-Deno.test("addStrideDefaults skips hard days and uses another easy day in the week", () => {
+Deno.test("addStrideDefaults skips leg-strength days and uses another easy day in the week", () => {
   const sessions = addStrideDefaults(
     [
       session({
@@ -292,7 +291,11 @@ Deno.test("addStrideDefaults skips hard days and uses another easy day in the we
     ],
     profile({
       experience: "experience_intermediate",
-      hardDays: ["day_mon"],
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_mon"],
+      },
     }),
     6,
   );
@@ -402,8 +405,8 @@ Deno.test("addStrideDefaults removes extra or badly placed stride sessions", () 
   assert.equal(findSession(sessions, "w1-tue-tempo").strideReps, null);
 });
 
-Deno.test("avoidHardDayTraining swaps stressful sessions off hard days", () => {
-  const sessions = avoidHardDayTraining(
+Deno.test("avoidLegStrengthDayTraining swaps stressful sessions off leg-strength days", () => {
+  const sessions = avoidLegStrengthDayTraining(
     [
       session({
         id: "w1-tue-quality",
@@ -418,16 +421,22 @@ Deno.test("avoidHardDayTraining swaps stressful sessions off hard days", () => {
         type: "restDay",
       }),
     ],
-    profile({ hardDays: ["day_tue"] }),
+    profile({
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_tue"],
+      },
+    }),
   );
 
   assert.equal(sessions[0].date, "2026-04-29");
   assert.equal(sessions[1].date, "2026-04-28");
-  assert.match(sessions[0].coachNote ?? "", /hard to train/i);
+  assert.match(sessions[0].coachNote ?? "", /leg-strength/i);
 });
 
-Deno.test("avoidHardDayTraining does not move a fixed goal race date", () => {
-  const sessions = avoidHardDayTraining(
+Deno.test("avoidLegStrengthDayTraining does not move a fixed goal race date", () => {
+  const sessions = avoidLegStrengthDayTraining(
     [
       session({
         id: "race",
@@ -443,79 +452,17 @@ Deno.test("avoidHardDayTraining does not move a fixed goal race date", () => {
       }),
     ],
     profile({
-      hardDays: ["day_tue"],
       raceDate: "2026-04-28T00:00:00.000",
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_tue"],
+      },
     }),
   );
 
   assert.equal(sessions[0].date, "2026-04-28");
   assert.equal(sessions[1].date, "2026-04-29");
-});
-
-Deno.test("preferRestOnHardDays keeps hard days as rest when non-hard days can satisfy 4 training days", () => {
-  const sessions = preferRestOnHardDays(
-    [
-      session({ id: "w1-mon-quality", date: "2026-04-27", type: "intervals" }),
-      session({ id: "w1-tue-easy", date: "2026-04-28", type: "easyRun" }),
-      session({ id: "w1-wed-rest", date: "2026-04-29", type: "restDay" }),
-      session({ id: "w1-thu-easy", date: "2026-04-30", type: "easyRun" }),
-      session({ id: "w1-fri-rest", date: "2026-05-01", type: "restDay" }),
-      session({ id: "w1-sat-long", date: "2026-05-02", type: "longRun" }),
-      session({ id: "w1-sun-easy", date: "2026-05-03", type: "easyRun" }),
-    ],
-    profile({
-      trainingDays: 4,
-      hardDays: ["day_tue", "day_thu", "day_sun"],
-      longRunDay: "day_sat",
-    }),
-  );
-
-  assert.equal(findByDate(sessions, "2026-04-28").type, "restDay");
-  assert.equal(findByDate(sessions, "2026-04-30").type, "restDay");
-  assert.equal(findByDate(sessions, "2026-05-03").type, "restDay");
-  assert.equal(findByDate(sessions, "2026-05-02").type, "longRun");
-  assert.equal(trainingCountForTest(sessions), 4);
-  assert.ok(
-    sessions.every((item) =>
-      !["2026-04-28", "2026-04-30", "2026-05-03"].includes(item.date) ||
-      item.type === "restDay"
-    ),
-  );
-});
-
-Deno.test("preferRestOnHardDays uses only easy or recovery runs on hard days when schedule is over-constrained", () => {
-  const sessions = preferRestOnHardDays(
-    [
-      session({ id: "w1-mon-easy", date: "2026-04-27", type: "easyRun" }),
-      session({ id: "w1-tue-tempo", date: "2026-04-28", type: "tempoRun" }),
-      session({ id: "w1-wed-easy", date: "2026-04-29", type: "easyRun" }),
-      session({
-        id: "w1-thu-intervals",
-        date: "2026-04-30",
-        type: "intervals",
-      }),
-      session({ id: "w1-fri-easy", date: "2026-05-01", type: "easyRun" }),
-      session({ id: "w1-sat-long", date: "2026-05-02", type: "longRun" }),
-      session({ id: "w1-sun-fartlek", date: "2026-05-03", type: "fartlek" }),
-    ],
-    profile({
-      trainingDays: 6,
-      hardDays: ["day_tue", "day_thu", "day_sun"],
-      longRunDay: "day_sat",
-    }),
-  );
-
-  const hardDaySessions = [
-    findByDate(sessions, "2026-04-28"),
-    findByDate(sessions, "2026-04-30"),
-    findByDate(sessions, "2026-05-03"),
-  ];
-  assert.ok(
-    hardDaySessions.every((item) =>
-      ["restDay", "easyRun", "recoveryRun"].includes(item.type)
-    ),
-  );
-  assert.equal(trainingCountForTest(sessions), 6);
 });
 
 Deno.test("normalizeTrainingDayCount converts lowest priority sessions to rest days", () => {
@@ -577,13 +524,20 @@ Deno.test("normalizeTrainingDayCount converts rest days into easy training days"
   assert.doesNotMatch(converted.coachNote ?? "", /día libre|descanso/i);
 });
 
-Deno.test("normalizeTrainingDayCount adds missing easy days when week has no rest days", () => {
+Deno.test("normalizeTrainingDayCount avoids leg-strength days when adding easy sessions", () => {
   const sessions = normalizeTrainingDayCount(
     [
       session({ id: "w1-mon-easy", date: "2026-04-27", type: "easyRun" }),
       session({ id: "w1-sat-long", date: "2026-05-02", type: "longRun" }),
     ],
-    profile({ trainingDays: 4, hardDays: ["day_tue"] }),
+    profile({
+      trainingDays: 4,
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_tue"],
+      },
+    }),
   );
 
   assert.equal(trainingDayCount(sessions), 4);
@@ -647,15 +601,15 @@ Deno.test("normalizeTrainingDayCount uses user trainingDays over Strava runs-per
           ],
         },
       },
-      schedule: { trainingDays: 3, hardDays: [] },
+      schedule: { trainingDays: 3 },
     },
   );
 
   assert.equal(trainingCountForTest(result), 3);
 });
 
-Deno.test("avoidHardDayTraining treats leg strength preferred days as hard days", () => {
-  const result = avoidHardDayTraining(
+Deno.test("avoidLegStrengthDayTraining protects leg-strength preferred days", () => {
+  const result = avoidLegStrengthDayTraining(
     [
       session({
         id: "w1-mon-intervals",
@@ -672,7 +626,6 @@ Deno.test("avoidHardDayTraining treats leg strength preferred days as hard days"
     ],
     profile({
       trainingDays: 2,
-      hardDays: [],
       strengthPreferences: {
         weeklyFrequency: 1,
         categories: ["lower_body"],
@@ -688,8 +641,8 @@ Deno.test("avoidHardDayTraining treats leg strength preferred days as hard days"
   assert.notEqual(hardSession?.date, "2026-04-27");
 });
 
-Deno.test("avoidHardDayTraining ignores upper-body-only strength days", () => {
-  const result = avoidHardDayTraining(
+Deno.test("avoidLegStrengthDayTraining ignores upper-body-only strength days", () => {
+  const result = avoidLegStrengthDayTraining(
     [
       session({
         id: "w1-mon-intervals",
@@ -706,7 +659,6 @@ Deno.test("avoidHardDayTraining ignores upper-body-only strength days", () => {
     ],
     profile({
       trainingDays: 2,
-      hardDays: [],
       strengthPreferences: {
         weeklyFrequency: 1,
         categories: ["upper_body"],
@@ -1148,7 +1100,7 @@ Deno.test("spaceStressfulSessions preserves fixed goal race date", () => {
   assert.notEqual(findSession(sessions, "w1-mon-tempo").type, "tempoRun");
 });
 
-Deno.test("spaceStressfulSessions does not swap hard sessions onto hard days", () => {
+Deno.test("spaceStressfulSessions keeps stressful sessions off leg-strength days", () => {
   const sessions = spaceStressfulSessions(
     [
       session({
@@ -1166,7 +1118,11 @@ Deno.test("spaceStressfulSessions does not swap hard sessions onto hard days", (
     ],
     profile({
       experience: "experience_intermediate",
-      hardDays: ["day_wed"],
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_wed"],
+      },
     }),
   );
 
@@ -1191,13 +1147,20 @@ Deno.test("placeLongRunsOnPreferredDay swaps long run onto preferred day", () =>
   );
 });
 
-Deno.test("placeLongRunsOnPreferredDay skips preferred day when it is hard", () => {
+Deno.test("placeLongRunsOnPreferredDay skips a preferred leg-strength day", () => {
   const sessions = placeLongRunsOnPreferredDay(
     [
       session({ id: "w1-fri-easy", date: "2026-05-01", type: "easyRun" }),
       session({ id: "w1-sun-long", date: "2026-05-03", type: "longRun" }),
     ],
-    profile({ hardDays: ["day_fri"], longRunDay: "day_fri" }),
+    profile({
+      longRunDay: "day_fri",
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_fri"],
+      },
+    }),
   );
 
   assert.equal(findSession(sessions, "w1-sun-long").date, "2026-05-03");
@@ -1758,7 +1721,7 @@ Deno.test("normalizePeakLongRun raises 10K peak long run with strong Strava/mixe
         hasUsableRunHistory: true,
       },
     },
-    schedule: { hardDays: [] },
+    schedule: {},
   };
 
   const briefSources = ["strava", "mixed"] as const;
@@ -1854,7 +1817,7 @@ Deno.test(
           hasUsableRunHistory: true,
         },
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const result = normalizePeakLongRun(
@@ -1936,7 +1899,7 @@ Deno.test(
           hasUsableRunHistory: true,
         },
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const result = normalizePeakLongRun(
@@ -2015,7 +1978,7 @@ Deno.test(
         experience: "experience_intermediate",
         stravaCoachingProfile: { dataConfidence: "high" },
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const invalidCurrentVolumeCases = [
@@ -2132,7 +2095,7 @@ Deno.test(
           },
         ],
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const result = normalizePeakLongRun(
@@ -2215,7 +2178,7 @@ Deno.test("normalizePeakLongRun does not raise above static table for manual bri
         hasUsableRunHistory: true,
       },
     },
-    schedule: { hardDays: [] },
+    schedule: {},
   };
 
   const result = normalizePeakLongRun(
@@ -2642,7 +2605,7 @@ Deno.test("normalizePeakLongRun uses fresh Strava endurance evidence over legacy
           },
         ],
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     },
     12,
     "en",
@@ -2719,7 +2682,7 @@ Deno.test("normalizePeakLongRun clamps aggressive acceptedRaceTarget to safety c
           ],
         },
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     },
     12,
     "en",
@@ -2798,7 +2761,7 @@ Deno.test("normalizePeakLongRun ignores limited evidence when guardrails are wea
           ],
         },
       },
-      schedule: { hardDays: [] },
+      schedule: {},
     },
     12,
     "en",
@@ -2831,7 +2794,7 @@ Deno.test(
     const profileData: Record<string, unknown> = {
       goal: { race: "race_10k", raceDate: null },
       fitness: {},
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const withoutBrief = normalizeWorkoutTypesByPhase(
@@ -2880,7 +2843,7 @@ Deno.test(
     const profileData: Record<string, unknown> = {
       goal: { race: "race_marathon", raceDate: null },
       fitness: {},
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const withoutBrief = normalizeWorkoutTypesByPhase(
@@ -2929,7 +2892,7 @@ Deno.test("normalizeWorkoutTypesByPhase keeps brand-new brief sessions conservat
     {
       goal: { race: "race_marathon", raceDate: null },
       fitness: {},
-      schedule: { hardDays: [] },
+      schedule: {},
     },
     8,
     "en",
@@ -2982,7 +2945,7 @@ Deno.test(
     const profileData: Record<string, unknown> = {
       goal: { race: "race_marathon", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const normalized = normalizeWorkoutTypesByPhase(
@@ -3027,7 +2990,7 @@ Deno.test(
     const profileData: Record<string, unknown> = {
       goal: { race: "race_5k", raceDate: null },
       fitness: { experience: "experience_intermediate" },
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const normalized = normalizeWorkoutTypesByPhase(
@@ -3786,7 +3749,7 @@ Deno.test(
     const profileData: Record<string, unknown> = {
       goal: { race: "race_marathon", raceDate: null },
       fitness: {},
-      schedule: { hardDays: [] },
+      schedule: {},
     };
 
     const prepared = normalizePeakLongRun(
@@ -4777,7 +4740,7 @@ Deno.test("normalizeSessionIds regenerates ids from final date and type", () => 
   assert.equal(sessions[1].id, "w1-2026-04-28-restDay");
 });
 
-Deno.test("validateGeneratedSchedule reports hard-day and id-date violations", () => {
+Deno.test("validateGeneratedSchedule reports leg-strength and id-date violations", () => {
   const violations = validateGeneratedSchedule(
     [
       session({
@@ -4793,226 +4756,22 @@ Deno.test("validateGeneratedSchedule reports hard-day and id-date violations", (
     ],
     profile({
       trainingDays: 4,
-      hardDays: ["day_tue"],
+      strengthPreferences: {
+        weeklyFrequency: 1,
+        categories: ["lower_body"],
+        preferredDays: ["day_tue"],
+      },
     }),
   );
 
   assert.ok(
-    violations.some((item) => item.rule === "stressful_session_on_hard_day"),
+    violations.some((item) =>
+      item.rule === "stressful_session_on_leg_strength_day"
+    ),
   );
   assert.ok(
     violations.some((item) => item.rule === "session_id_date_mismatch"),
   );
-});
-
-Deno.test("validateGeneratedSchedule allows over-constrained hard-day easy runs per week", () => {
-  const violations = validateGeneratedSchedule(
-    [
-      session({
-        id: "w1-2026-04-27-easyRun",
-        date: "2026-04-27",
-        weekNumber: 1,
-        type: "easyRun",
-      }),
-      session({
-        id: "w1-2026-04-28-recoveryRun",
-        date: "2026-04-28",
-        weekNumber: 1,
-        type: "recoveryRun",
-        targetZone: "recovery",
-      }),
-      session({
-        id: "w1-2026-04-29-easyRun",
-        date: "2026-04-29",
-        weekNumber: 1,
-        type: "easyRun",
-      }),
-      session({
-        id: "w1-2026-04-30-restDay",
-        date: "2026-04-30",
-        weekNumber: 1,
-        type: "restDay",
-        targetZone: null,
-      }),
-      session({
-        id: "w1-2026-05-01-easyRun",
-        date: "2026-05-01",
-        weekNumber: 1,
-        type: "easyRun",
-      }),
-      session({
-        id: "w1-2026-05-02-longRun",
-        date: "2026-05-02",
-        weekNumber: 1,
-        type: "longRun",
-        targetZone: "longRun",
-      }),
-      session({
-        id: "w1-2026-05-03-easyRun",
-        date: "2026-05-03",
-        weekNumber: 1,
-        type: "easyRun",
-      }),
-      session({
-        id: "w2-2026-05-04-easyRun",
-        date: "2026-05-04",
-        weekNumber: 2,
-        type: "easyRun",
-      }),
-      session({
-        id: "w2-2026-05-05-recoveryRun",
-        date: "2026-05-05",
-        weekNumber: 2,
-        type: "recoveryRun",
-        targetZone: "recovery",
-      }),
-      session({
-        id: "w2-2026-05-06-easyRun",
-        date: "2026-05-06",
-        weekNumber: 2,
-        type: "easyRun",
-      }),
-      session({
-        id: "w2-2026-05-07-restDay",
-        date: "2026-05-07",
-        weekNumber: 2,
-        type: "restDay",
-        targetZone: null,
-      }),
-      session({
-        id: "w2-2026-05-08-easyRun",
-        date: "2026-05-08",
-        weekNumber: 2,
-        type: "easyRun",
-      }),
-      session({
-        id: "w2-2026-05-09-longRun",
-        date: "2026-05-09",
-        weekNumber: 2,
-        type: "longRun",
-        targetZone: "longRun",
-      }),
-      session({
-        id: "w2-2026-05-10-easyRun",
-        date: "2026-05-10",
-        weekNumber: 2,
-        type: "easyRun",
-      }),
-    ],
-    profile({
-      trainingDays: 6,
-      hardDays: ["day_tue", "day_thu", "day_sun"],
-      longRunDay: "day_sat",
-    }),
-  );
-
-  assert.deepEqual(
-    violations.filter((item) => item.rule === "avoidable_training_on_hard_day"),
-    [],
-  );
-  assert.deepEqual(
-    violations.filter((item) => item.rule === "stressful_session_on_hard_day"),
-    [],
-  );
-});
-
-Deno.test("schedule rule pipeline fixes observed Tue Thu Sun hard-day profile", () => {
-  const profileData = profile({
-    race: "race_10k",
-    raceDate: "2026-06-21T00:00:00.000",
-    experience: "experience_experienced",
-    trainingDays: 4,
-    hardDays: ["day_tue", "day_thu", "day_sun"],
-    longRunDay: "day_sat",
-  });
-  const input = [
-    session({
-      id: "w1-2026-04-30-intervals",
-      date: "2026-04-27",
-      type: "intervals",
-    }),
-    session({ id: "w1-2026-04-28-easy", date: "2026-04-28", type: "easyRun" }),
-    session({ id: "w1-2026-04-29-rest", date: "2026-04-29", type: "restDay" }),
-    session({ id: "w1-2026-04-30-rest", date: "2026-04-30", type: "restDay" }),
-    session({ id: "w1-2026-05-01-rest", date: "2026-05-01", type: "restDay" }),
-    session({
-      id: "w1-2026-05-03-longRun",
-      date: "2026-05-02",
-      type: "longRun",
-    }),
-    session({
-      id: "w1-2026-05-02-easyRun",
-      date: "2026-05-03",
-      type: "easyRun",
-    }),
-  ];
-
-  const result = normalizeSessionIds(
-    normalizeFirstPlannedSession(
-      preferRestOnHardDays(
-        placeLongRunsOnPreferredDay(
-          normalizeTrainingDayCount(input, profileData),
-          profileData,
-        ),
-        profileData,
-      ),
-      profileData,
-    ),
-  );
-
-  assert.equal(findByDate(result, "2026-04-27").type, "easyRun");
-  assert.equal(findByDate(result, "2026-04-28").type, "restDay");
-  assert.equal(findByDate(result, "2026-04-30").type, "restDay");
-  assert.equal(findByDate(result, "2026-05-02").type, "longRun");
-  assert.equal(findByDate(result, "2026-05-03").type, "restDay");
-  assert.equal(trainingCountForTest(result), 4);
-  assert.deepEqual(validateGeneratedSchedule(result, profileData), []);
-  assert.ok(result.every((item) => item.id.includes(item.date.slice(0, 10))));
-});
-
-Deno.test("production rule pipeline repairs partial-week hard-day training after calendar fill", () => {
-  const profileData = profile({
-    race: "race_10k",
-    raceDate: "2026-06-21T00:00:00.000",
-    experience: "experience_experienced",
-    trainingDays: 4,
-    hardDays: ["day_tue", "day_thu", "day_sun"],
-    longRunDay: "day_sat",
-  });
-  const totalWeeks = 8;
-  const input = [
-    session({
-      id: "w1-2026-04-28-intervals",
-      date: "2026-04-28",
-      type: "intervals",
-    }),
-    session({
-      id: "w1-2026-04-29-easyRun",
-      date: "2026-04-29",
-      type: "easyRun",
-    }),
-    session({
-      id: "w1-2026-04-30-easyRun",
-      date: "2026-04-30",
-      type: "easyRun",
-    }),
-    session({
-      id: "w1-2026-05-03-longRun",
-      date: "2026-05-03",
-      type: "longRun",
-    }),
-  ];
-
-  const result = runProductionRulePipeline(input, profileData, totalWeeks);
-
-  assert.equal(result.length, 7);
-  assert.equal(findByDate(result, "2026-04-28").type, "restDay");
-  assert.equal(findByDate(result, "2026-04-30").type, "restDay");
-  assert.equal(findByDate(result, "2026-05-02").type, "longRun");
-  assert.equal(findByDate(result, "2026-05-03").type, "restDay");
-  assert.equal(trainingCountForTest(result), 4);
-  assert.deepEqual(validateGeneratedSchedule(result, profileData), []);
-  assert.ok(result.every((item) => item.id.includes(item.date.slice(0, 10))));
 });
 
 Deno.test(
@@ -5023,7 +4782,6 @@ Deno.test(
       raceDate: "2026-06-21T00:00:00.000",
       experience: "experience_intermediate",
       trainingDays: 4,
-      hardDays: ["day_tue", "day_thu", "day_sun"],
       longRunDay: "day_sat",
       planStartDate: "2026-06-10",
     });
@@ -5065,7 +4823,6 @@ Deno.test(
       raceDate: "2026-06-21T00:00:00.000",
       experience: "experience_intermediate",
       trainingDays: 4,
-      hardDays: ["day_tue", "day_thu", "day_sun"],
       longRunDay: "day_sat",
       planStartDate: "2026-06-10",
     });
@@ -5121,7 +4878,6 @@ Deno.test("production rule pipeline moves partial-week long run onto preferred d
     raceDate: "2026-06-21T00:00:00.000",
     experience: "experience_experienced",
     trainingDays: 4,
-    hardDays: ["day_tue", "day_thu", "day_sun"],
     longRunDay: "day_sat",
   });
   const totalWeeks = 8;
@@ -5152,7 +4908,6 @@ Deno.test("production rule pipeline moves partial-week long run onto preferred d
 
   assert.equal(findByDate(result, "2026-05-02").type, "longRun");
   assert.notEqual(findByDate(result, "2026-05-01").type, "longRun");
-  assert.equal(findByDate(result, "2026-05-03").type, "restDay");
   assert.equal(trainingCountForTest(result), 4);
   assert.deepEqual(validateGeneratedSchedule(result, profileData), []);
 });
@@ -5163,7 +4918,6 @@ Deno.test("production rule pipeline passes coaching brief to long-run smoothing"
     raceDate: "2026-06-21T00:00:00.000",
     experience: "experience_experienced",
     trainingDays: 4,
-    hardDays: ["day_tue", "day_thu", "day_sun"],
     longRunDay: "day_sat",
   });
   const totalWeeks = 8;
@@ -5407,7 +5161,6 @@ Deno.test("production rule pipeline removes inferred race day when goal raceDate
     race: "race_5k",
     longRunDay: "day_sat",
     trainingDays: 4,
-    hardDays: ["day_tue", "day_thu"],
     raceDate: null,
   });
   const totalWeeks = 2;
@@ -6792,7 +6545,6 @@ Deno.test("unsupportedCoachingBriefReason allows supported standard race briefs"
 
 function profile({
   experience = "experience_beginner",
-  hardDays = [],
   longRunDay = null,
   race = "race_5k",
   raceDate = null,
@@ -6801,7 +6553,6 @@ function profile({
   strengthPreferences = null,
 }: {
   experience?: string;
-  hardDays?: string[];
   longRunDay?: string | null;
   race?: string;
   raceDate?: string | null;
@@ -6813,7 +6564,6 @@ function profile({
     goal: { race, raceDate },
     fitness: { experience },
     schedule: {
-      hardDays,
       longRunDay,
       trainingDays,
       ...(planStartDate == null ? {} : { planStartDate }),
@@ -6993,16 +6743,12 @@ function runProductionRulePipeline(
     fullCalendarSessions,
     profileData,
   );
-  const hardDayRestedSessions = preferRestOnHardDays(
+  const strengthAdjustedSessions = avoidLegStrengthDayTraining(
     fullCalendarLongRunPlacedSessions,
     profileData,
   );
-  const scheduleAdjustedSessions = avoidHardDayTraining(
-    hardDayRestedSessions,
-    profileData,
-  );
   const volumeRampedSessions = normalizeWeeklyVolumeRamp(
-    scheduleAdjustedSessions,
+    strengthAdjustedSessions,
     profileData,
     totalWeeks,
     "en",

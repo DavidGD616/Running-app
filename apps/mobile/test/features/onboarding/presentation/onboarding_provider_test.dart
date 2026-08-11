@@ -246,7 +246,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday.key,
         weekdayTime: TimeSlot.min45.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.tuesday.key],
         planStartDate: DateTime(2026, 6, 1),
       );
       await Future<void>.delayed(Duration.zero);
@@ -272,7 +271,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday.key,
         weekdayTime: TimeSlot.min45.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.tuesday.key],
         planStartDate: DateTime(2026, 5, 31),
       );
       notifier.setSchedule(
@@ -280,7 +278,6 @@ void main() {
         longRunDay: WeekdayChoice.wednesday.key,
         weekdayTime: TimeSlot.min60.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.thursday.key],
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -306,7 +303,6 @@ void main() {
             weekdayTime: TimeSlot.min45.key,
             weekendTime: TimeSlot.min90.key,
             runningDays: [WeekdayChoice.monday.key, WeekdayChoice.tuesday.key],
-            hardDays: null,
           );
       await Future<void>.delayed(Duration.zero);
 
@@ -316,7 +312,6 @@ void main() {
         WeekdayChoice.monday,
         WeekdayChoice.tuesday,
       });
-      expect(schedule.hardDays, isEmpty);
       expect(schedule.longRunDay, WeekdayChoice.wednesday);
     },
   );
@@ -654,7 +649,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday.key,
         weekdayTime: TimeSlot.min45.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.tuesday.key, WeekdayChoice.thursday.key],
         preferredTimeOfDay: PreferredTimeOfDay.morning.key,
       );
       notifier.setHealth(
@@ -726,7 +720,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday.key,
         weekdayTime: TimeSlot.min45.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.tuesday.key, WeekdayChoice.thursday.key],
         preferredTimeOfDay: PreferredTimeOfDay.morning.key,
       );
       notifier.setHealth(
@@ -867,7 +860,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday.key,
         weekdayTime: TimeSlot.min45.key,
         weekendTime: TimeSlot.min90.key,
-        hardDays: [WeekdayChoice.tuesday.key],
       );
       notifier.setHealth(
         painLevel: PainLevelChoice.none.key,

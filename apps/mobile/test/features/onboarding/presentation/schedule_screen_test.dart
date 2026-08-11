@@ -32,7 +32,6 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
   final RunnerProfileDraft value;
   DateTime? lastPlanStartDate;
   List<String>? lastRunningDays;
-  List<String>? lastHardDays;
   List<ClubRunCommitment>? lastClubRuns;
 
   @override
@@ -45,7 +44,6 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
     required String weekdayTime,
     required String weekendTime,
     List<String>? runningDays,
-    List<String>? hardDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
     List<ClubRunCommitment>? clubRuns,
@@ -53,7 +51,6 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
   }) {
     lastPlanStartDate = planStartDate;
     lastRunningDays = runningDays;
-    lastHardDays = hardDays;
     lastClubRuns = clubRuns;
     super.setSchedule(
       trainingDays: trainingDays,
@@ -61,7 +58,6 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
       weekdayTime: weekdayTime,
       weekendTime: weekendTime,
       runningDays: runningDays,
-      hardDays: hardDays,
       preferredTimeOfDay: preferredTimeOfDay,
       planStartDate: planStartDate,
       clubRuns: clubRuns,
@@ -371,7 +367,6 @@ void main() {
 
       expect(find.text('City Run Club'), findsOneWidget);
       expect(find.text(l10n.scheduleProtectedCommitment), findsOneWidget);
-      expect(find.text(l10n.hardDaysLabel), findsNothing);
       expect(find.text(l10n.scheduleRunningDaysClubHelper), findsOneWidget);
 
       final todayLabel = l10n.scheduleStartDateToday;
@@ -587,49 +582,6 @@ void main() {
 
     expect(notifier.lastRunningDays, ['day_mon']);
     expect(notifier.lastClubRuns, isEmpty);
-  });
-
-  testWidgets('legacy schedules hydrate weekday choices and retain hard days', (
-    tester,
-  ) async {
-    final fixedNow = DateTime(2026, 6, 1, 9, 30);
-    final draft = buildRunnerProfileDraft().copyWith(
-      schedule: const ScheduleProfileDraft(
-        trainingDays: 4,
-        longRunDay: WeekdayChoice.saturday,
-        weekdayTime: TimeSlot.min45,
-        weekendTime: TimeSlot.min90,
-        hardDays: {WeekdayChoice.wednesday},
-      ),
-    );
-    final notifier = _TestOnboardingNotifier(draft);
-    await tester.pumpWidget(
-      buildApp(
-        notifier: notifier,
-        mode: ScheduleFlowMode.changeSchedule,
-        now: fixedNow,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final context = tester.element(find.byType(ScheduleScreen));
-    final l10n = AppLocalizations.of(context)!;
-    final saveSchedule = find.widgetWithText(AppButton, l10n.saveChangesButton);
-    await tester.scrollUntilVisible(
-      saveSchedule,
-      100,
-      scrollable: find.byType(Scrollable),
-    );
-    expect(tester.widget<AppButton>(saveSchedule).onPressed, isNotNull);
-    await tester.tap(saveSchedule);
-    await tester.pumpAndSettle();
-
-    expect(
-      notifier.lastRunningDays,
-      containsAll(['day_mon', 'day_tue', 'day_thu']),
-    );
-    expect(notifier.lastRunningDays, isNot(contains('day_wed')));
-    expect(notifier.lastHardDays, ['day_wed']);
   });
 
   testWidgets(

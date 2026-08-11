@@ -35,7 +35,6 @@ notifier.setSchedule(
   weekdayTime: 'time_45_min',
   weekendTime: 'time_90_min',
   clubRuns: const [club],
-  hardDays: const [],
 );
 
 expect(notifier.state.value!.schedule.trainingDays, 3);
@@ -83,7 +82,7 @@ class ClubRunCommitment {
 }
 ```
 
-Add `runningDays` and `clubRuns` with empty defaults to both `ScheduleProfile` and `ScheduleProfileDraft`; read absent JSON fields as empty values. Change `scheduleFromInput` to parse the selected days, then derive `trainingDays` from their union with the long-run day. Preserve the legacy `hardDays` field in the model/JSON only for backwards compatibility, retaining it when an older schedule is re-saved.
+Add `runningDays` and `clubRuns` with empty defaults to both `ScheduleProfile` and `ScheduleProfileDraft`; read absent JSON fields as empty values. Change `scheduleFromInput` to parse the selected days, then derive `trainingDays` from their union with the long-run day.
 
 - [ ] **Step 4: Run the focused tests and verify they pass**
 
@@ -103,7 +102,6 @@ Expected: PASS, including legacy JSON without `runningDays` or `clubRuns`.
 
 ```dart
 expect(find.text(l10n.scheduleRunningDaysLabel), findsOneWidget);
-expect(find.text(l10n.hardDaysLabel), findsNothing);
 
 await tester.tap(find.text(l10n.scheduleAddRunningClub));
 await tester.pumpAndSettle();
