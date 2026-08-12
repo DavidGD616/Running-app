@@ -1959,6 +1959,7 @@ function placeWeekLongRun(
     index !== longRunIndex &&
     dayKeyForDate(session.date) === preferredDay &&
     isLowStressSession(session) &&
+    !isProtectedClubCommitment(session) &&
     !legStrengthDays.has(dayKeyForDate(session.date)) &&
     !wouldCreateAdjacentStress(adjusted, longRunIndex, session.date)
   );

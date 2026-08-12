@@ -4333,6 +4333,55 @@ Deno.test("production rule pipeline moves partial-week long run onto preferred d
   assert.deepEqual(validateGeneratedSchedule(result, profileData), []);
 });
 
+Deno.test(
+  "production rule pipeline preserves protected club commitment on preferred long-run day",
+  () => {
+    const profileData = profile({
+      race: "race_10k",
+      raceDate: "2026-06-21T00:00:00.000",
+      experience: "experience_intermediate",
+      trainingDays: 4,
+      longRunDay: "day_tue",
+      planStartDate: "2026-06-16",
+    });
+    const totalWeeks = 8;
+    const protectedClubInput = {
+      ...session({
+        id: "w1-2026-06-16-easyRun",
+        date: "2026-06-16",
+        type: "easyRun",
+        weekNumber: 1,
+        distanceKm: 12,
+      }),
+      isClubRun: true,
+      isProtectedClubRun: true,
+    };
+    const result = runProductionRulePipeline(
+      [
+        protectedClubInput,
+        session({
+          id: "w1-2026-06-18-longRun",
+          date: "2026-06-18",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 16,
+        }),
+      ],
+      profileData,
+      totalWeeks,
+    );
+
+    const protectedClub = findByDate(result, "2026-06-16");
+    assert.equal(protectedClub.isClubRun, true);
+    assert.equal(protectedClub.isProtectedClubRun, true);
+    assert.equal(protectedClub.distanceKm, protectedClubInput.distanceKm);
+    assert.equal(protectedClub.date, protectedClubInput.date);
+
+    const longRun = result.find((session) => session.type === "longRun");
+    assert.equal(longRun?.date, "2026-06-18");
+  },
+);
+
 Deno.test("production rule pipeline passes coaching brief to long-run smoothing", () => {
   const profileData = profile({
     race: "race_5k",
