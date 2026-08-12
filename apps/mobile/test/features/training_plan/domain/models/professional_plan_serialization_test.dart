@@ -128,7 +128,7 @@ void main() {
 
         expect(restored, isNotNull);
         expect(restored!.id, 'legacy-plan-1');
-        expect(restored.generatedLocale, 'en');
+        expect(restored.generatedLocale, isNull);
         expect(restored.coachingBriefSnapshot, isNull);
         expect(restored.planRationale, isEmpty);
         expect(restored.evidenceTarget, isNull);
@@ -190,6 +190,76 @@ void main() {
       final restored = RaceGuidance.fromJson(guidance.toJson());
 
       expect(restored.toJson(), guidance.toJson());
+    });
+
+    test('canonical RaceGuidance keys round-trip without legacy prose', () {
+      final canonicalJson = <String, dynamic>{
+        'schemaVersion': 1,
+        'raceDayExecutionKey': 'raceGuidanceRaceDayExecutionHalfMarathon',
+        'raceDayExecutionArgs': {
+          'raceType': 'halfMarathon',
+          'terrain': 'rolling',
+          'targetSource': 'accepted',
+          'distanceKm': 21.097,
+        },
+        'warmupKey': 'raceGuidanceWarmupHalfMarathon',
+        'warmupArgs': {'warmupMinutes': 14},
+        'targetKey': 'raceGuidanceTargetTime',
+        'targetArgs': {'primaryTargetSec': 6900, 'stretchTargetSec': 6600},
+        'primaryTargetSec': 6900,
+        'stretchTargetSec': 6600,
+        'splitPlanKey': 'raceGuidanceSplitRolling',
+        'splitPlanArgs': {'terrain': 'rolling'},
+        'whenToPressKey': 'raceGuidanceWhenToPressHalfMarathon',
+        'whenToPressArgs': {'distanceKm': 21.097},
+        'whatToAvoidKey': 'raceGuidanceWhatToAvoidHalfMarathon',
+        'whatToAvoidArgs': {'targetSource': 'accepted'},
+        'coachingNotesKey': 'raceGuidanceCoachingNotesHalfMarathon',
+        'coachingNotesArgs': {'raceType': 'halfMarathon'},
+        'sleepNotesKey': 'raceGuidanceSleepNotes',
+        'sleepNotesArgs': {'raceType': 'halfMarathon'},
+        'fuelingNotesKey': 'raceGuidanceFuelingHalfMarathon',
+        'fuelingNotesArgs': {'fuelingIntervalMinutes': 30},
+        'hydrationNotesKey': 'raceGuidanceHydrationRolling',
+        'hydrationNotesArgs': {'terrain': 'rolling'},
+        'taperRemindersKey': 'raceGuidanceTaperHalfMarathon',
+        'taperRemindersArgs': {'raceType': 'halfMarathon'},
+        'weatherCourseNotesKey': 'raceGuidanceWeatherCourseRolling',
+        'weatherCourseNotesArgs': {'terrain': 'rolling'},
+      };
+
+      final guidance = RaceGuidance.fromJson(canonicalJson);
+
+      expect(guidance.raceDayExecution, isEmpty);
+      expect(
+        guidance.raceDayExecutionKey,
+        'raceGuidanceRaceDayExecutionHalfMarathon',
+      );
+      expect(guidance.targetArgs['primaryTargetSec'], 6900);
+      expect(
+        guidance.weatherCourseNotesKey,
+        'raceGuidanceWeatherCourseRolling',
+      );
+      expect(guidance.toJson(), canonicalJson);
+
+      final plan = TrainingPlan(
+        id: 'canonical-plan',
+        raceType: TrainingPlanRaceType.halfMarathon,
+        totalWeeks: 12,
+        currentWeekNumber: 1,
+        sessions: const [],
+        raceGuidance: guidance,
+      );
+      final planJson = plan.toJson();
+      final restoredPlan = TrainingPlan.fromJson(planJson);
+
+      expect(planJson.containsKey('generatedLocale'), isFalse);
+      expect(restoredPlan, isNotNull);
+      expect(restoredPlan!.generatedLocale, isNull);
+      expect(
+        restoredPlan.raceGuidance?.raceDayExecutionKey,
+        guidance.raceDayExecutionKey,
+      );
     });
 
     test('SupportPlanSession round-trip', () {

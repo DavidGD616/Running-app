@@ -19,6 +19,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../training_plan/domain/models/session_type.dart';
 import '../../../training_plan/domain/models/training_session.dart';
 import '../../../training_plan/presentation/adaptation_actions_provider.dart';
+import '../../../training_plan/presentation/canonical_training_copy_resolver.dart';
 import '../../../training_plan/presentation/training_plan_localization.dart';
 import '../../../training_plan/presentation/training_plan_provider.dart';
 import '../../../user_preferences/domain/user_preferences.dart';
@@ -335,7 +336,12 @@ class HomeScreen extends ConsumerWidget {
             )
           : '-',
       targetGuidance:
-          session.description ?? _sessionDescription(session, unitSystem, l10n),
+          CanonicalTrainingCopyResolver.sessionDescription(
+            session: session,
+            l10n: l10n,
+            unitSystem: unitSystem,
+          ) ??
+          _sessionDescription(session, unitSystem, l10n),
       sessionTypeIconAsset: session.type.iconAsset,
       onViewDetails: () => context.push(
         RouteNames.sessionDetail,

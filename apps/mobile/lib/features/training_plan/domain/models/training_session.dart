@@ -36,6 +36,8 @@ class TrainingSession {
     this.distanceKm,
     this.durationMinutes,
     this.description,
+    this.coachNoteKey,
+    this.coachNoteArgs = const {},
     this.effort,
     this.phases = const [],
     this.workoutTarget,
@@ -57,7 +59,15 @@ class TrainingSession {
   final String? phase;
   final double? distanceKm;
   final int? durationMinutes;
+
+  /// Legacy display prose from locally seeded and previously generated plans.
   final String? description;
+
+  /// Stable, backend-owned message identifier for newly generated coach copy.
+  final String? coachNoteKey;
+
+  /// JSON-safe interpolation values paired with [coachNoteKey].
+  final Map<String, Object?> coachNoteArgs;
   final TrainingSessionEffort? effort;
   final List<WorkoutPhase> phases;
   final WorkoutTarget? workoutTarget;
@@ -83,6 +93,8 @@ class TrainingSession {
     'distanceKm': distanceKm,
     'durationMinutes': durationMinutes,
     'description': description,
+    if (coachNoteKey != null) 'coachNoteKey': coachNoteKey,
+    if (coachNoteArgs.isNotEmpty) 'coachNoteArgs': coachNoteArgs,
     'effort': effort?.name,
     'workoutTarget': workoutTarget?.toJson(),
     'workoutSteps': workoutSteps.map((s) => s.toJson()).toList(),
@@ -133,7 +145,9 @@ class TrainingSession {
       phase: stringOrNull(json['phase']),
       distanceKm: _doubleOrNull(json['distanceKm']),
       durationMinutes: intOrNull(json['durationMinutes']),
-      description: stringOrNull(json['description']),
+      description: _legacyCoachNoteFromJson(json),
+      coachNoteKey: _canonicalMessageKeyOrNull(json['coachNoteKey']),
+      coachNoteArgs: _canonicalMessageArgsOrEmpty(json['coachNoteArgs']),
       effort: _effortFromName(stringOrNull(json['effort'])),
       workoutTarget: workoutTarget,
       workoutSteps: workoutSteps,
@@ -152,6 +166,8 @@ class TrainingSession {
 
   bool get hasStructuredWorkout =>
       workoutTarget != null || workoutSteps.isNotEmpty;
+
+  bool get hasCanonicalCoachNote => coachNoteKey != null;
 
   bool get hasStructuredPaceTarget =>
       workoutTarget?.paceMinSecPerKm != null &&
@@ -176,6 +192,8 @@ class TrainingSession {
     double? distanceKm,
     int? durationMinutes,
     String? description,
+    String? coachNoteKey,
+    Map<String, Object?>? coachNoteArgs,
     TrainingSessionEffort? effort,
     List<WorkoutPhase>? phases,
     WorkoutTarget? workoutTarget,
@@ -198,6 +216,8 @@ class TrainingSession {
       distanceKm: distanceKm ?? this.distanceKm,
       durationMinutes: durationMinutes ?? this.durationMinutes,
       description: description ?? this.description,
+      coachNoteKey: coachNoteKey ?? this.coachNoteKey,
+      coachNoteArgs: coachNoteArgs ?? this.coachNoteArgs,
       effort: effort ?? this.effort,
       phases: phases ?? this.phases,
       workoutTarget: workoutTarget ?? this.workoutTarget,
@@ -253,4 +273,38 @@ double? _doubleOrNull(Object? value) {
   if (value is int) return value.toDouble();
   if (value is String) return double.tryParse(value);
   return null;
+}
+
+String? _legacyCoachNoteFromJson(Map<String, dynamic> json) {
+  return _nonEmptyStringOrNull(json['description']) ??
+      _nonEmptyStringOrNull(json['coachNote']);
+}
+
+String? _canonicalMessageKeyOrNull(Object? value) {
+  return _nonEmptyStringOrNull(value);
+}
+
+Map<String, Object?> _canonicalMessageArgsOrEmpty(Object? value) {
+  if (value is! Map) return const {};
+
+  final args = <String, Object?>{};
+  for (final entry in value.entries) {
+    final key = entry.key;
+    final argument = entry.value;
+    if (key is! String || key.trim().isEmpty) continue;
+    if (argument == null || argument is String || argument is bool) {
+      args[key] = argument;
+      continue;
+    }
+    if (argument is num && argument.isFinite) {
+      args[key] = argument;
+    }
+  }
+  return Map.unmodifiable(args);
+}
+
+String? _nonEmptyStringOrNull(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }

@@ -19,7 +19,7 @@ class TrainingPlan {
     this.supportSessions = const [],
     this.paceZones,
     this.raceGuidance,
-    this.generatedLocale = 'en',
+    this.generatedLocale,
     this.coachingBriefSnapshot,
     this.planRationale = const [],
     this.evidenceTarget,
@@ -37,7 +37,10 @@ class TrainingPlan {
   final List<SupportSession> supportSessions;
   final StravaPaceZones? paceZones;
   final RaceGuidance? raceGuidance;
-  final String generatedLocale;
+
+  /// Legacy plan-generation locale. Canonical copy renders in the active UI
+  /// locale, so newly persisted plans intentionally omit this value.
+  final String? generatedLocale;
   final CoachingBriefSnapshot? coachingBriefSnapshot;
   final List<String> planRationale;
   final CoachingTarget? evidenceTarget;
@@ -109,7 +112,8 @@ class TrainingPlan {
     'sessions': sessions.map((s) => s.toJson()).toList(),
     if (paceZones != null) 'paceZones': paceZones!.toJson(),
     if (raceGuidance != null) 'raceGuidance': raceGuidance!.toJson(),
-    'generatedLocale': generatedLocale,
+    if (generatedLocale != null && generatedLocale!.trim().isNotEmpty)
+      'generatedLocale': generatedLocale,
     if (coachingBriefSnapshot != null)
       'coachingBriefSnapshot': coachingBriefSnapshot!.toJson(),
     if (planRationale.isNotEmpty) 'planRationale': planRationale,
@@ -198,7 +202,7 @@ class TrainingPlan {
       supportSessions: const [],
       paceZones: paceZones,
       raceGuidance: raceGuidance,
-      generatedLocale: stringOrNull(json['generatedLocale']) ?? 'en',
+      generatedLocale: _legacyGeneratedLocaleOrNull(json['generatedLocale']),
       coachingBriefSnapshot: coachingBriefSnapshotOrNull(
         json['coachingBriefSnapshot'],
       ),
@@ -215,6 +219,12 @@ class TrainingPlan {
     final weekday = date.weekday; // 1 = Mon, 7 = Sun
     return DateTime(date.year, date.month, date.day - (weekday - 1));
   }
+}
+
+String? _legacyGeneratedLocaleOrNull(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
 
 TrainingPlanRaceType? _raceTypeFromName(String? name) {

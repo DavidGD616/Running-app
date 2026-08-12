@@ -5281,4 +5281,344 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get changeScheduleComparisonSessionListSeparator => '; ';
+
+  @override
+  String canonicalCopyTimeHours(int hours) {
+    return '$hours h';
+  }
+
+  @override
+  String canonicalCopyTimeHoursMinutes(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String canonicalCopyTimeHoursMinutesSeconds(
+    int hours,
+    int minutes,
+    int seconds,
+  ) {
+    return '$hours h $minutes min $seconds s';
+  }
+
+  @override
+  String canonicalCopyTimeMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String canonicalCopyTimeMinutesSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String canonicalCopyTimeSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get coachCueRestDay =>
+      'Descansa hoy. Deja que la recuperación haga su trabajo.';
+
+  @override
+  String get coachCueCrossTraining =>
+      'Mantén el entrenamiento cruzado suave y deja las piernas frescas.';
+
+  @override
+  String coachCueEasy(int durationMinutes) {
+    return 'Corre $durationMinutes min a un esfuerzo fácil y conversacional.';
+  }
+
+  @override
+  String coachCueEasyWithStrides(int strideReps, int strideSeconds) {
+    return 'Corre suave y luego añade $strideReps × $strideSeconds segundos de progresivos relajados.';
+  }
+
+  @override
+  String coachCueRecovery(int durationMinutes) {
+    return 'Mantén esta carrera de $durationMinutes min muy suave para asimilar el trabajo.';
+  }
+
+  @override
+  String coachCueLongRun(int durationMinutes) {
+    return 'Mantén un esfuerzo paciente y sostenible durante $durationMinutes minutos.';
+  }
+
+  @override
+  String coachCueShortLongRun(int durationMinutes) {
+    return 'Limita esta carrera larga reducida a $durationMinutes minutos y termina fresco.';
+  }
+
+  @override
+  String coachCueProgression(int durationMinutes) {
+    return 'Aumenta gradualmente durante $durationMinutes minutos; termina más fuerte, no forzado.';
+  }
+
+  @override
+  String coachCueTempo(int durationMinutes) {
+    return 'Mantén un ritmo controlado y exigente, pero cómodo, durante $durationMinutes minutos.';
+  }
+
+  @override
+  String coachCueThreshold(int durationMinutes) {
+    return 'Mantente fuerte y repetible durante $durationMinutes minutos cerca del umbral.';
+  }
+
+  @override
+  String coachCueIntervals(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  ) {
+    return '$intervalReps × $intervalRepDistanceMeters con $intervalRecoverySeconds s de recuperación suave. Mantén cada repetición controlada.';
+  }
+
+  @override
+  String coachCueHillRepeats(int intervalReps) {
+    return 'Haz $intervalReps repeticiones de cuesta con una técnica potente y controlada.';
+  }
+
+  @override
+  String coachCueFartlek(int durationMinutes) {
+    return 'Usa $durationMinutes minutos de cambios de ritmo suaves; recupérate bien entre cada cambio.';
+  }
+
+  @override
+  String coachCueRacePace(int durationMinutes) {
+    return 'Practica el ritmo de carrera durante $durationMinutes minutos y mantén la técnica relajada.';
+  }
+
+  @override
+  String coachCueSharpener(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  ) {
+    return '$intervalReps × $intervalRepDistanceMeters para activar las piernas; toma $intervalRecoverySeconds s de recuperación suave.';
+  }
+
+  @override
+  String get coachCueClubRun =>
+      'Trata la salida del club como la sesión planificada de hoy y mantén el esfuerzo adecuado.';
+
+  @override
+  String get coachCueProtectedClubRun =>
+      'Mantén esta salida protegida del club dentro del esfuerzo planificado; no la conviertas en otro día duro.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionFiveK =>
+      'Empieza controlado el primer kilómetro y luego entra en tu esfuerzo de 5K.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionTenK =>
+      'Encuentra pronto un ritmo de 10K controlado; corre el último tercio con intención.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionHalfMarathon =>
+      'Corre los primeros kilómetros con paciencia y luego comprométete con tu ritmo de media maratón.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionMarathon =>
+      'Protege los primeros kilómetros, toma combustible según el plan y deja que el esfuerzo de maratón crezca al final.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionOther =>
+      'Empieza controlado, encuentra tu ritmo y termina con tu esfuerzo sostenible más fuerte.';
+
+  @override
+  String raceGuidanceWarmupFiveK(int warmupMinutes) {
+    return 'Calienta durante $warmupMinutes min: trote suave, ejercicios técnicos y luego algunos progresivos relajados.';
+  }
+
+  @override
+  String raceGuidanceWarmupTenK(int warmupMinutes) {
+    return 'Calienta durante $warmupMinutes min: trote suave y progresivos ligeros para sentirte listo.';
+  }
+
+  @override
+  String raceGuidanceWarmupHalfMarathon(int warmupMinutes) {
+    return 'Calienta durante $warmupMinutes min: movimiento suave, movilidad y algunos cambios cortos.';
+  }
+
+  @override
+  String raceGuidanceWarmupMarathon(int warmupMinutes) {
+    return 'Calienta durante $warmupMinutes min: mantente suave y guarda energía para la carrera.';
+  }
+
+  @override
+  String raceGuidanceWarmupOther(int warmupMinutes) {
+    return 'Calienta durante $warmupMinutes min: movimiento suave y algunos cambios controlados.';
+  }
+
+  @override
+  String raceGuidanceTargetTime(
+    String primaryTargetSec,
+    String stretchTargetSec,
+  ) {
+    return 'Apunta a $primaryTargetSec; $stretchTargetSec es tu objetivo ambicioso.';
+  }
+
+  @override
+  String raceGuidanceTargetTimePrimaryOnly(String primaryTargetSec) {
+    return 'Apunta a $primaryTargetSec.';
+  }
+
+  @override
+  String get raceGuidanceTargetByEffort =>
+      'Corre por esfuerzo: controlado al inicio, constante en el medio y más fuerte al final.';
+
+  @override
+  String get raceGuidanceSplitEven =>
+      'Busca un esfuerzo y unos parciales uniformes. Guarda algo para el tramo final.';
+
+  @override
+  String get raceGuidanceSplitRolling =>
+      'Corre las subidas por esfuerzo, recupérate con suavidad en las bajadas y no persigas el ritmo.';
+
+  @override
+  String get raceGuidanceSplitHilly =>
+      'Ten paciencia en las subidas, usa las bajadas con control y compite por esfuerzo.';
+
+  @override
+  String get raceGuidanceSplitByEffort =>
+      'Corre por esfuerzo: controlado al inicio, constante en el medio y más fuerte al final.';
+
+  @override
+  String get raceGuidanceWhenToPressFiveK =>
+      'Empieza a apretar después de la mitad si tu técnica y respiración siguen controladas.';
+
+  @override
+  String get raceGuidanceWhenToPressTenK =>
+      'Evalúate a mitad de carrera y aprieta en el último tercio si puedes mantener la calma.';
+
+  @override
+  String get raceGuidanceWhenToPressHalfMarathon =>
+      'Espera hasta los últimos 5 km para apretar, salvo que el esfuerzo sea claramente sostenible.';
+
+  @override
+  String get raceGuidanceWhenToPressMarathon =>
+      'Ten paciencia hasta el final; aprieta solo después de tomar combustible y mantener el esfuerzo bajo control.';
+
+  @override
+  String get raceGuidanceWhenToPressOther =>
+      'Aprieta solo cuando tu técnica sea estable y el esfuerzo siga siendo sostenible.';
+
+  @override
+  String get raceGuidanceWhatToAvoidFiveK =>
+      'Evita salir demasiado rápido o responder a cada cambio de ritmo temprano.';
+
+  @override
+  String get raceGuidanceWhatToAvoidTenK =>
+      'Evita forzar el ritmo en los primeros kilómetros; controla el esfuerzo inicial.';
+
+  @override
+  String get raceGuidanceWhatToAvoidHalfMarathon =>
+      'Evita perseguir el ritmo en las subidas o gastar energía antes del último tercio.';
+
+  @override
+  String get raceGuidanceWhatToAvoidMarathon =>
+      'Evita los cambios tempranos, saltarte el combustible o intentar ganar tiempo de más.';
+
+  @override
+  String get raceGuidanceWhatToAvoidOther =>
+      'Evita los cambios tempranos y cualquier esfuerzo que no puedas sostener hasta el final.';
+
+  @override
+  String get raceGuidanceCoachingNotesFiveK =>
+      'Confía en tu velocidad: relájate al inicio y usa tu cambio final cuando importe.';
+
+  @override
+  String get raceGuidanceCoachingNotesTenK =>
+      'Mantén el ritmo simple: controlado al inicio, comprometido al final.';
+
+  @override
+  String get raceGuidanceCoachingNotesHalfMarathon =>
+      'Ten paciencia, toma combustible con calma y deja que tu ritmo resistente te lleve al final.';
+
+  @override
+  String get raceGuidanceCoachingNotesMarathon =>
+      'Respeta la distancia: toma combustible, ten paciencia y decide tarde.';
+
+  @override
+  String get raceGuidanceCoachingNotesOther =>
+      'Confía en el plan, mantén la calma y ajusta solo a lo que te dé el recorrido.';
+
+  @override
+  String get raceGuidanceSleepNotes =>
+      'Prioriza una rutina tranquila y una noche completa de sueño antes del día de carrera.';
+
+  @override
+  String get raceGuidanceFuelingFiveK =>
+      'Aliméntate como de costumbre antes de salir; no necesitas combustible durante la carrera.';
+
+  @override
+  String get raceGuidanceFuelingTenK =>
+      'Aliméntate como de costumbre antes de salir y elige una comida previa familiar.';
+
+  @override
+  String raceGuidanceFuelingHalfMarathon(int fuelingIntervalMinutes) {
+    return 'Toma combustible cada $fuelingIntervalMinutes min y usa el plan que has practicado.';
+  }
+
+  @override
+  String raceGuidanceFuelingMarathon(int fuelingIntervalMinutes) {
+    return 'Empieza a tomar combustible pronto y luego cada $fuelingIntervalMinutes min.';
+  }
+
+  @override
+  String raceGuidanceFuelingOther(int fuelingIntervalMinutes) {
+    return 'Toma combustible cada $fuelingIntervalMinutes min si así lo pide tu plan de carrera practicado.';
+  }
+
+  @override
+  String get raceGuidanceHydrationFlat =>
+      'Bebe según la sed y toma pequeños sorbos regulares en los puntos de avituallamiento.';
+
+  @override
+  String get raceGuidanceHydrationRolling =>
+      'Toma pequeños sorbos con regularidad, especialmente antes de las subidas largas.';
+
+  @override
+  String get raceGuidanceHydrationHilly =>
+      'Bebe pronto y con regularidad; las subidas pueden agravar la deshidratación.';
+
+  @override
+  String get raceGuidanceHydrationUnknown =>
+      'Usa el plan de hidratación que has practicado y ajústalo a las condiciones.';
+
+  @override
+  String get raceGuidanceTaperFiveK =>
+      'Mantén la descarga ligera: carreras cortas y suaves, progresivos relajados y mucho sueño.';
+
+  @override
+  String get raceGuidanceTaperTenK =>
+      'Reduce el volumen, conserva un poco de ritmo y llega con ganas de competir.';
+
+  @override
+  String get raceGuidanceTaperHalfMarathon =>
+      'Protege las piernas frescas: reduce el volumen, mantén rutinas tranquilas y prioriza el sueño.';
+
+  @override
+  String get raceGuidanceTaperMarathon =>
+      'Mantén una descarga conservadora: protege el sueño, come bien y evita fatiga extra.';
+
+  @override
+  String get raceGuidanceTaperOther =>
+      'Reduce la fatiga innecesaria y simplifica las rutinas de la semana de carrera.';
+
+  @override
+  String get raceGuidanceWeatherCourseFlat =>
+      'Revisa el pronóstico, vístete para las condiciones y usa el recorrido llano para mantener un esfuerzo estable.';
+
+  @override
+  String get raceGuidanceWeatherCourseRolling =>
+      'Revisa el pronóstico y deja que el esfuerzo, no el ritmo, guíe las colinas.';
+
+  @override
+  String get raceGuidanceWeatherCourseHilly =>
+      'Estudia las subidas y bajadas, y planifica el esfuerzo en lugar de perseguir el ritmo.';
+
+  @override
+  String get raceGuidanceWeatherCourseUnknown =>
+      'Revisa el pronóstico y los detalles del recorrido; luego ajusta el esfuerzo el día de carrera.';
 }

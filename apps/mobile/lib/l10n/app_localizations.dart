@@ -9254,6 +9254,465 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'; '**
   String get changeScheduleComparisonSessionListSeparator;
+
+  /// No description provided for @canonicalCopyTimeHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h'**
+  String canonicalCopyTimeHours(int hours);
+
+  /// No description provided for @canonicalCopyTimeHoursMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String canonicalCopyTimeHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @canonicalCopyTimeHoursMinutesSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min {seconds} s'**
+  String canonicalCopyTimeHoursMinutesSeconds(
+    int hours,
+    int minutes,
+    int seconds,
+  );
+
+  /// No description provided for @canonicalCopyTimeMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String canonicalCopyTimeMinutes(int minutes);
+
+  /// No description provided for @canonicalCopyTimeMinutesSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min {seconds} s'**
+  String canonicalCopyTimeMinutesSeconds(int minutes, int seconds);
+
+  /// No description provided for @canonicalCopyTimeSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String canonicalCopyTimeSeconds(int seconds);
+
+  /// No description provided for @coachCueRestDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest today. Let recovery do its work.'**
+  String get coachCueRestDay;
+
+  /// No description provided for @coachCueCrossTraining.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep cross-training light and leave your legs fresh.'**
+  String get coachCueCrossTraining;
+
+  /// No description provided for @coachCueEasy.
+  ///
+  /// In en, this message translates to:
+  /// **'Run {durationMinutes} min at an easy, conversational effort.'**
+  String coachCueEasy(int durationMinutes);
+
+  /// No description provided for @coachCueEasyWithStrides.
+  ///
+  /// In en, this message translates to:
+  /// **'Run easy, then add {strideReps} × {strideSeconds}-second relaxed strides.'**
+  String coachCueEasyWithStrides(int strideReps, int strideSeconds);
+
+  /// No description provided for @coachCueRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this {durationMinutes}-minute run very easy to absorb the work.'**
+  String coachCueRecovery(int durationMinutes);
+
+  /// No description provided for @coachCueLongRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle in for {durationMinutes} minutes at a patient, sustainable effort.'**
+  String coachCueLongRun(int durationMinutes);
+
+  /// No description provided for @coachCueShortLongRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this shortened long run to {durationMinutes} minutes and finish fresh.'**
+  String coachCueShortLongRun(int durationMinutes);
+
+  /// No description provided for @coachCueProgression.
+  ///
+  /// In en, this message translates to:
+  /// **'Build gradually across {durationMinutes} minutes; finish stronger, not strained.'**
+  String coachCueProgression(int durationMinutes);
+
+  /// No description provided for @coachCueTempo.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold a controlled, comfortably hard rhythm for {durationMinutes} minutes.'**
+  String coachCueTempo(int durationMinutes);
+
+  /// No description provided for @coachCueThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay strong and repeatable for {durationMinutes} minutes around threshold effort.'**
+  String coachCueThreshold(int durationMinutes);
+
+  /// No description provided for @coachCueIntervals.
+  ///
+  /// In en, this message translates to:
+  /// **'{intervalReps} × {intervalRepDistanceMeters} with {intervalRecoverySeconds} s easy recovery. Keep each rep controlled.'**
+  String coachCueIntervals(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  );
+
+  /// No description provided for @coachCueHillRepeats.
+  ///
+  /// In en, this message translates to:
+  /// **'Run {intervalReps} hill repeats with powerful, controlled form.'**
+  String coachCueHillRepeats(int intervalReps);
+
+  /// No description provided for @coachCueFartlek.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {durationMinutes} minutes of smooth surges; recover fully between changes of pace.'**
+  String coachCueFartlek(int durationMinutes);
+
+  /// No description provided for @coachCueRacePace.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice race rhythm for {durationMinutes} minutes while keeping form relaxed.'**
+  String coachCueRacePace(int durationMinutes);
+
+  /// No description provided for @coachCueSharpener.
+  ///
+  /// In en, this message translates to:
+  /// **'{intervalReps} × {intervalRepDistanceMeters} to sharpen the legs; take {intervalRecoverySeconds} s easy recovery.'**
+  String coachCueSharpener(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  );
+
+  /// No description provided for @coachCueClubRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat the club run as today’s planned session and keep the effort appropriate.'**
+  String get coachCueClubRun;
+
+  /// No description provided for @coachCueProtectedClubRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this protected club run within its planned effort; do not turn it into an extra hard day.'**
+  String get coachCueProtectedClubRun;
+
+  /// No description provided for @raceGuidanceRaceDayExecutionFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Start controlled for the first kilometer, then build into your 5K effort.'**
+  String get raceGuidanceRaceDayExecutionFiveK;
+
+  /// No description provided for @raceGuidanceRaceDayExecutionTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle into controlled 10K rhythm early; race the final third with intent.'**
+  String get raceGuidanceRaceDayExecutionTenK;
+
+  /// No description provided for @raceGuidanceRaceDayExecutionHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the opening miles patiently, then commit to your half-marathon rhythm.'**
+  String get raceGuidanceRaceDayExecutionHalfMarathon;
+
+  /// No description provided for @raceGuidanceRaceDayExecutionMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Protect the early miles, fuel on schedule, and let your marathon effort build late.'**
+  String get raceGuidanceRaceDayExecutionMarathon;
+
+  /// No description provided for @raceGuidanceRaceDayExecutionOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Start controlled, settle into rhythm, and finish with your strongest sustainable effort.'**
+  String get raceGuidanceRaceDayExecutionOther;
+
+  /// No description provided for @raceGuidanceWarmupFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm up for {warmupMinutes} min: easy jog, drills, then a few relaxed strides.'**
+  String raceGuidanceWarmupFiveK(int warmupMinutes);
+
+  /// No description provided for @raceGuidanceWarmupTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm up for {warmupMinutes} min: easy jog and light strides to feel ready.'**
+  String raceGuidanceWarmupTenK(int warmupMinutes);
+
+  /// No description provided for @raceGuidanceWarmupHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm up for {warmupMinutes} min: easy movement, mobility, and a few short pickups.'**
+  String raceGuidanceWarmupHalfMarathon(int warmupMinutes);
+
+  /// No description provided for @raceGuidanceWarmupMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm up for {warmupMinutes} min: stay easy and save energy for the race.'**
+  String raceGuidanceWarmupMarathon(int warmupMinutes);
+
+  /// No description provided for @raceGuidanceWarmupOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm up for {warmupMinutes} min: easy movement and a few controlled pickups.'**
+  String raceGuidanceWarmupOther(int warmupMinutes);
+
+  /// No description provided for @raceGuidanceTargetTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Aim for {primaryTargetSec}; {stretchTargetSec} is your stretch target.'**
+  String raceGuidanceTargetTime(
+    String primaryTargetSec,
+    String stretchTargetSec,
+  );
+
+  /// No description provided for @raceGuidanceTargetTimePrimaryOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Aim for {primaryTargetSec}.'**
+  String raceGuidanceTargetTimePrimaryOnly(String primaryTargetSec);
+
+  /// No description provided for @raceGuidanceTargetByEffort.
+  ///
+  /// In en, this message translates to:
+  /// **'Race by effort: controlled early, steady through the middle, and stronger late.'**
+  String get raceGuidanceTargetByEffort;
+
+  /// No description provided for @raceGuidanceSplitEven.
+  ///
+  /// In en, this message translates to:
+  /// **'Aim for even effort and even splits. Save a little for the last segment.'**
+  String get raceGuidanceSplitEven;
+
+  /// No description provided for @raceGuidanceSplitRolling.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the climbs by effort, recover smoothly on descents, and avoid chasing pace.'**
+  String get raceGuidanceSplitRolling;
+
+  /// No description provided for @raceGuidanceSplitHilly.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay patient uphill, use the descents with control, and race by effort.'**
+  String get raceGuidanceSplitHilly;
+
+  /// No description provided for @raceGuidanceSplitByEffort.
+  ///
+  /// In en, this message translates to:
+  /// **'Run by effort: controlled early, steady through the middle, and stronger late.'**
+  String get raceGuidanceSplitByEffort;
+
+  /// No description provided for @raceGuidanceWhenToPressFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Begin to press after halfway if your form and breathing remain controlled.'**
+  String get raceGuidanceWhenToPressFiveK;
+
+  /// No description provided for @raceGuidanceWhenToPressTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Assess at halfway, then press from the final third if you can stay composed.'**
+  String get raceGuidanceWhenToPressTenK;
+
+  /// No description provided for @raceGuidanceWhenToPressHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait until the final 5 km before pressing, unless effort is clearly sustainable.'**
+  String get raceGuidanceWhenToPressHalfMarathon;
+
+  /// No description provided for @raceGuidanceWhenToPressMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay patient until late; only press after fueling and effort both remain under control.'**
+  String get raceGuidanceWhenToPressMarathon;
+
+  /// No description provided for @raceGuidanceWhenToPressOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Press only when your form is stable and the effort remains sustainable.'**
+  String get raceGuidanceWhenToPressOther;
+
+  /// No description provided for @raceGuidanceWhatToAvoidFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid going out too fast or responding to every early surge.'**
+  String get raceGuidanceWhatToAvoidFiveK;
+
+  /// No description provided for @raceGuidanceWhatToAvoidTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid forcing pace in the opening kilometers; keep early effort controlled.'**
+  String get raceGuidanceWhatToAvoidTenK;
+
+  /// No description provided for @raceGuidanceWhatToAvoidHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid chasing pace on hills or spending energy before the final third.'**
+  String get raceGuidanceWhatToAvoidHalfMarathon;
+
+  /// No description provided for @raceGuidanceWhatToAvoidMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid surging early, skipping fuel, or trying to bank time.'**
+  String get raceGuidanceWhatToAvoidMarathon;
+
+  /// No description provided for @raceGuidanceWhatToAvoidOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid early surges and any effort you cannot sustain to the finish.'**
+  String get raceGuidanceWhatToAvoidOther;
+
+  /// No description provided for @raceGuidanceCoachingNotesFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust your speed: stay relaxed early and use your kick when it matters.'**
+  String get raceGuidanceCoachingNotesFiveK;
+
+  /// No description provided for @raceGuidanceCoachingNotesTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your rhythm simple: controlled early, committed late.'**
+  String get raceGuidanceCoachingNotesTenK;
+
+  /// No description provided for @raceGuidanceCoachingNotesHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Be patient, fuel calmly, and let your durable rhythm carry you late.'**
+  String get raceGuidanceCoachingNotesHalfMarathon;
+
+  /// No description provided for @raceGuidanceCoachingNotesMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Respect the distance: fuel, stay patient, and make decisions late.'**
+  String get raceGuidanceCoachingNotesMarathon;
+
+  /// No description provided for @raceGuidanceCoachingNotesOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust the plan, stay composed, and adjust only for what the course gives you.'**
+  String get raceGuidanceCoachingNotesOther;
+
+  /// No description provided for @raceGuidanceSleepNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Prioritize a calm routine and a full night of sleep before race day.'**
+  String get raceGuidanceSleepNotes;
+
+  /// No description provided for @raceGuidanceFuelingFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Fuel normally before the start; no mid-race fueling is needed.'**
+  String get raceGuidanceFuelingFiveK;
+
+  /// No description provided for @raceGuidanceFuelingTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Fuel normally before the start; focus on a familiar pre-race meal.'**
+  String get raceGuidanceFuelingTenK;
+
+  /// No description provided for @raceGuidanceFuelingHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Take fuel every {fuelingIntervalMinutes} min and use the plan you practiced.'**
+  String raceGuidanceFuelingHalfMarathon(int fuelingIntervalMinutes);
+
+  /// No description provided for @raceGuidanceFuelingMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Begin fueling early, then take fuel every {fuelingIntervalMinutes} min.'**
+  String raceGuidanceFuelingMarathon(int fuelingIntervalMinutes);
+
+  /// No description provided for @raceGuidanceFuelingOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Take fuel every {fuelingIntervalMinutes} min if your practiced race plan calls for it.'**
+  String raceGuidanceFuelingOther(int fuelingIntervalMinutes);
+
+  /// No description provided for @raceGuidanceHydrationFlat.
+  ///
+  /// In en, this message translates to:
+  /// **'Sip to thirst and take regular small drinks at aid stations.'**
+  String get raceGuidanceHydrationFlat;
+
+  /// No description provided for @raceGuidanceHydrationRolling.
+  ///
+  /// In en, this message translates to:
+  /// **'Take small drinks consistently, especially before longer climbs.'**
+  String get raceGuidanceHydrationRolling;
+
+  /// No description provided for @raceGuidanceHydrationHilly.
+  ///
+  /// In en, this message translates to:
+  /// **'Drink early and consistently; climbs can make dehydration feel worse.'**
+  String get raceGuidanceHydrationHilly;
+
+  /// No description provided for @raceGuidanceHydrationUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your practiced hydration plan and adjust for conditions.'**
+  String get raceGuidanceHydrationUnknown;
+
+  /// No description provided for @raceGuidanceTaperFiveK.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the taper light: short easy runs, relaxed strides, and plenty of sleep.'**
+  String get raceGuidanceTaperFiveK;
+
+  /// No description provided for @raceGuidanceTaperTenK.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce volume, keep a little rhythm, and arrive eager to race.'**
+  String get raceGuidanceTaperTenK;
+
+  /// No description provided for @raceGuidanceTaperHalfMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Protect fresh legs: reduce volume, keep routines calm, and prioritize sleep.'**
+  String get raceGuidanceTaperHalfMarathon;
+
+  /// No description provided for @raceGuidanceTaperMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the taper conservative: protect sleep, fuel well, and avoid extra fatigue.'**
+  String get raceGuidanceTaperMarathon;
+
+  /// No description provided for @raceGuidanceTaperOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce unnecessary fatigue and keep race-week routines simple.'**
+  String get raceGuidanceTaperOther;
+
+  /// No description provided for @raceGuidanceWeatherCourseFlat.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the forecast, dress for the conditions, and use the flat course to hold steady effort.'**
+  String get raceGuidanceWeatherCourseFlat;
+
+  /// No description provided for @raceGuidanceWeatherCourseRolling.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the forecast and let effort—not pace—guide the hills.'**
+  String get raceGuidanceWeatherCourseRolling;
+
+  /// No description provided for @raceGuidanceWeatherCourseHilly.
+  ///
+  /// In en, this message translates to:
+  /// **'Study the climbs and descents, then plan effort rather than chasing pace.'**
+  String get raceGuidanceWeatherCourseHilly;
+
+  /// No description provided for @raceGuidanceWeatherCourseUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the forecast and course details, then adjust effort on race day.'**
+  String get raceGuidanceWeatherCourseUnknown;
 }
 
 class _AppLocalizationsDelegate
