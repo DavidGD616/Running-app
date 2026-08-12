@@ -172,6 +172,7 @@ Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   assert.deepEqual(
     Object.keys(parsed.professionalPlanInput?.schedule ?? {}).sort(),
     [
+      "clubRuns",
       "longRunDay",
       "preferredTimeOfDay",
       "trainingDays",
@@ -204,6 +205,85 @@ Deno.test("GeneratePlanRequestSchema accepts schedule.planStartDate in YYYY-MM-D
     parsed.professionalPlanInput?.schedule?.planStartDate,
     "2026-06-08",
   );
+});
+
+Deno.test("GeneratePlanRequestSchema preserves protected and flexible club runs", () => {
+  const parsed = GeneratePlanRequestSchema.parse({
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule: {
+        ...professionalPlanInputStrava.schedule,
+        clubRuns: [
+          {
+            name: "Wednesday club",
+            days: ["day_wed"],
+            distanceKm: 12,
+            isProtected: true,
+            effort: "workout",
+          },
+          {
+            days: ["day_sat", "day_sun"],
+            distanceKm: 6.5,
+            isProtected: false,
+            effort: "easy_social",
+          },
+        ],
+      },
+    },
+  });
+
+  assert.deepEqual(parsed.professionalPlanInput?.schedule.clubRuns, [
+    {
+      name: "Wednesday club",
+      days: ["day_wed"],
+      distanceKm: 12,
+      isProtected: true,
+      effort: "workout",
+    },
+    {
+      days: ["day_sat", "day_sun"],
+      distanceKm: 6.5,
+      isProtected: false,
+      effort: "easy_social",
+    },
+  ]);
+});
+
+Deno.test("GeneratePlanRequestSchema rejects malformed club-run commitments", () => {
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        schedule: {
+          ...professionalPlanInputStrava.schedule,
+          clubRuns: [{
+            days: [],
+            distanceKm: 0,
+            isProtected: true,
+            effort: "workout",
+          }],
+        },
+      },
+    });
+  }, /days|distanceKm/i);
+
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        schedule: {
+          ...professionalPlanInputStrava.schedule,
+          clubRuns: [{
+            days: ["day_wed"],
+            distanceKm: 8,
+            isProtected: true,
+            effort: "steady",
+            arbitraryCoachCopy: "do not accept me",
+          }],
+        },
+      },
+    });
+  }, /arbitraryCoachCopy|unrecognized/i);
 });
 
 Deno.test("GeneratePlanRequestSchema rejects unknown schedule fields", () => {

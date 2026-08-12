@@ -12,6 +12,26 @@ const WeekdaySchema = z.enum([
   "day_sat",
 ]);
 
+const ClubRunEffortSchema = z.enum([
+  "easy_social",
+  "steady",
+  "workout",
+  "varies",
+]);
+
+/**
+ * A club-run commitment is runner-provided schedule data, never coach copy.
+ * Keep its optional name opaque so generation can preserve the commitment
+ * without interpreting or localizing user-entered text.
+ */
+const ClubRunCommitmentSchema = z.object({
+  name: z.string().optional(),
+  days: z.array(WeekdaySchema).min(1),
+  distanceKm: z.number().positive(),
+  isProtected: z.boolean().default(false),
+  effort: ClubRunEffortSchema,
+}).strict();
+
 const TimeSlotSchema = z.enum([
   "time_20_min",
   "time_30_min",
@@ -280,6 +300,9 @@ const ScheduleProfileSchema = z.object({
   longRunDay: WeekdaySchema,
   weekdayTime: TimeSlotSchema,
   weekendTime: TimeSlotSchema,
+  // Defaulting preserves backward compatibility for plans generated before
+  // club-run commitments were part of the request contract.
+  clubRuns: z.array(ClubRunCommitmentSchema).default([]),
   preferredTimeOfDay: PreferredTimeOfDaySchema.optional(),
   planStartDate: z.string().refine(isCalendarDateOnly, {
     message: "schedule.planStartDate must be a valid YYYY-MM-DD date.",
