@@ -140,6 +140,12 @@ Deno.test("source resolution always prefers accepted target over manual and Stra
     acceptedRaceTarget: {
       distanceKm: 10,
       primaryTimeMs: 2_400_000,
+      evidence: [{
+        metric: "race_target_observed_performance",
+        date: "2026-06-01",
+        value: 1,
+        unit: "performance",
+      }],
     },
     manualFitness: {
       benchmark: "benchmark_10k",
@@ -158,6 +164,44 @@ Deno.test("source resolution always prefers accepted target over manual and Stra
     inputTimeSec: 2_400,
     wasProjectedToGoalDistance: false,
   });
+});
+
+Deno.test("unsupported accepted targets fall through to manual then Strava evidence", () => {
+  const manualFallback = resolveFitnessPerformance({
+    goal: { race: "race_10k" },
+    acceptedRaceTarget: {
+      distanceKm: 10,
+      primaryTimeMs: 2_100_000,
+      evidence: [],
+    },
+    manualFitness: {
+      benchmark: "benchmark_10k",
+      benchmarkTimeMs: 2_700_000,
+    },
+    stravaCoachingProfile: {
+      raceTargets: [{ distanceKm: 10, primaryTimeSec: 2_400 }],
+    },
+  });
+
+  assert.ok(manualFallback != null);
+  assert.equal(manualFallback.source, "manualBenchmark");
+  assert.equal(manualFallback.timeSec, 2_700);
+
+  const stravaFallback = resolveFitnessPerformance({
+    goal: { race: "race_10k" },
+    acceptedRaceTarget: {
+      distanceKm: 10,
+      primaryTimeMs: 2_100_000,
+      evidence: [{ metric: "", date: "", value: 0, unit: "" }],
+    },
+    stravaCoachingProfile: {
+      raceTargets: [{ distanceKm: 10, primaryTimeSec: 2_400 }],
+    },
+  });
+
+  assert.ok(stravaFallback != null);
+  assert.equal(stravaFallback.source, "stravaBestEffort");
+  assert.equal(stravaFallback.timeSec, 2_400);
 });
 
 Deno.test("manual fallback projects a benchmark to the declared goal with Riegel 1.06", () => {
@@ -208,7 +252,16 @@ Deno.test("Strava race targets and raw best efforts are deterministic final fall
 
 Deno.test("an explicit no-pace-evidence signal emits effort-only pace zones", () => {
   const model = buildFitnessModel({
-    acceptedRaceTarget: { distanceKm: 10, primaryTimeMs: 2_700_000 },
+    acceptedRaceTarget: {
+      distanceKm: 10,
+      primaryTimeMs: 2_700_000,
+      evidence: [{
+        metric: "race_target_observed_performance",
+        date: "2026-06-01",
+        value: 1,
+        unit: "performance",
+      }],
+    },
     stravaCoachingProfile: { hasPaceEvidence: false },
   });
 
@@ -284,7 +337,16 @@ Deno.test("observed Strava zones clamp VDOT ranges without mutating input", () =
 
 Deno.test("buildFitnessModel clamps observed zones by default and can opt out", () => {
   const profileData = {
-    acceptedRaceTarget: { distanceKm: 10, primaryTimeMs: 2_700_000 },
+    acceptedRaceTarget: {
+      distanceKm: 10,
+      primaryTimeMs: 2_700_000,
+      evidence: [{
+        metric: "race_target_observed_performance",
+        date: "2026-06-01",
+        value: 1,
+        unit: "performance",
+      }],
+    },
     stravaCoachingProfile: {
       hasPaceEvidence: true,
       paceZones: {

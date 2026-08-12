@@ -281,12 +281,17 @@ export function resolveFitnessPerformance(
     resolveStravaBestEffortPerformance(profileData);
 }
 
-/** Resolve a top-level accepted race target, if it has valid distance and time. */
+/**
+ * Resolve a top-level accepted race target only when it is backed by a
+ * canonical evidence point. An arbitrary target time is a goal preference,
+ * not a fitness performance, so it must fall through to measured manual or
+ * Strava evidence instead.
+ */
 export function resolveAcceptedRaceTargetPerformance(
   profileData: Record<string, unknown>,
 ): ResolvedFitnessPerformance | null {
   const target = recordAtPath(profileData, ["acceptedRaceTarget"]);
-  if (target == null) return null;
+  if (target == null || !hasMeaningfulEvidence(target.evidence)) return null;
 
   const distanceKm = positiveNumber(target.distanceKm);
   const timeSec = secondsFromRecord(target, {
@@ -799,6 +804,20 @@ function metresToKilometres(value: unknown): number | null {
 function normalizedKey(value: unknown): string | null {
   if (typeof value !== "string") return null;
   return value.trim().toLowerCase().replace(/[\s-]/gu, "_");
+}
+
+function hasMeaningfulEvidence(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+
+  return value.some((entry) => {
+    if (!isRecord(entry)) return false;
+
+    const metric = typeof entry.metric === "string" ? entry.metric.trim() : "";
+    const date = typeof entry.date === "string" ? entry.date.trim() : "";
+    const unit = typeof entry.unit === "string" ? entry.unit.trim() : "";
+    return metric.length > 0 && date.length > 0 && unit.length > 0 &&
+      positiveNumber(entry.value) != null;
+  });
 }
 
 function clamp(value: number, minimum: number | null, maximum: number | null): number {
