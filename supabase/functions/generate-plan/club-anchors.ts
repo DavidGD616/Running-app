@@ -137,7 +137,10 @@ export function clubRunSemanticsForEffort(
     case "steady":
       return {
         anchorKind: "steady",
-        sessionTypeHint: "progressionRun",
+        // This is a single moderate club effort, not a three-part progression
+        // workout. Keeping its type easy preserves the runner's stated club
+        // commitment without consuming the plan's quality-volume budget.
+        sessionTypeHint: "easyRun",
         targetZoneHint: "steady",
         stressLevel: "moderate",
         isStressful: false,
@@ -163,7 +166,7 @@ export function clubRunSemanticsForEffort(
         // A variable club run is intentionally conservative, but it has the
         // same moderate, non-quality scheduling semantics as a steady run.
         anchorKind: "steady",
-        sessionTypeHint: "progressionRun",
+        sessionTypeHint: "easyRun",
         targetZoneHint: "steady",
         stressLevel: "moderate",
         isStressful: false,

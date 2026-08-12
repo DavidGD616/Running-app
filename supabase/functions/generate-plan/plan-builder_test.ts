@@ -284,7 +284,7 @@ Deno.test("protected club commitments override normal guardrails without changin
   assert.deepEqual(violations, []);
 });
 
-Deno.test("protected steady club runs retain their moderate progression semantics", () => {
+Deno.test("protected steady club runs retain a single moderate steady block", () => {
   const fixture = GOLDEN_PLAN_FIXTURES[0];
   const profile = structuredClone(fixture.profile);
   profile.schedule.clubRuns = [{
@@ -306,7 +306,7 @@ Deno.test("protected steady club runs retain their moderate progression semantic
 
   assert.ok(steadySessions.length > 0);
   for (const session of steadySessions) {
-    assert.equal(session.type, "progressionRun");
+    assert.equal(session.type, "easyRun");
     assert.equal(session.targetZone, "steady");
     assert.equal(session.isClubWorkout, false);
     assert.equal(session.countsTowardMaxStressDays, false);
