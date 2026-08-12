@@ -884,3 +884,8 @@ export const GeneratedPlanSchema = z.object({
   confidence: AcceptedConfidenceSchema.optional(),
   phaseStrategy: z.array(PhaseStrategySchema).optional(),
 }).strict();
+
+export type GeneratePlanRequest = z.infer<typeof GeneratePlanRequestSchema>;
+export type ProfessionalPlanInput = z.infer<typeof ProfessionalPlanInputSchema>;
+export type GeneratedSession = z.infer<typeof GeneratedSessionSchema>;
+export type GeneratedPlan = z.infer<typeof GeneratedPlanSchema>;
