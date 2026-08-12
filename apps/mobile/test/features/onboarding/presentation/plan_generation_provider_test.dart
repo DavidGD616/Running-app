@@ -190,6 +190,10 @@ RunnerProfileDraft _manualOnboardingDraft() {
 
 void main() {
   group('PlanGenerationNotifier', () {
+    test('uses a concise fifteen-second request timeout', () {
+      expect(planGenerationRequestTimeout, const Duration(seconds: 15));
+    });
+
     test(
       'serializes professionalPlanInput in generate-plan request body when provided',
       () async {

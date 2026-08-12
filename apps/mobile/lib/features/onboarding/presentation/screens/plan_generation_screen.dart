@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -17,6 +18,54 @@ import '../../domain/models/professional_plan_input.dart';
 import '../plan_generation_provider.dart';
 
 enum PlanGenerationFlowMode { onboarding, editGoal, newGoal }
+
+const _planGenerationLoadingDuration = Duration(seconds: 12);
+const _planGenerationLoadingCeiling = 0.92;
+
+/// A deterministic, bounded frame for the short plan-generation wait state.
+///
+/// The progress indicator intentionally stops before 100%. Only a successful
+/// generation response may complete it, which avoids implying that work is
+/// still advancing while the request is about to time out.
+class PlanGenerationLoadingFrame {
+  const PlanGenerationLoadingFrame({
+    required this.progress,
+    required this.messageIndex,
+  });
+
+  final double progress;
+  final int messageIndex;
+}
+
+/// Maps elapsed loading time to the eight existing localized status messages.
+///
+/// The legacy message that promised a minute is deliberately not used because
+/// the request is now budgeted for 15 seconds.
+PlanGenerationLoadingFrame planGenerationLoadingFrame(Duration elapsed) {
+  final totalSeconds = _planGenerationLoadingDuration.inSeconds;
+  final elapsedSeconds = elapsed.inSeconds;
+  final boundedSeconds = elapsedSeconds < 0
+      ? 0
+      : elapsedSeconds > totalSeconds
+      ? totalSeconds
+      : elapsedSeconds;
+
+  final messageIndex = switch (boundedSeconds) {
+    < 2 => 0,
+    < 4 => 1,
+    < 6 => 2,
+    < 8 => 3,
+    < 10 => 4,
+    < 11 => 5,
+    < 12 => 6,
+    _ => 7,
+  };
+
+  return PlanGenerationLoadingFrame(
+    progress: _planGenerationLoadingCeiling * boundedSeconds / totalSeconds,
+    messageIndex: messageIndex,
+  );
+}
 
 class PlanGenerationScreen extends ConsumerStatefulWidget {
   const PlanGenerationScreen({
@@ -50,8 +99,7 @@ class _PlanGenerationScreenState extends ConsumerState<PlanGenerationScreen>
     l10n.planGenerationMsg5,
   ];
 
-  List<String> _getPhase2Messages(AppLocalizations l10n) => [
-    l10n.planGenerationMsg6,
+  List<String> _getFinishingMessages(AppLocalizations l10n) => [
     l10n.planGenerationMsg7,
     l10n.planGenerationMsg8,
     l10n.planGenerationMsg9,
@@ -121,34 +169,41 @@ class _PlanGenerationScreenState extends ConsumerState<PlanGenerationScreen>
         );
   }
 
-  void _startAnimation() {
+  bool _startAnimation() {
     _timer?.cancel();
+    if (ref.read(planGenerationProvider) is! PlanGenerationLoading) {
+      _pulseController.stop();
+      return false;
+    }
     _elapsedSeconds = 0;
+    final initialFrame = planGenerationLoadingFrame(Duration.zero);
+    if (mounted) {
+      setState(() {
+        _progress = initialFrame.progress;
+        _messageIndex = initialFrame.messageIndex;
+      });
+    }
+
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) return;
-      _elapsedSeconds++;
-
-      double newProgress;
-      int newMessageIndex;
-
-      if (_elapsedSeconds <= 10) {
-        // Phase 1: fast progress 0% → 40% over 10s
-        newProgress = _elapsedSeconds / 10.0 * 0.40;
-        newMessageIndex = ((_elapsedSeconds - 1) ~/ 2).clamp(0, 4);
-      } else {
-        // Phase 2: slow crawl 40% → 92% over the expected long-tail wait.
-        final secondsIntoPhase2 = _elapsedSeconds - 10;
-        final phase2Progress = (secondsIntoPhase2 / 110).clamp(0.0, 1.0);
-        newProgress = 0.40 + phase2Progress * 0.52;
-        // Phase 2 messages cycle every 4s, 4 messages total
-        newMessageIndex = 5 + ((_elapsedSeconds - 11) ~/ 4) % 4;
+      if (!mounted) {
+        timer.cancel();
+        return;
       }
+      _elapsedSeconds++;
+      final frame = planGenerationLoadingFrame(
+        Duration(seconds: _elapsedSeconds),
+      );
 
       setState(() {
-        _progress = newProgress;
-        _messageIndex = newMessageIndex;
+        _progress = frame.progress;
+        _messageIndex = frame.messageIndex;
       });
+
+      if (_elapsedSeconds >= _planGenerationLoadingDuration.inSeconds) {
+        timer.cancel();
+      }
     });
+    return true;
   }
 
   void _useStarterPlan() {
@@ -156,7 +211,7 @@ class _PlanGenerationScreenState extends ConsumerState<PlanGenerationScreen>
     context.go('$_nextRoute?starter=true');
   }
 
-  void _retry() {
+  Future<void> _retry() async {
     if (!mounted) return;
     setState(() {
       _showError = false;
@@ -164,9 +219,11 @@ class _PlanGenerationScreenState extends ConsumerState<PlanGenerationScreen>
       _messageIndex = 0;
       _progress = 0.0;
     });
-    _generatePlan();
-    _startAnimation();
-    _pulseController.repeat(reverse: true);
+    await _generatePlan();
+    if (!mounted) return;
+    if (_startAnimation()) {
+      _pulseController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -215,10 +272,10 @@ class _PlanGenerationScreenState extends ConsumerState<PlanGenerationScreen>
 
   Widget _buildLoadingState(AppLocalizations l10n) {
     final phase1Messages = _getPhase1Messages(l10n);
-    final phase2Messages = _getPhase2Messages(l10n);
+    final finishingMessages = _getFinishingMessages(l10n);
     final message = _messageIndex < 5
         ? phase1Messages[_messageIndex]
-        : phase2Messages[_messageIndex - 5];
+        : finishingMessages[_messageIndex - 5];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
