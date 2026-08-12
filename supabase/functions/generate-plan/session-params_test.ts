@@ -1,0 +1,226 @@
+import { strict as assert } from "node:assert";
+import { buildFitnessModel } from "./fitness-model.ts";
+import { GeneratedSessionSchema } from "./schema.ts";
+import {
+  buildSessionParameters,
+  type BuildSessionParametersInput,
+  qualityVolumeKmForSession,
+} from "./session-params.ts";
+
+function paceTargetSource() {
+  return buildFitnessModel({
+    manualFitness: {
+      benchmark: "benchmark_10k",
+      benchmarkTimeMs: 2_700_000,
+    },
+  });
+}
+
+function effortTargetSource() {
+  return buildFitnessModel({
+    acceptedRaceTarget: {
+      distanceKm: 10,
+      primaryTimeMs: 2_700_000,
+      evidence: [{
+        metric: "race_target_observed_performance",
+        date: "2026-06-01",
+        value: 1,
+        unit: "performance",
+      }],
+    },
+    stravaCoachingProfile: { hasPaceEvidence: false },
+  });
+}
+
+function baseInput(
+  overrides: Partial<BuildSessionParametersInput> = {},
+): BuildSessionParametersInput {
+  return {
+    raceType: "halfMarathon",
+    phase: "specific",
+    slot: "easy",
+    weeklyTargetKm: 50,
+    longRunCeilingKm: 22,
+    longRunShareMax: 0.3,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 2,
+    },
+    targetSource: paceTargetSource(),
+    runDays: 4,
+    ...overrides,
+  };
+}
+
+function schemaSession(
+  fields: ReturnType<typeof buildSessionParameters>,
+) {
+  return {
+    id: "generated-session",
+    date: "2026-09-14",
+    weekNumber: 1,
+    coachNote: null,
+    ...fields,
+  };
+}
+
+Deno.test("quality parameters use concrete structure and remain schema-valid", () => {
+  const session = buildSessionParameters(baseInput({
+    slot: "quality",
+    qualityIntent: "intervals",
+    allocatedDistanceKm: 8,
+  }));
+
+  assert.equal(session.type, "intervals");
+  assert.equal(session.targetZone, "interval");
+  assert.equal(session.distanceKm, 8);
+  assert.equal(session.warmUpMinutes, 15);
+  assert.equal(session.coolDownMinutes, 10);
+  assert.ok((session.intervalReps ?? 0) >= 2);
+  assert.ok((session.intervalRepDistanceMeters ?? 0) >= 100);
+  assert.equal(session.intervalRecoverySeconds, 90);
+  assert.equal(session.workoutTarget?.type, "pace");
+  assert.ok(session.workoutTarget?.paceMinSecPerKm != null);
+  assert.ok(session.workoutTarget?.paceMaxSecPerKm != null);
+  assert.equal(qualityVolumeKmForSession(session), 8);
+  assert.deepEqual(
+    GeneratedSessionSchema.parse(schemaSession(session)),
+    schemaSession(session),
+  );
+});
+
+Deno.test("quality budget is cumulative and the final unsafe slot becomes easy", () => {
+  const capped = buildSessionParameters(baseInput({
+    slot: "threshold",
+    allocatedDistanceKm: 10,
+    qualityVolumeUsedKm: 3,
+  }));
+
+  assert.equal(capped.type, "thresholdRun");
+  assert.equal(capped.distanceKm, 7);
+  assert.ok(
+    3 + qualityVolumeKmForSession(capped) <= 50 * 0.2,
+    "cumulative quality volume must not exceed 20% of the week",
+  );
+
+  const downgraded = buildSessionParameters(baseInput({
+    slot: "tempo",
+    allocatedDistanceKm: 8,
+    qualityVolumeUsedKm: 6,
+  }));
+  assert.equal(downgraded.type, "easyRun");
+  assert.equal(downgraded.targetZone, "easy");
+  assert.equal(downgraded.distanceKm, 8);
+  assert.equal(qualityVolumeKmForSession(downgraded), 0);
+  assert.equal(downgraded.warmUpMinutes, null);
+  assert.equal(downgraded.coolDownMinutes, null);
+
+  const countDowngraded = buildSessionParameters(baseInput({
+    slot: "quality",
+    qualityIntent: "racePace",
+    allocatedDistanceKm: 8,
+    qualitySessionsUsed: 2,
+  }));
+  assert.equal(countDowngraded.type, "easyRun");
+});
+
+Deno.test("effort fallback keeps both workout-target pace endpoints null", () => {
+  const session = buildSessionParameters(baseInput({
+    slot: "easy",
+    allocatedDistanceKm: 7,
+    targetSource: effortTargetSource(),
+  }));
+
+  assert.equal(session.workoutTarget?.type, "effort");
+  assert.equal(session.workoutTarget?.paceMinSecPerKm, null);
+  assert.equal(session.workoutTarget?.paceMaxSecPerKm, null);
+  assert.deepEqual(
+    GeneratedSessionSchema.parse(schemaSession(session)),
+    schemaSession(session),
+  );
+});
+
+Deno.test("long runs respect both the ceiling and the weekly share cap", () => {
+  const half = buildSessionParameters(baseInput({
+    slot: "longRun",
+    weeklyTargetKm: 60,
+    longRunCeilingKm: 16,
+    longRunShareMax: 0.3,
+    allocatedDistanceKm: 30,
+  }));
+  assert.equal(half.type, "longRun");
+  assert.equal(half.distanceKm, 16);
+  assert.ok((half.distanceKm ?? 0) <= 60 * 0.3);
+
+  const marathon = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    slot: "longRun",
+    weeklyTargetKm: 60,
+    longRunCeilingKm: 30,
+    longRunShareMax: 0.35,
+    allocatedDistanceKm: 30,
+  }));
+  assert.equal(marathon.distanceKm, 21);
+  assert.ok((marathon.distanceKm ?? 0) <= 60 * 0.35);
+});
+
+Deno.test("week-template aliases yield concrete stride and quality sessions", () => {
+  const strides = buildSessionParameters(baseInput({
+    slot: "strides",
+    allocatedDistanceKm: 6,
+  }));
+  assert.equal(strides.type, "easyRun");
+  assert.equal(strides.strideReps, 4);
+  assert.equal(strides.strideSeconds, 20);
+  assert.equal(strides.strideRecoverySeconds, 90);
+
+  const threshold = buildSessionParameters(baseInput({
+    slot: "quality",
+    qualityIntent: "threshold",
+    allocatedDistanceKm: 8,
+  }));
+  assert.equal(threshold.type, "thresholdRun");
+  assert.equal(threshold.targetZone, "threshold");
+});
+
+Deno.test("zero allocated volume and explicit rest produce non-running sessions", () => {
+  const zeroAllocation = buildSessionParameters(baseInput({
+    slot: "easy",
+    allocatedDistanceKm: 0,
+  }));
+  assert.equal(zeroAllocation.type, "restDay");
+  assert.equal(zeroAllocation.workoutTarget, null);
+
+  const rest = buildSessionParameters(baseInput({ slot: "rest" }));
+  assert.deepEqual(rest, {
+    type: "restDay",
+    phase: null,
+    distanceKm: null,
+    durationMinutes: null,
+    targetZone: null,
+    warmUpMinutes: null,
+    coolDownMinutes: null,
+    intervalReps: null,
+    intervalRepDistanceMeters: null,
+    intervalRecoverySeconds: null,
+    strideReps: null,
+    strideSeconds: null,
+    strideRecoverySeconds: null,
+    workoutTarget: null,
+  });
+});
+
+Deno.test("invalid safety inputs fail before parameter generation", () => {
+  assert.throws(
+    () => buildSessionParameters(baseInput({ weeklyTargetKm: 0 })),
+    RangeError,
+  );
+  assert.throws(
+    () => buildSessionParameters(baseInput({ longRunShareMax: 1.1 })),
+    RangeError,
+  );
+  assert.throws(
+    () => buildSessionParameters(baseInput({ runDays: 8 })),
+    RangeError,
+  );
+});
