@@ -160,9 +160,11 @@ export function clubRunSemanticsForEffort(
       };
     case "varies":
       return {
-        anchorKind: "easy",
-        sessionTypeHint: "easyRun",
-        targetZoneHint: "easy",
+        // A variable club run is intentionally conservative, but it has the
+        // same moderate, non-quality scheduling semantics as a steady run.
+        anchorKind: "steady",
+        sessionTypeHint: "progressionRun",
+        targetZoneHint: "steady",
         stressLevel: "moderate",
         isStressful: false,
         isClubRun: true,

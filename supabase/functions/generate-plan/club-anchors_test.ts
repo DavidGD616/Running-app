@@ -132,6 +132,20 @@ Deno.test("steady club-run semantics preserve moderate effort without consuming 
   });
 });
 
+Deno.test("variable club-run semantics use the same moderate policy as steady", () => {
+  assert.deepEqual(clubRunSemanticsForEffort("varies", true), {
+    anchorKind: "steady",
+    sessionTypeHint: "progressionRun",
+    targetZoneHint: "steady",
+    stressLevel: "moderate",
+    isStressful: false,
+    isClubRun: true,
+    isProtectedClubRun: true,
+    isClubWorkout: false,
+    countsTowardMaxStressDays: false,
+  });
+});
+
 Deno.test("flexible club runs remain preferences and never expand into protected anchors", () => {
   const clubRuns = parseClubRunAnchors(profileWithClubRuns([
     {
