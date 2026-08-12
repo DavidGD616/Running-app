@@ -332,6 +332,14 @@ def _load_state_no_lock() -> Dict[str, Any]:
                 pre_tool_signature["transcript_path"] = ""
             if not isinstance(state["turn"].get("tool_call_actors"), dict):
                 state["turn"]["tool_call_actors"] = {}
+            else:
+                normalized_tool_call_actors: Dict[str, Any] = {}
+                for path, actor in state["turn"]["tool_call_actors"].items():
+                    normalized_path = normalize_transcript_path(path)
+                    if not normalized_path:
+                        continue
+                    normalized_tool_call_actors[normalized_path] = actor
+                state["turn"]["tool_call_actors"] = normalized_tool_call_actors
             return state
     except (OSError, json.JSONDecodeError):
         return default_state()
@@ -492,21 +500,39 @@ def extract_event_transcript_path(event: Dict[str, Any]) -> str:
         return ""
 
     agent_path = event.get("agent_transcript_path")
-    if isinstance(agent_path, str) and agent_path.strip():
-        return agent_path.strip()
+    normalized = normalize_transcript_path(agent_path)
+    if normalized:
+        return normalized
 
     raw = event.get("raw")
     if isinstance(raw, dict):
-        raw_agent_path = raw.get("agent_transcript_path")
-        if isinstance(raw_agent_path, str) and raw_agent_path.strip():
-            return raw_agent_path.strip()
+        raw_agent_path = normalize_transcript_path(raw.get("agent_transcript_path"))
+        if raw_agent_path:
+            return raw_agent_path
+        normalized = normalize_transcript_path(raw.get("transcript_path"))
+        if normalized:
+            return normalized
 
-        raw_path = str(raw.get("transcript_path", "")).strip()
-        if raw_path:
-            return raw_path
+    normalized = normalize_transcript_path(event.get("transcript_path"))
+    if normalized:
+        return normalized
 
-    direct_path = str(event.get("transcript_path", "")).strip()
+    direct_path = normalize_transcript_path(event.get("agent_transcript_path"))
+    if direct_path:
+        return direct_path
     return direct_path
+
+
+def normalize_transcript_path(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+
+    normalized = value.strip()
+    if not normalized:
+        return ""
+    if normalized.lower() in {"none", "null"}:
+        return ""
+    return normalized
 
 
 def _decode_possible_json(value: Any) -> Any:
@@ -1261,12 +1287,16 @@ def validate_strict_prompt_identity(
     coordinator_transcript_paths: Iterable[str | Path] | None = None,
 ) -> bool:
     """Require plaintext Task ID evidence or an explicitly correlated opaque spawn."""
+    role = str(identity.get("role", "agent"))
+    task_id = str(identity.get("task_id", ""))
+    missing_prompt_violation = (
+        f"{role} prompt must contain exactly one Task ID line matching "
+        "encoded collaboration name"
+    )
     violation_task_id = (
         str(identity.get("task_id", "")) if record_task_violation else None
     )
     if not isinstance(prompt_text, str) or not prompt_text.strip():
-        task_id = str(identity.get("task_id", ""))
-        role = str(identity.get("role", "agent"))
         if coordinator_transcript_paths is None:
             coordinator_transcript_paths = ()
         if transcript_path:
@@ -1310,25 +1340,22 @@ def validate_strict_prompt_identity(
             for evidence in turn.get("collaboration_spawn_evidence", [])
         )
         if correlated_prompt_evidence:
-            if record_task_violation:
-                _clear_prompt_missing_lifecycle_violations(
-                    turn,
-                    role,
-                    task_id,
-                )
+            _clear_prompt_missing_lifecycle_violations(
+                turn,
+                role,
+                task_id,
+            )
             return True
         record_lifecycle_violation(
             turn, violation_task_id,
-            f"{role} prompt must contain exactly one Task ID line matching encoded collaboration name",
+            missing_prompt_violation,
         )
         return False
     task_ids = extract_task_ids_from_prompt_lines(prompt_text)
-    role = str(identity.get("role", "agent"))
-    task_id = str(identity.get("task_id", ""))
     if len(task_ids) != 1:
         record_lifecycle_violation(
             turn, violation_task_id,
-            f"{role} prompt must contain exactly one Task ID line matching encoded collaboration name",
+            missing_prompt_violation,
         )
         return False
     if task_ids[0] != task_id:
@@ -1337,6 +1364,11 @@ def validate_strict_prompt_identity(
             f"{role} prompt Task ID does not exactly match encoded collaboration name",
         )
         return False
+    _clear_prompt_missing_lifecycle_violations(
+        turn,
+        role,
+        task_id,
+    )
     return True
 
 

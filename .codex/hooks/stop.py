@@ -29,6 +29,7 @@ from orchestrator_state import (
     git_is_ancestor,
     infer_internal_subagent_role_from_transcript,
     strict_agent_session_identity,
+    normalize_transcript_path,
     update_state,
 )
 from subagent_stop import (
@@ -141,8 +142,11 @@ def _coordinator_transcript_paths(turn: dict[str, Any]) -> list[str]:
     if not isinstance(actors, dict):
         return []
     return [
-        path for path, role in actors.items()
-        if isinstance(path, str) and path.strip() and role == "coordinator"
+        normalized_path
+        for path, role in actors.items()
+        if role == "coordinator"
+        and (normalized_path := normalize_transcript_path(path))
+        and normalized_path.endswith(".jsonl")
     ]
 
 

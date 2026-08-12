@@ -801,6 +801,92 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertEqual("coordinator", actors.get(str(coord_path)))
         self.assertEqual("coder", actors.get(str(coder_path)))
 
+    def test_user_prompt_submit_ignores_none_transcript_path_for_tool_call_actor(self) -> None:
+        orchestrator_state.save_state(orchestrator_state.default_state(), with_lock=False)
+        self._run_hook(
+            user_prompt_submit,
+            {
+                "prompt": "orchestrator implement task",
+                "raw": {"transcript_path": None},
+            },
+        )
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertNotIn("None", actors)
+        self.assertEqual({}, actors)
+
+    def test_malformed_tool_call_actors_are_sanitized_before_coordinator_recovery(self) -> None:
+        task_id = "recover_root"
+        task_name = f"coder__{task_id}__nonce"
+        coordinator_path, coder_path = self._write_correlated_role_transcripts(
+            "coder", task_id, task_name,
+        )
+        corrupted_state = orchestrator_state.default_state()
+        corrupted_state["active"] = True
+        corrupted_state["turn"]["triggered"] = True
+        corrupted_state["turn"]["implementation_oriented"] = True
+        corrupted_state["turn"]["commit_requested"] = True
+        corrupted_state["turn"]["tool_call_actors"] = {"None": "coordinator"}
+        orchestrator_state.save_state(corrupted_state, with_lock=False)
+
+        self._run_hook(
+            user_prompt_submit,
+            {
+                "prompt": f"orchestrator implement task with Task ID: {task_id}",
+                "raw": {"transcript_path": str(coordinator_path)},
+            },
+        )
+        with patch.object(
+            pre_tool_use,
+            "git_changed_file_signatures",
+            return_value=[],
+        ):
+            self._run_hook(
+                pre_tool_use,
+                self._spawn_tool_event(
+                    coordinator_path,
+                    "coder",
+                    task_id,
+                    task_name,
+                ),
+            )
+            self._run_hook(pre_tool_use, self._pre_tool_event(coder_path))
+
+        turn = self._load_state()["turn"]
+        actors = turn.get("tool_call_actors", {})
+        self.assertNotIn("None", actors)
+        self.assertEqual("coordinator", actors.get(str(coordinator_path)))
+        self.assertEqual("coder", actors.get(str(coder_path)))
+        self.assertEqual(task_id, turn["agents"]["coder_last_task_id"])
+        self.assertEqual(task_id, turn["current_task_id"])
+
+    def test_root_transcript_is_bound_as_coordinator_for_pre_tool_recovery(self) -> None:
+        coordinator_path = self._write_coordinator_transcript("recovery-root-thread")
+
+        self._set_unstarted_active_turn_state({"None": "coordinator"})
+
+        with patch.object(pre_tool_use, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(pre_tool_use, self._pre_tool_event(coordinator_path))
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertEqual("coordinator", actors.get(str(coordinator_path)))
+        self.assertEqual(
+            str(coordinator_path),
+            self._load_state()["turn"]["events"][-1]["details"]["transcript_path"],
+        )
+
+    def test_subagent_transcript_is_not_bound_as_coordinator(self) -> None:
+        subagent_path = self._write_spawned_subagent_transcript("coder__recovery_guard")
+
+        self._set_unstarted_active_turn_state({"None": "coordinator"})
+
+        with patch.object(pre_tool_use, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(pre_tool_use, self._pre_tool_event(subagent_path))
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertNotEqual("coordinator", actors.get(str(subagent_path)))
+        self.assertNotIn(str(subagent_path), actors)
+
     def test_main_agent_file_edit_detected_only_for_coordinator_actor(self) -> None:
         coord_path = Path(self._tempdir.name) / "coordinator-tool.jsonl"
         coder_path = Path(self._tempdir.name) / "coder-tool.jsonl"
@@ -923,6 +1009,100 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertTrue(coder_pass["start_snapshot_recorded"])
         self.assertEqual(["M_|app.py|before"], coder_pass["start_snapshot_signature"])
         self.assertEqual(1, len(turn["task_ledgers"][task_id]["coder_passes"]))
+
+    def test_pre_tool_recovered_coder_prompt_validation_clears_stale_exact_task_prompt_violation(self) -> None:
+        task_id = "pre_tool_clear"
+        other_task = "other_task"
+        stale_message = (
+            "coder prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        coordinator_path, coder_path = self._write_correlated_role_transcripts(
+            "coder",
+            task_id,
+            f"coder__{task_id}__pt",
+        )
+        self._set_unstarted_active_turn_state(
+            {str(coordinator_path): "coordinator"},
+        )
+
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {
+                "task_id": task_id,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": other_task,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": task_id,
+                "message": "coder prompt Task ID does not exactly match encoded collaboration name",
+                "at": "2000-01-01T00:00:00",
+            },
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [
+                    stale_message,
+                    "coder prompt Task ID does not exactly match encoded collaboration name",
+                ],
+            },
+            other_task: {
+                "task_id": other_task,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(
+            pre_tool_use,
+            "git_changed_file_signatures",
+            return_value=["M_|app.py|before"],
+        ):
+            self._run_hook(pre_tool_use, self._pre_tool_event(coder_path))
+
+        turn = self._load_state()["turn"]
+        self.assertEqual(task_id, turn["current_task_id"])
+        self.assertTrue(turn["agents"]["coder_started"])
+        self.assertTrue(turn["agents"]["coder_passes"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertTrue(any(
+            item.get("task_id") == other_task
+            and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertEqual(
+            ["coder prompt Task ID does not exactly match encoded collaboration name"],
+            turn["task_ledgers"][task_id]["violations"],
+        )
+        self.assertEqual(
+            [stale_message],
+            turn["task_ledgers"][other_task]["violations"],
+        )
 
     def test_plaintext_correlation_rejects_nested_agent_path_collision(self) -> None:
         coordinator_path, _ = self._write_correlated_role_transcripts(
@@ -3999,6 +4179,104 @@ class OrchestratorHookTests(unittest.TestCase):
             and item.get("task_name") == f"reviewer__{task_id}__legacy"
             for item in evidence
         ))
+
+    def test_strict_reviewer_stop_with_missing_prompt_clears_stale_plaintext_identity_violation(self) -> None:
+        task_id = "plaintext_review_chunk"
+        coordinator_path, path = self._write_correlated_role_transcripts(
+            "reviewer",
+            task_id,
+            f"reviewer__{task_id}__r1",
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "reviewer prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {
+                "task_id": task_id,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": "unrelated_task",
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": task_id,
+                "message": "reviewer prompt Task ID does not exactly match encoded collaboration name",
+                "at": "2000-01-01T00:00:00",
+            },
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [
+                    stale_message,
+                    "reviewer prompt Task ID does not exactly match encoded collaboration name",
+                ],
+            },
+            "unrelated_task": {
+                "task_id": "unrelated_task",
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_stop, "git_changed_file_signatures", return_value=["M_|app.py|reviewed"]):
+            self._run_hook(
+                subagent_stop,
+                {
+                    "hook_event_name": "SubagentStop",
+                    "agent_type": "reviewer",
+                    "agent_id": "reviewer-agent",
+                    "last_assistant_message": (
+                        "No findings.\n\nOverall Assessment: APPROVE"
+                    ),
+                    "agent_transcript_path": str(path),
+                },
+            )
+
+        turn = self._load_state()["turn"]
+        self.assertTrue(turn["agents"]["reviewer_stopped"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertTrue(any(
+            item.get("task_id") == "unrelated_task"
+            and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertEqual(
+            ["reviewer prompt Task ID does not exactly match encoded collaboration name"],
+            turn["task_ledgers"][task_id]["violations"],
+        )
+        self.assertEqual(
+            [stale_message],
+            turn["task_ledgers"]["unrelated_task"]["violations"],
+        )
+        reviewer_stop = turn["agents"]["reviewer_stops"][0]
+        self.assertEqual(task_id, reviewer_stop["task_id"])
+        self.assertEqual(1, reviewer_stop["task_id_count"])
 
     def test_strict_empty_or_unrelated_commit_cannot_close_chunk(self) -> None:
         turn = orchestrator_state.default_state()["turn"]

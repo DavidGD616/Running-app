@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.append(str(Path(__file__).resolve().parent))
 
@@ -10,10 +11,12 @@ from orchestrator_state import (
     append_event,
     collaboration_spawn_session_boundary,
     collaboration_spawn_diagnostics,
+    normalize_transcript_path,
     command_is_commit,
     extract_collaboration_spawn_identity,
     extract_event_transcript_path,
     extract_internal_subagent_prompt_from_transcript,
+    extract_transcript_session_identity,
     git_changed_file_signatures,
     git_head_commit,
     infer_internal_subagent_role_from_transcript,
@@ -41,6 +44,18 @@ def _tool_input_key_names(tool_input: dict | object) -> list[str]:
     if not isinstance(tool_input, dict):
         return []
     return sorted(str(key)[:80] for key in tool_input)[:30]
+
+
+def _coordinator_transcript_paths(actors: dict[str, Any] | None) -> list[str]:
+    if not isinstance(actors, dict):
+        return []
+    return [
+        normalized
+        for path, mapped_actor in actors.items()
+        if mapped_actor == "coordinator"
+        and (normalized := normalize_transcript_path(path))
+        and normalized.endswith(".jsonl")
+    ]
 
 
 def main() -> None:
@@ -74,21 +89,37 @@ def main() -> None:
             spawn_evidence = []
             turn["collaboration_spawn_evidence"] = spawn_evidence
         if transcript_path:
-            actor = str(actors.get(str(transcript_path), ""))
+            normalized_transcript_path = normalize_transcript_path(transcript_path)
+            actor_key = (
+                normalized_transcript_path
+                if normalized_transcript_path
+                else str(transcript_path)
+            )
+            actor = str(actors.get(actor_key, ""))
             if not actor:
-                coordinator_transcript_paths = [
-                    path
-                    for path, mapped_actor in actors.items()
-                    if mapped_actor == "coordinator"
-                ]
-                inferred_actor = infer_internal_subagent_role_from_transcript(
-                    transcript_path,
-                    coordinator_transcript_paths=coordinator_transcript_paths,
-                    collaboration_spawn_evidence=spawn_evidence,
+                coordinator_transcript_paths = _coordinator_transcript_paths(actors)
+                transcript_identity = (
+                    extract_transcript_session_identity(normalized_transcript_path)
+                    if normalized_transcript_path
+                    else None
                 )
-                if inferred_actor:
-                    actor = inferred_actor
+                if (
+                    isinstance(transcript_identity, dict)
+                    and transcript_identity.get("is_subagent") is False
+                    and transcript_identity.get("agent_path") == "/root"
+                    and transcript_identity.get("depth") == 0
+                ):
+                    actor = "coordinator"
                     inferred_actor_pending = True
+                else:
+                    inferred_actor = infer_internal_subagent_role_from_transcript(
+                        transcript_path,
+                        coordinator_transcript_paths=coordinator_transcript_paths,
+                        collaboration_spawn_evidence=spawn_evidence,
+                    )
+                    if inferred_actor:
+                        actor = inferred_actor
+                        inferred_actor_pending = True
 
         signature_snapshot: list[str] | None = None
 
@@ -109,8 +140,7 @@ def main() -> None:
         if should_open_coder_pass:
             coordinator_transcript_paths = [
                 path
-                for path, mapped_actor in actors.items()
-                if mapped_actor == "coordinator"
+                for path in _coordinator_transcript_paths(actors)
             ]
             strict_identity = require_strict_agent_session_identity(
                 turn, "coder", transcript_path,
@@ -180,7 +210,7 @@ def main() -> None:
                     task_id if task_id_count == 1 else None
                 )
         elif inferred_actor_pending:
-            actors[str(transcript_path)] = actor
+            actors[actor_key] = actor
 
         spawn_diagnostics = collaboration_spawn_diagnostics(event)
         event_details = {

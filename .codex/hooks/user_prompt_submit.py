@@ -10,6 +10,7 @@ from orchestrator_state import (
     _extract_internal_sentinel,
     append_event,
     default_state,
+    normalize_transcript_path,
     extract_event_transcript_path,
     extract_prompt_text,
     normalize_agent,
@@ -61,10 +62,11 @@ def main() -> None:
         actor = classify_actor(event, prompt_text)
 
         def apply_internal_prompt(state):
-            if transcript_path:
+            normalized_transcript_path = normalize_transcript_path(transcript_path)
+            if normalized_transcript_path and normalized_transcript_path.endswith(".jsonl"):
                 tool_call_actors = state["turn"].setdefault("tool_call_actors", {})
                 if isinstance(tool_call_actors, dict):
-                    tool_call_actors[str(transcript_path)] = actor
+                    tool_call_actors[normalized_transcript_path] = actor
 
             append_event(
                 state,
@@ -106,9 +108,11 @@ def main() -> None:
         state["turn"]["pending_commit"] = {"seq": None, "snapshot_signature": []}
 
         if transcript_path:
-            tool_call_actors = state["turn"].setdefault("tool_call_actors", {})
-            if isinstance(tool_call_actors, dict):
-                tool_call_actors[str(transcript_path)] = "coordinator"
+            normalized_transcript_path = normalize_transcript_path(transcript_path)
+            if normalized_transcript_path and normalized_transcript_path.endswith(".jsonl"):
+                tool_call_actors = state["turn"].setdefault("tool_call_actors", {})
+                if isinstance(tool_call_actors, dict):
+                    tool_call_actors[normalized_transcript_path] = "coordinator"
 
     update_state(apply_turn)
 
