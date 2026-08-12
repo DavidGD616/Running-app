@@ -10,9 +10,9 @@ import {
 import {
   deriveBackendEvidenceFromStravaSummaries,
   mergeDerivedStravaEvidenceProfile,
-  sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
-} from "../generate-plan/openai.ts";
+} from "../generate-plan/evidence-utils.ts";
+import { sanitizeProfileForOpenAi } from "../generate-plan/profile-sanitizer.ts";
 
 type JsonObject = Record<string, unknown>;
 type Session = JsonObject & { id: string; date: string };

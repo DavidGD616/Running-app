@@ -6,9 +6,9 @@ import {
 import {
   deriveBackendEvidenceFromStravaSummaries,
   mergeDerivedStravaEvidenceProfile,
-  sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
-} from "./openai.ts";
+} from "./evidence-utils.ts";
+import { sanitizeProfileForOpenAi } from "./profile-sanitizer.ts";
 import { buildCoachingBrief } from "./coaching-brief.ts";
 import {
   expectedTotalWeeks,
