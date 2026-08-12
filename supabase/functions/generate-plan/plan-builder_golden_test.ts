@@ -8,12 +8,17 @@ import {
   assertHardDaySpacing,
   assertLongRunDistanceShare,
   assertWeeklyVolume,
+  createGoldenPlanEdgeFixtures,
   createGoldenPlanFixtures,
   DEFAULT_GOLDEN_PLAN_INVARIANTS,
+  GOLDEN_CLUB_RUN_EFFORTS,
   GOLDEN_FITNESS_SOURCES,
+  GOLDEN_PLAN_EDGE_COVERAGE,
+  GOLDEN_PLAN_EDGE_FIXTURES,
   GOLDEN_PLAN_FIXTURES,
   GOLDEN_RACE_KEYS,
   GOLDEN_READINESS_LEVELS,
+  GOLDEN_SHORT_NOTICE_MAX_DAYS,
   GOLDEN_TRAINING_DAYS,
   type GoldenPlanLike,
   type GoldenPlanSession,
@@ -72,7 +77,7 @@ Deno.test("golden plan fixtures form a deterministic 64-case coverage matrix", (
   }
 });
 
-Deno.test("golden plan fixtures remain schema-valid inputs with a canonical club-run profile overlay", () => {
+Deno.test("golden plan fixtures remain schema-valid inputs with matching club-run commitments", () => {
   for (const fixture of GOLDEN_PLAN_FIXTURES) {
     const parsed = ProfessionalPlanInputSchema.parse(fixture.input);
     assert.equal(parsed.fitnessSource, fixture.dimensions.fitnessSource);
@@ -99,6 +104,11 @@ Deno.test("golden plan fixtures remain schema-valid inputs with a canonical club
       `${fixture.id} running days must include the long-run day`,
     );
     assert.equal(profileSchedule.clubRuns.length, 1, fixture.id);
+    assert.deepEqual(
+      parsed.schedule.clubRuns,
+      profileSchedule.clubRuns,
+      `${fixture.id} request and profile must carry the same club commitment`,
+    );
     const clubRun = profileSchedule.clubRuns[0];
     assert.ok(
       clubRun.days.every((day) => profileSchedule.runningDays.includes(day)),
@@ -139,6 +149,181 @@ Deno.test("golden plan fixtures remain schema-valid inputs with a canonical club
       fixture.id,
     );
   }
+});
+
+Deno.test("golden edge fixtures deterministically cover Phase 0 planning boundaries", () => {
+  assert.equal(
+    GOLDEN_PLAN_EDGE_FIXTURES.length,
+    GOLDEN_CLUB_RUN_EFFORTS.length * 2,
+    "each club effort should have protected and unprotected edge coverage",
+  );
+  assert.deepEqual(createGoldenPlanEdgeFixtures(), GOLDEN_PLAN_EDGE_FIXTURES);
+  assert.equal(
+    new Set(GOLDEN_PLAN_EDGE_FIXTURES.map((fixture) => fixture.id)).size,
+    GOLDEN_PLAN_EDGE_FIXTURES.length,
+    "edge fixture identifiers must be stable and unique",
+  );
+  assert.deepEqual(
+    new Set(GOLDEN_PLAN_EDGE_FIXTURES.flatMap((fixture) => fixture.coverage)),
+    new Set(GOLDEN_PLAN_EDGE_COVERAGE),
+    "every declared edge coverage dimension must have a fixture",
+  );
+
+  for (const fixture of GOLDEN_PLAN_EDGE_FIXTURES) {
+    const parsed = ProfessionalPlanInputSchema.parse(fixture.input);
+    assert.equal(
+      parsed.schedule.longRunDay,
+      fixture.dimensions.preferredLongRunDay,
+      fixture.id,
+    );
+    assert.deepEqual(
+      parsed.schedule.clubRuns,
+      fixture.profile.schedule.clubRuns,
+      `${fixture.id} request and profile must carry the same club commitment`,
+    );
+    assert.equal(parsed.schedule.clubRuns.length, 1, fixture.id);
+    const clubRun = parsed.schedule.clubRuns[0];
+    assert.equal(clubRun.effort, fixture.dimensions.clubRunEffort, fixture.id);
+    assert.equal(
+      clubRun.isProtected,
+      fixture.dimensions.clubRunVariant === "protected",
+      fixture.id,
+    );
+    assert.ok(
+      clubRun.days.every((day) =>
+        fixture.profile.schedule.runningDays.includes(day)
+      ),
+      `${fixture.id} club days must be selected running days`,
+    );
+  }
+
+  const fixtureFor = (coverage: (typeof GOLDEN_PLAN_EDGE_COVERAGE)[number]) => {
+    const fixture = GOLDEN_PLAN_EDGE_FIXTURES.find((candidate) =>
+      candidate.coverage.includes(coverage)
+    );
+    assert.ok(fixture, `missing ${coverage} edge fixture`);
+    return fixture;
+  };
+
+  const noRaceDate = fixtureFor("no_race_date");
+  assert.equal(noRaceDate.dimensions.raceDateMode, "none");
+  assert.equal(noRaceDate.dimensions.raceDate, null);
+  assert.equal(noRaceDate.dimensions.daysUntilRace, null);
+  assert.equal(noRaceDate.input.goal.hasRaceDate, false);
+  assert.equal(
+    ProfessionalPlanInputSchema.parse(noRaceDate.input).goal.raceDate,
+    undefined,
+  );
+
+  const shortNoticeFixtures = GOLDEN_PLAN_EDGE_FIXTURES.filter((fixture) =>
+    fixture.coverage.includes("short_notice")
+  );
+  assert.ok(
+    shortNoticeFixtures.length > 0,
+    "short-notice coverage is required",
+  );
+  for (const fixture of shortNoticeFixtures) {
+    if (fixture.dimensions.raceDateMode !== "short_notice") {
+      throw new Error(`${fixture.id} must declare short-notice dimensions.`);
+    }
+    assert.ok(fixture.dimensions.daysUntilRace > 0, fixture.id);
+    assert.ok(
+      fixture.dimensions.daysUntilRace <= GOLDEN_SHORT_NOTICE_MAX_DAYS,
+      fixture.id,
+    );
+    assert.equal(fixture.input.goal.hasRaceDate, true, fixture.id);
+  }
+
+  const expectedSemantics = {
+    easy_social: {
+      sessionType: "easyRun",
+      targetZone: "easy",
+      isClubWorkout: false,
+      countsTowardMaxStressDays: false,
+    },
+    steady: {
+      sessionType: "easyRun",
+      targetZone: "steady",
+      isClubWorkout: false,
+      countsTowardMaxStressDays: false,
+    },
+    workout: {
+      sessionType: "tempoRun",
+      targetZone: "tempo",
+      isClubWorkout: true,
+      countsTowardMaxStressDays: true,
+    },
+    // Variable club sessions deliberately retain steady, not easy, semantics.
+    varies: {
+      sessionType: "easyRun",
+      targetZone: "steady",
+      isClubWorkout: false,
+      countsTowardMaxStressDays: false,
+    },
+  } as const;
+  for (const effort of GOLDEN_CLUB_RUN_EFFORTS) {
+    const variants = GOLDEN_PLAN_EDGE_FIXTURES.filter((fixture) =>
+      fixture.dimensions.clubRunEffort === effort
+    );
+    assert.deepEqual(
+      new Set(variants.map((fixture) => fixture.dimensions.clubRunVariant)),
+      new Set(["protected", "unprotected"]),
+      `${effort} must have both club-run protection variants`,
+    );
+    for (const fixture of variants) {
+      assert.deepEqual(
+        fixture.expectations.clubRun,
+        expectedSemantics[effort],
+        `${fixture.id} must retain its declared club effort semantics`,
+      );
+    }
+  }
+
+  const collision = fixtureFor("protected_long_run_collision");
+  assert.equal(collision.dimensions.clubRunVariant, "protected");
+  assert.ok(
+    collision.profile.schedule.clubRuns[0].days.includes(
+      collision.dimensions.preferredLongRunDay,
+    ),
+    "the protected club run must collide with the preferred long-run day",
+  );
+  assert.deepEqual(collision.expectations.longRunCollision, {
+    weekNumber: 1,
+    expectedMergedSessionType: "longRun",
+    expectedDay: collision.dimensions.preferredLongRunDay,
+  });
+
+  const protectedTaperWorkout = fixtureFor(
+    "protected_workout_zero_quality_taper",
+  );
+  assert.equal(protectedTaperWorkout.dimensions.clubRunVariant, "protected");
+  assert.equal(protectedTaperWorkout.dimensions.clubRunEffort, "workout");
+  assert.deepEqual(protectedTaperWorkout.expectations.zeroQualityTaper, {
+    expectedPhase: "taperRace",
+    maximumRegularQualitySessions: 0,
+  });
+  assert.equal(
+    protectedTaperWorkout.expectations.invariantMode,
+    "protected_commitment_exception",
+  );
+
+  const protectedDeloadClub = fixtureFor(
+    "protected_club_volume_above_deload_target",
+  );
+  assert.equal(protectedDeloadClub.dimensions.clubRunVariant, "protected");
+  assert.equal(protectedDeloadClub.dimensions.clubRunEffort, "varies");
+  assert.deepEqual(
+    protectedDeloadClub.expectations.protectedClubAboveDeloadTarget,
+    {
+      expectedDeloadWeekNumber: 4,
+      protectedDistanceKm: 40,
+      mustExceedBriefVolumeCurve: true,
+    },
+  );
+  assert.equal(
+    protectedDeloadClub.expectations.invariantMode,
+    "protected_commitment_exception",
+  );
 });
 
 Deno.test("golden invariant helpers accept a safe deterministic arithmetic plan", () => {

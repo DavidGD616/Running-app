@@ -42,6 +42,15 @@ export const GOLDEN_CLUB_RUN_VARIANTS = [
 
 export type GoldenClubRunVariant = (typeof GOLDEN_CLUB_RUN_VARIANTS)[number];
 
+export const GOLDEN_CLUB_RUN_EFFORTS = [
+  "easy_social",
+  "steady",
+  "workout",
+  "varies",
+] as const;
+
+export type GoldenClubRunEffort = (typeof GOLDEN_CLUB_RUN_EFFORTS)[number];
+
 export type GoldenWeekday =
   | "day_sun"
   | "day_mon"
@@ -56,14 +65,13 @@ export type GoldenClubRunCommitment = {
   days: GoldenWeekday[];
   distanceKm: number;
   isProtected: boolean;
-  effort: "easy_social" | "steady" | "workout" | "varies";
+  effort: GoldenClubRunEffort;
 };
 
 /**
- * The stored-profile overlay is deliberately distinct from the request input.
- * The mobile app stores canonical `clubRuns` under `schedule`; these fixtures
- * keep the actual protected/unprotected commitment in this profile shape while
- * keeping the request-level list empty until the builder consumes it.
+ * Request inputs and stored profiles both carry canonical `clubRuns` under
+ * `schedule`. The profile adds `runningDays`, which remains a stored-profile
+ * scheduling aid rather than a request-contract field.
  */
 export type GoldenPlanProfile = Record<string, unknown> & {
   schedule: ProfessionalPlanInput["schedule"] & {
@@ -125,6 +133,93 @@ export type GoldenPlanFixture = {
     recentLongRunKm: number;
     invariants: GoldenPlanInvariantThresholds;
   };
+};
+
+export const GOLDEN_PLAN_EDGE_COVERAGE = [
+  "no_race_date",
+  "short_notice",
+  "club_effort_matrix",
+  "protected_long_run_collision",
+  "protected_workout_zero_quality_taper",
+  "protected_club_volume_above_deload_target",
+] as const;
+
+export type GoldenPlanEdgeCoverage = (typeof GOLDEN_PLAN_EDGE_COVERAGE)[number];
+
+export const GOLDEN_SHORT_NOTICE_MAX_DAYS = 28;
+
+export type GoldenRaceDateDimensions =
+  | {
+    raceDateMode: "none";
+    raceDate: null;
+    daysUntilRace: null;
+  }
+  | {
+    raceDateMode: "short_notice" | "scheduled";
+    raceDate: string;
+    daysUntilRace: number;
+  };
+
+/**
+ * Explicit edge dimensions are intentionally separate from
+ * `GoldenFixtureDimensions`: a no-race-date fixture must model the absence of
+ * a date without weakening the stable 64-case fixture API.
+ */
+export type GoldenPlanEdgeFixtureDimensions =
+  & {
+    race: GoldenRaceKey;
+    fitnessSource: GoldenFitnessSource;
+    readiness: GoldenReadinessLevel;
+    trainingDays: GoldenTrainingDays;
+    planStartDate: string;
+    clubRunVariant: GoldenClubRunVariant;
+    clubRunEffort: GoldenClubRunEffort;
+    preferredLongRunDay: GoldenWeekday;
+  }
+  & GoldenRaceDateDimensions;
+
+export type GoldenClubRunSemanticsExpectation = {
+  /** Normal club-session type before any compatible long-run merge. */
+  sessionType: "easyRun" | "tempoRun";
+  targetZone: "easy" | "steady" | "tempo";
+  isClubWorkout: boolean;
+  countsTowardMaxStressDays: boolean;
+};
+
+export type GoldenPlanEdgeFixtureExpectations = {
+  clubRun: GoldenClubRunSemanticsExpectation;
+  /** Whether the generic 80/30/1.3 invariant suite is expected to apply. */
+  invariantMode: "standard" | "protected_commitment_exception";
+  longRunCollision?: {
+    weekNumber: number;
+    expectedMergedSessionType: "longRun";
+    expectedDay: GoldenWeekday;
+  };
+  zeroQualityTaper?: {
+    expectedPhase: "taperRace";
+    /** Planner-controlled quality only; the protected club workout persists. */
+    maximumRegularQualitySessions: 0;
+  };
+  protectedClubAboveDeloadTarget?: {
+    expectedDeloadWeekNumber: number;
+    protectedDistanceKm: number;
+    /** Consumers compare this distance with brief.volumeCurve at runtime. */
+    mustExceedBriefVolumeCurve: true;
+  };
+};
+
+/**
+ * Purpose-built edge scenarios for future builder/finalizer tests. They do
+ * not carry generated-plan snapshots or expected coach copy; only canonical
+ * inputs, stored-profile shape, and declarative constraint expectations.
+ */
+export type GoldenPlanEdgeFixture = {
+  id: string;
+  coverage: readonly GoldenPlanEdgeCoverage[];
+  dimensions: GoldenPlanEdgeFixtureDimensions;
+  input: ProfessionalPlanInput;
+  profile: GoldenPlanProfile;
+  expectations: GoldenPlanEdgeFixtureExpectations;
 };
 
 export type GoldenPlanSession = {
@@ -337,6 +432,202 @@ export function createGoldenPlanFixtures(): GoldenPlanFixture[] {
 /** The stable fixture matrix imported by future deterministic-builder tests. */
 export const GOLDEN_PLAN_FIXTURES: readonly GoldenPlanFixture[] =
   createGoldenPlanFixtures();
+
+/**
+ * Builds a small, explicit edge collection without changing the stable
+ * 64-case `GOLDEN_PLAN_FIXTURES` matrix. Every club effort appears once as a
+ * protected commitment and once as an unprotected preference; selected matrix
+ * members also cover race-date and load-management boundary conditions.
+ */
+export function createGoldenPlanEdgeFixtures(): GoldenPlanEdgeFixture[] {
+  return [
+    createGoldenPlanEdgeFixture({
+      id: "edge-no-race-date-10k-manual-easy-social-unprotected",
+      coverage: ["no_race_date", "club_effort_matrix"],
+      race: "race_10k",
+      fitnessSource: "manual",
+      readiness: "prepared",
+      trainingDays: 4,
+      planStartDate: "2026-11-02",
+      raceDate: null,
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Social",
+        days: ["day_tue"],
+        distanceKm: 6,
+        isProtected: false,
+        effort: "easy_social",
+      },
+      locale: "en",
+      invariantMode: "standard",
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-short-notice-half-strava-steady-protected",
+      coverage: ["short_notice", "club_effort_matrix"],
+      race: "race_half_marathon",
+      fitnessSource: "strava",
+      readiness: "raceReady",
+      trainingDays: 5,
+      planStartDate: "2026-11-02",
+      raceDate: "2026-11-30",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Steady",
+        days: ["day_tue"],
+        distanceKm: 8,
+        isProtected: true,
+        effort: "steady",
+      },
+      locale: "es",
+      invariantMode: "standard",
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-protected-long-run-collision-5k-manual-easy-social",
+      coverage: ["club_effort_matrix", "protected_long_run_collision"],
+      race: "race_5k",
+      fitnessSource: "manual",
+      readiness: "raceReady",
+      trainingDays: 3,
+      planStartDate: "2026-11-02",
+      raceDate: "2027-01-11",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Sunday Long Social",
+        days: ["day_sun"],
+        distanceKm: 5.5,
+        isProtected: true,
+        effort: "easy_social",
+      },
+      locale: "en",
+      invariantMode: "standard",
+      longRunCollision: {
+        weekNumber: 1,
+        expectedMergedSessionType: "longRun",
+        expectedDay: "day_sun",
+      },
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-scheduled-10k-strava-steady-unprotected",
+      coverage: ["club_effort_matrix"],
+      race: "race_10k",
+      fitnessSource: "strava",
+      readiness: "prepared",
+      trainingDays: 4,
+      planStartDate: "2026-11-09",
+      raceDate: "2027-01-04",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Steady Preference",
+        days: ["day_tue"],
+        distanceKm: 6,
+        isProtected: false,
+        effort: "steady",
+      },
+      locale: "es",
+      invariantMode: "standard",
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-protected-workout-zero-quality-taper-5k-manual",
+      coverage: [
+        "short_notice",
+        "club_effort_matrix",
+        "protected_workout_zero_quality_taper",
+      ],
+      race: "race_5k",
+      fitnessSource: "manual",
+      readiness: "underprepared",
+      trainingDays: 3,
+      planStartDate: "2026-12-07",
+      raceDate: "2026-12-13",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Club Workout",
+        days: ["day_tue"],
+        distanceKm: 9,
+        isProtected: true,
+        effort: "workout",
+      },
+      locale: "en",
+      invariantMode: "protected_commitment_exception",
+      zeroQualityTaper: {
+        expectedPhase: "taperRace",
+        maximumRegularQualitySessions: 0,
+      },
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-scheduled-marathon-strava-workout-unprotected",
+      coverage: ["club_effort_matrix"],
+      race: "race_marathon",
+      fitnessSource: "strava",
+      readiness: "prepared",
+      trainingDays: 5,
+      planStartDate: "2026-12-14",
+      raceDate: "2027-03-08",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Club Workout Preference",
+        days: ["day_tue"],
+        distanceKm: 8,
+        isProtected: false,
+        effort: "workout",
+      },
+      locale: "es",
+      invariantMode: "standard",
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-protected-varies-above-deload-half-manual",
+      coverage: [
+        "club_effort_matrix",
+        "protected_club_volume_above_deload_target",
+      ],
+      race: "race_half_marathon",
+      fitnessSource: "manual",
+      readiness: "prepared",
+      trainingDays: 4,
+      planStartDate: "2026-11-02",
+      raceDate: "2027-01-25",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Variable Commitment",
+        days: ["day_tue"],
+        distanceKm: 40,
+        isProtected: true,
+        effort: "varies",
+      },
+      locale: "en",
+      invariantMode: "protected_commitment_exception",
+      protectedClubAboveDeloadTarget: {
+        expectedDeloadWeekNumber: 4,
+        protectedDistanceKm: 40,
+        mustExceedBriefVolumeCurve: true,
+      },
+    }),
+    createGoldenPlanEdgeFixture({
+      id: "edge-scheduled-5k-strava-varies-unprotected",
+      coverage: ["club_effort_matrix"],
+      race: "race_5k",
+      fitnessSource: "strava",
+      readiness: "developing",
+      trainingDays: 3,
+      planStartDate: "2026-11-09",
+      raceDate: "2027-01-18",
+      preferredLongRunDay: "day_sun",
+      clubRun: {
+        name: "Tuesday Variable Preference",
+        days: ["day_tue"],
+        distanceKm: 4,
+        isProtected: false,
+        effort: "varies",
+      },
+      locale: "es",
+      invariantMode: "standard",
+    }),
+  ];
+}
+
+/** Separate edge API for deterministic builder and candidate-finalizer tests. */
+export const GOLDEN_PLAN_EDGE_FIXTURES: readonly GoldenPlanEdgeFixture[] =
+  createGoldenPlanEdgeFixtures();
 
 /**
  * Returns total running distance by declared plan week. Cross-training and rest
@@ -639,6 +930,166 @@ export function assertGoldenPlanInvariants(
   };
 }
 
+type GoldenPlanEdgeFixtureOptions = {
+  id: string;
+  coverage: GoldenPlanEdgeCoverage[];
+  race: GoldenRaceKey;
+  fitnessSource: GoldenFitnessSource;
+  readiness: GoldenReadinessLevel;
+  trainingDays: GoldenTrainingDays;
+  planStartDate: string;
+  raceDate: string | null;
+  preferredLongRunDay: GoldenWeekday;
+  clubRun: GoldenClubRunCommitment;
+  locale: "en" | "es";
+  invariantMode: GoldenPlanEdgeFixtureExpectations["invariantMode"];
+  longRunCollision?: GoldenPlanEdgeFixtureExpectations["longRunCollision"];
+  zeroQualityTaper?: GoldenPlanEdgeFixtureExpectations["zeroQualityTaper"];
+  protectedClubAboveDeloadTarget?:
+    GoldenPlanEdgeFixtureExpectations["protectedClubAboveDeloadTarget"];
+};
+
+function createGoldenPlanEdgeFixture(
+  options: GoldenPlanEdgeFixtureOptions,
+): GoldenPlanEdgeFixture {
+  const fallbackRaceDate = addDays(
+    options.planStartDate,
+    RACE_SCENARIOS[options.race].preparationWeeks * 7,
+  );
+  const base = createGoldenPlanFixture({
+    race: options.race,
+    fitnessSource: options.fitnessSource,
+    readiness: options.readiness,
+    trainingDays: options.trainingDays,
+    clubRunVariant: options.clubRun.isProtected ? "protected" : "unprotected",
+    planStartDate: options.planStartDate,
+    raceDate: options.raceDate ?? fallbackRaceDate,
+    locale: options.locale,
+  });
+  const input = structuredClone(base.input);
+  const profile = structuredClone(base.profile);
+  const requestClubRun = cloneGoldenClubRun(options.clubRun);
+  const profileClubRun = cloneGoldenClubRun(options.clubRun);
+
+  input.goal = options.raceDate == null
+    ? { race: options.race, hasRaceDate: false }
+    : {
+      ...input.goal,
+      hasRaceDate: true,
+      raceDate: options.raceDate,
+    };
+  input.schedule = {
+    ...input.schedule,
+    longRunDay: options.preferredLongRunDay,
+    clubRuns: [requestClubRun],
+  };
+  profile.goal = { ...input.goal };
+  profile.schedule = {
+    ...input.schedule,
+    runningDays: runningDaysFor(options.trainingDays),
+    clubRuns: [profileClubRun],
+  };
+
+  const dateDimensions: GoldenRaceDateDimensions = options.raceDate == null
+    ? {
+      raceDateMode: "none",
+      raceDate: null,
+      daysUntilRace: null,
+    }
+    : raceDateDimensionsFor(options.planStartDate, options.raceDate);
+
+  return {
+    id: options.id,
+    coverage: [...options.coverage],
+    dimensions: {
+      race: options.race,
+      fitnessSource: options.fitnessSource,
+      readiness: options.readiness,
+      trainingDays: options.trainingDays,
+      planStartDate: options.planStartDate,
+      clubRunVariant: options.clubRun.isProtected ? "protected" : "unprotected",
+      clubRunEffort: options.clubRun.effort,
+      preferredLongRunDay: options.preferredLongRunDay,
+      ...dateDimensions,
+    },
+    input,
+    profile,
+    expectations: {
+      clubRun: clubRunSemanticsExpectationFor(options.clubRun.effort),
+      invariantMode: options.invariantMode,
+      ...(options.longRunCollision == null ? {} : {
+        longRunCollision: { ...options.longRunCollision },
+      }),
+      ...(options.zeroQualityTaper == null ? {} : {
+        zeroQualityTaper: { ...options.zeroQualityTaper },
+      }),
+      ...(options.protectedClubAboveDeloadTarget == null ? {} : {
+        protectedClubAboveDeloadTarget: {
+          ...options.protectedClubAboveDeloadTarget,
+        },
+      }),
+    },
+  };
+}
+
+function cloneGoldenClubRun(
+  clubRun: GoldenClubRunCommitment,
+): GoldenClubRunCommitment {
+  return {
+    ...clubRun,
+    days: [...clubRun.days],
+  };
+}
+
+function raceDateDimensionsFor(
+  planStartDate: string,
+  raceDate: string,
+): GoldenRaceDateDimensions {
+  const daysUntilRace = daysBetween(planStartDate, raceDate);
+  if (daysUntilRace < 1) {
+    throw new Error(
+      `Edge fixture raceDate must follow planStartDate; received ${planStartDate} and ${raceDate}.`,
+    );
+  }
+  return {
+    raceDateMode: daysUntilRace <= GOLDEN_SHORT_NOTICE_MAX_DAYS
+      ? "short_notice"
+      : "scheduled",
+    raceDate,
+    daysUntilRace,
+  };
+}
+
+function clubRunSemanticsExpectationFor(
+  effort: GoldenClubRunEffort,
+): GoldenClubRunSemanticsExpectation {
+  switch (effort) {
+    case "easy_social":
+      return {
+        sessionType: "easyRun",
+        targetZone: "easy",
+        isClubWorkout: false,
+        countsTowardMaxStressDays: false,
+      };
+    case "steady":
+      // `varies` intentionally follows steady semantics rather than easy.
+    case "varies":
+      return {
+        sessionType: "easyRun",
+        targetZone: "steady",
+        isClubWorkout: false,
+        countsTowardMaxStressDays: false,
+      };
+    case "workout":
+      return {
+        sessionType: "tempoRun",
+        targetZone: "tempo",
+        isClubWorkout: true,
+        countsTowardMaxStressDays: true,
+      };
+  }
+}
+
 function createGoldenPlanFixture(options: {
   race: GoldenRaceKey;
   fitnessSource: GoldenFitnessSource;
@@ -665,10 +1116,7 @@ function createGoldenPlanFixture(options: {
     longRunDay: LONG_RUN_DAY,
     weekdayTime: "time_60_min" as const,
     weekendTime: "time_2_plus_hours" as const,
-    // The request contract currently defaults this field. Keep the request
-    // empty and model the protected/unprotected commitment only in `profile`
-    // until the deterministic builder intentionally consumes it.
-    clubRuns: [],
+    clubRuns: [cloneGoldenClubRun(clubRun)],
     preferredTimeOfDay: "time_of_day_morning" as const,
     planStartDate: options.planStartDate,
   };
@@ -718,7 +1166,7 @@ function createGoldenPlanFixture(options: {
     schedule: {
       ...input.schedule,
       runningDays,
-      clubRuns: [clubRun],
+      clubRuns: [cloneGoldenClubRun(clubRun)],
     },
     health: input.health,
     strengthPreferences: input.strengthPreferences,
