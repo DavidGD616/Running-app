@@ -414,6 +414,10 @@ export function detectSessionTypePolicyViolations(
 
   return sessions.flatMap((session) => {
     if (session.type === "restDay") return [];
+    // Protected club commitments are immutable user schedule facts. They can
+    // deliberately sit in a zero-quality/taper phase, so phase policy only
+    // applies to sessions the planner is free to change.
+    if (isProtectedClubCommitment(session)) return [];
     if (isGoalRaceSession(session, profileData)) return [];
 
     const phase = phaseForWeekFromCoachingBrief(
@@ -2868,6 +2872,10 @@ function isStressfulSession(session: GeneratedSession): boolean {
   ].includes(session.type);
 }
 
+function isProtectedClubCommitment(session: GeneratedSession): boolean {
+  return session.isClubRun === true && session.isProtectedClubRun === true;
+}
+
 function isGoalRaceSession(
   session: GeneratedSession,
   profileData: Record<string, unknown>,
@@ -4030,8 +4038,20 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   }
 
   const weeklyVolumes = weeklyRunVolumeKm(sessions);
+  const protectedClubVolumes = weeklyRunVolumeKm(
+    sessions.filter(isProtectedClubCommitment),
+  );
   for (const [weekNumber, weeklyVolumeKm] of weeklyVolumes) {
-    if (weeklyVolumeKm <= coachingBrief.maxWeeklyVolumeKm + 0.1) continue;
+    const protectedClubVolumeKm = protectedClubVolumes.get(weekNumber) ?? 0;
+    const regularVolumeKm = weeklyVolumeKm - protectedClubVolumeKm;
+    const regularVolumeBudgetKm = Math.max(
+      0,
+      coachingBrief.maxWeeklyVolumeKm - protectedClubVolumeKm,
+    );
+    // A protected commitment is user-owned ground truth. It is allowed to
+    // exceed the weekly target by itself, but the builder must not use that as
+    // permission to add regular volume beyond the remaining weekly budget.
+    if (regularVolumeKm <= regularVolumeBudgetKm + 0.1) continue;
     violations.push({
       rule: "coaching_brief_weekly_volume_above_max",
       sessionId: `week-${weekNumber}`,
@@ -4062,6 +4082,7 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   for (const session of sessions) {
     if (
       session.type !== "longRun" ||
+      isProtectedClubCommitment(session) ||
       session.distanceKm == null ||
       session.distanceKm <= coachingBrief.longRunCeilingKm + 0.1
     ) continue;
@@ -4381,6 +4402,7 @@ export function validateGeneratedSchedule(
     if (
       legStrengthDays.has(dayKey) &&
       isStressfulSession(session) &&
+      !isProtectedClubCommitment(session) &&
       !isGoalRaceSession(session, profileData)
     ) {
       violations.push({
@@ -4406,7 +4428,11 @@ export function validateGeneratedSchedule(
   const firstTraining = sorted.find((session) =>
     isTrainingDay(session) && !isGoalRaceSession(session, profileData)
   );
-  if (firstTraining != null && isStressfulSession(firstTraining)) {
+  if (
+    firstTraining != null &&
+    isStressfulSession(firstTraining) &&
+    !isProtectedClubCommitment(firstTraining)
+  ) {
     violations.push({
       rule: "first_session_is_stressful",
       sessionId: firstTraining.id,
@@ -4473,6 +4499,7 @@ export function validateGeneratedSchedule(
         daysBeforeRace > 0 &&
         daysBeforeRace <= quietWindowDays &&
         isStressfulSession(session) &&
+        !isProtectedClubCommitment(session) &&
         !isGoalRaceSession(session, profileData)
       ) {
         violations.push({

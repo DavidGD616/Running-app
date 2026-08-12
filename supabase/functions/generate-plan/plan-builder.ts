@@ -686,14 +686,12 @@ function createProtectedClubSession(input: {
     ? "longRun"
     : anchor.effort === "workout"
     ? "tempo"
+    : anchor.effort === "steady"
+    ? "progression"
     : "easy";
   const zone: WorkoutTargetZone = input.isLongRunMerge
     ? "longRun"
-    : anchor.effort === "workout"
-    ? "tempo"
-    : anchor.effort === "steady"
-    ? "steady"
-    : "easy";
+    : anchor.targetZoneHint;
   const provisional = buildSessionParameters({
     raceType,
     phase,
@@ -718,11 +716,7 @@ function createProtectedClubSession(input: {
     ...provisional,
     // Absolute protection means a committed club distance never passes through
     // volume/quality downgrades. The semantic flags make that exception visible.
-    type: input.isLongRunMerge
-      ? "longRun"
-      : anchor.effort === "workout"
-      ? "tempoRun"
-      : "easyRun",
+    type: input.isLongRunMerge ? "longRun" : anchor.sessionTypeHint,
     phase,
     distanceKm: anchor.distanceKm,
     targetZone: zone,

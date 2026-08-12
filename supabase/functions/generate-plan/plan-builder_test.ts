@@ -7,6 +7,7 @@ import {
 } from "./fixtures/golden-plan-fixtures.ts";
 import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
+  detectSessionTypePolicyViolations,
   validateGeneratedPlanAgainstCoachingBrief,
   validateGeneratedPlanShape,
   validateGeneratedSchedule,
@@ -206,4 +207,108 @@ Deno.test("plan builder stops its final calendar at an in-plan race date", () =>
     validateGeneratedSchedule(plan.sessions, validationProfile),
     [],
   );
+});
+
+Deno.test("protected club commitments override normal guardrails without changing their semantics", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES[0];
+  const profile = structuredClone(fixture.profile);
+  profile.goal = {
+    ...fixture.input.goal,
+    hasRaceDate: true,
+    raceDate: "2026-09-20",
+  };
+  profile.schedule = {
+    ...profile.schedule,
+    longRunDay: "day_sat",
+    clubRuns: [{
+      name: "Saturday club workout",
+      days: ["day_sat"],
+      distanceKm: 40,
+      isProtected: true,
+      effort: "workout",
+    }],
+  };
+  profile.strengthPreferences = {
+    weeklyFrequency: 1,
+    categories: ["lower_body"],
+    preferredDays: ["day_sat"],
+  };
+  const brief = buildCoachingBrief({
+    profileData: profile,
+    startDate: new Date("2026-09-07T00:00:00.000Z"),
+    raceDate: new Date("2026-09-20T00:00:00.000Z"),
+    requestedRaceType: fixture.input.goal.race,
+  });
+  const plan = buildPlanFromBrief({
+    profileData: profile,
+    coachingBrief: brief,
+    planStartDate: "2026-09-07",
+  });
+  const protectedSessions = plan.sessions.filter((session) =>
+    session.isClubRun === true && session.isProtectedClubRun === true
+  );
+
+  assert.equal(protectedSessions.length, plan.totalWeeks);
+  for (const session of protectedSessions) {
+    assert.equal(session.type, "tempoRun");
+    assert.equal(session.targetZone, "tempo");
+    assert.equal(session.distanceKm, 40);
+    assert.equal(session.coachNoteKey, "coachCueProtectedClubRun");
+  }
+  assert.equal(
+    protectedSessions[protectedSessions.length - 1]?.phase,
+    "taperRace",
+  );
+
+  const validationProfile = {
+    ...profile,
+    schedule: { ...profile.schedule, planStartDate: plan.planStartDate },
+  };
+  const violations = [
+    ...validateGeneratedSchedule(plan.sessions, validationProfile),
+    ...validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: plan.totalWeeks,
+        sessions: plan.sessions,
+        raceGuidance: plan.raceGuidance,
+      },
+      brief,
+    ),
+    ...detectSessionTypePolicyViolations(
+      plan.sessions,
+      validationProfile,
+      plan.totalWeeks,
+      brief,
+    ),
+  ];
+  assert.deepEqual(violations, []);
+});
+
+Deno.test("protected steady club runs retain their moderate progression semantics", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES[0];
+  const profile = structuredClone(fixture.profile);
+  profile.schedule.clubRuns = [{
+    name: "Wednesday steady club run",
+    days: ["day_wed"],
+    distanceKm: 5,
+    isProtected: true,
+    effort: "steady",
+  }];
+  const brief = coachingBriefFor({ ...fixture, profile });
+  const plan = buildPlanFromBrief({
+    profileData: profile,
+    coachingBrief: brief,
+    planStartDate: fixture.dimensions.planStartDate,
+  });
+  const steadySessions = plan.sessions.filter((session) =>
+    session.isProtectedClubRun === true
+  );
+
+  assert.ok(steadySessions.length > 0);
+  for (const session of steadySessions) {
+    assert.equal(session.type, "progressionRun");
+    assert.equal(session.targetZone, "steady");
+    assert.equal(session.isClubWorkout, false);
+    assert.equal(session.countsTowardMaxStressDays, false);
+  }
 });
