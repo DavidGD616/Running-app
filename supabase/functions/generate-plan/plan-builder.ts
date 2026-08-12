@@ -930,7 +930,8 @@ function selectLongRunDay(input: {
     .filter((day) =>
       !input.occupiedDates.has(day.date) &&
       !input.legStrengthDays.has(day.dayKey) &&
-      day.date !== input.raceDate
+      day.date !== input.raceDate &&
+      !isWithinRaceSafetyWindow(day.date, input.raceDate)
     )
     .sort((left, right) => {
       const leftDistance = dayDistance(left.dayKey, input.preferredDay);
@@ -954,6 +955,7 @@ function selectRegularDay(input: {
         return false;
       }
       if (!input.isQuality) return true;
+      if (isWithinRaceSafetyWindow(day.date, input.raceDate)) return false;
       if (input.legStrengthDays.has(day.dayKey)) return false;
       return ![...input.stressDates].some((date) =>
         dateDistanceDays(day.date, date) < 2
@@ -1281,6 +1283,19 @@ function dateDistanceDays(left: string, right: string): number {
   const rightDate = parseDateOnly(right);
   if (leftDate == null || rightDate == null) return Number.POSITIVE_INFINITY;
   return Math.abs(leftDate.getTime() - rightDate.getTime()) / 86_400_000;
+}
+
+/** No template quality or long run in the two days immediately before a race. */
+function isWithinRaceSafetyWindow(
+  date: string,
+  raceDate: string | null,
+): boolean {
+  if (raceDate == null) return false;
+  const sessionDate = parseDateOnly(date);
+  const race = parseDateOnly(raceDate);
+  if (sessionDate == null || race == null) return false;
+  const daysBeforeRace = (race.getTime() - sessionDate.getTime()) / 86_400_000;
+  return daysBeforeRace >= 1 && daysBeforeRace <= 2;
 }
 
 function dayDistance(left: ClubRunDayKey, right: ClubRunDayKey): number {

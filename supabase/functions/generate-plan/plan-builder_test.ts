@@ -194,4 +194,16 @@ Deno.test("plan builder stops its final calendar at an in-plan race date", () =>
   assert.ok(
     plan.sessions.some((session) => session.weekNumber === plan.totalWeeks),
   );
+
+  const validationProfile = {
+    ...profile,
+    schedule: {
+      ...profile.schedule,
+      planStartDate: plan.planStartDate,
+    },
+  };
+  assert.deepEqual(
+    validateGeneratedSchedule(plan.sessions, validationProfile),
+    [],
+  );
 });
