@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,32 +12,61 @@ final authStateProvider = StreamProvider<User?>((ref) {
   }
 
   final client = ref.watch(supabaseClientProvider);
-  Stream<User?> authStates() async* {
-    // `currentUser` is the SDK's resolved in-memory state after
-    // `Supabase.initialize`. It gives the router a deterministic first value
-    // even when the SDK's initialSession event was emitted before this
-    // provider subscribed.
-    yield client.auth.currentUser;
+  // `currentUser` is the SDK's resolved in-memory state after
+  // `Supabase.initialize`. It gives the router a deterministic first value
+  // even when the SDK's initialSession event was emitted before this provider
+  // subscribed.
+  return recoverableAuthStateStream<User?>(
+    initialValue: client.auth.currentUser,
+    signedOutValue: null,
+    events: client.auth.onAuthStateChange.map(
+      (authState) => authState.session?.user,
+    ),
+    clearInvalidSession: () => client.auth.signOut(scope: SignOutScope.local),
+  );
+});
 
+/// Converts an auth-stream error into a signed-out value without terminating
+/// the stream, so a subsequent sign-in is still delivered to the router.
+Stream<T> recoverableAuthStateStream<T>({
+  required T initialValue,
+  required T signedOutValue,
+  required Stream<T> events,
+  required Future<void> Function() clearInvalidSession,
+}) {
+  late final StreamController<T> controller;
+  StreamSubscription<T>? subscription;
+  var isClearingInvalidSession = false;
+
+  Future<void> recover() async {
+    if (isClearingInvalidSession) return;
+    isClearingInvalidSession = true;
     try {
-      await for (final authState in client.auth.onAuthStateChange) {
-        yield authState.session?.user;
-      }
+      await clearInvalidSession();
     } catch (_) {
-      // A persisted refresh token can be revoked server-side. Treat that as a
-      // signed-out state, clear the unusable local session, and let the router
-      // leave splash instead of keeping bootstrap in an error/loading state.
-      try {
-        await client.auth.signOut(scope: SignOutScope.local);
-      } catch (_) {
-        // The fallback null below is still safe if local storage is unavailable.
-      }
-      yield null;
+      // The signed-out value was already emitted, so local recovery failures
+      // must not reintroduce an error state into bootstrap.
+    } finally {
+      isClearingInvalidSession = false;
     }
   }
 
-  return authStates();
-});
+  controller = StreamController<T>(
+    onListen: () {
+      controller.add(initialValue);
+      subscription = events.listen(
+        controller.add,
+        onError: (Object error, StackTrace stackTrace) {
+          controller.add(signedOutValue);
+          unawaited(recover());
+        },
+      );
+    },
+    onCancel: () => subscription?.cancel(),
+  );
+
+  return controller.stream;
+}
 
 final passwordRecoveryProvider = StreamProvider<bool>((ref) {
   if (!SupabaseConfig.isConfigured) {
