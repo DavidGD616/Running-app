@@ -831,6 +831,104 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trainingDaysLabel => 'Training days per week';
 
   @override
+  String get scheduleRunningDaysLabel => 'Choose your running days';
+
+  @override
+  String get scheduleRunningDaysHelper => 'Select the days you normally run.';
+
+  @override
+  String get scheduleRunningDaysClubHelper =>
+      'Club run days are selected automatically. Edit a club run to change its days.';
+
+  @override
+  String scheduleProtectedClubDaySemantics(String day) {
+    return '$day, protected club day';
+  }
+
+  @override
+  String scheduleClubDaySemantics(String day) {
+    return '$day, club run day';
+  }
+
+  @override
+  String get scheduleRunningClubsTitle => 'Running clubs';
+
+  @override
+  String get scheduleRunningClubsSubtitle =>
+      'Add recurring club runs you want to keep visible in your schedule.';
+
+  @override
+  String get scheduleAddRunningClub => 'Add a club run';
+
+  @override
+  String get scheduleEditRunningClub => 'Edit club run';
+
+  @override
+  String get scheduleClubNameLabel => 'Club name';
+
+  @override
+  String get scheduleClubNameHint => 'e.g. Tuesday & Wednesday Run Club';
+
+  @override
+  String get scheduleClubDaysLabel => 'Club run days';
+
+  @override
+  String get scheduleClubDistanceLabel => 'Typical distance per run';
+
+  @override
+  String get scheduleClubDistanceHint => 'Enter distance';
+
+  @override
+  String get scheduleClubFlexibilityLabel => 'How flexible is this?';
+
+  @override
+  String get scheduleClubProtected => 'Protected';
+
+  @override
+  String get scheduleClubFlexible => 'Flexible';
+
+  @override
+  String get scheduleClubProtectedHelper => 'Marks this run as non-negotiable.';
+
+  @override
+  String get scheduleClubEffortLabel => 'Usual effort';
+
+  @override
+  String get clubRunEffortEasySocial => 'Easy / social';
+
+  @override
+  String get clubRunEffortSteady => 'Steady';
+
+  @override
+  String get clubRunEffortWorkout => 'Workout';
+
+  @override
+  String get clubRunEffortVaries => 'Varies';
+
+  @override
+  String get scheduleClubSave => 'Save club';
+
+  @override
+  String get scheduleClubRemove => 'Remove club';
+
+  @override
+  String get scheduleClubDefaultName => 'Club run';
+
+  @override
+  String scheduleClubCardDetails(String days, String distance) {
+    return '$days · $distance';
+  }
+
+  @override
+  String get scheduleProtectedCommitment => 'Protected commitment';
+
+  @override
+  String get scheduleClubDayRequired => 'Choose at least one club run day.';
+
+  @override
+  String get scheduleClubDistanceInvalid => 'Enter a distance greater than 0.';
+
+  @override
   String get longRunDayLabel => 'Preferred long run day';
 
   @override
@@ -904,9 +1002,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get time2plusHours => '2+ hours';
-
-  @override
-  String get hardDaysLabel => 'Days that are hard to train';
 
   @override
   String get selectAllThatApply => 'Select all that apply';
@@ -1538,8 +1633,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String summaryRunningDaysCount(String days) {
+    return '$days running days';
+  }
+
+  @override
   String summaryScheduleDetail(String longRun, String weekday) {
     return 'Long run $longRun · Weekdays $weekday';
+  }
+
+  @override
+  String summaryClubRunsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count club runs',
+      one: '1 club run',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String summaryScheduleDetailWithClubs(String schedule, String clubs) {
+    return '$schedule · $clubs';
   }
 
   @override

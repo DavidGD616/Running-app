@@ -468,7 +468,6 @@ Continue through fixes until reviewer approval when the task is feasible. Stop a
 **Build:**
 
 - Preserve user-selected run days.
-- Preserve user hard-to-train days.
 - Keep volume and ramp inside Strava safety limits.
 - Apply lower-body/leg-day constraints when placing hard runs and long runs.
 - Do not generate support sessions.
@@ -487,7 +486,6 @@ Continue through fixes until reviewer approval when the task is feasible. Stop a
 
 - Commit: `17d2c69` - "feat(generate-plan): apply Strava safety plan rules"
 - Deterministic rules now keep `schedule.trainingDays` authoritative. Strava runs per week affects safety sizing only, not run-day count.
-- Hard-to-train days remain rest when possible. Overconstrained hard days are easy or recovery only.
 - New Strava coaching profile evidence and guardrails are used before legacy `athleteSummary` for weekly volume, ramp, and peak long-run safety.
 - Final safety prevents later long-run normalization from bypassing Strava caps.
 - Aggressive accepted race targets cannot bypass volume or long-run safety caps.

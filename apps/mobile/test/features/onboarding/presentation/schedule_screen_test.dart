@@ -11,6 +11,8 @@ import 'package:running_app/core/router/route_names.dart';
 import 'package:running_app/features/onboarding/presentation/onboarding_provider.dart';
 import 'package:running_app/features/onboarding/presentation/screens/schedule_screen.dart';
 import 'package:running_app/features/profile/domain/models/runner_profile.dart';
+import 'package:running_app/features/user_preferences/domain/user_preferences.dart';
+import 'package:running_app/features/user_preferences/presentation/user_preferences_provider.dart';
 import 'package:running_app/l10n/app_localizations.dart';
 
 import '../../../helpers/runner_profile_fixtures.dart';
@@ -29,6 +31,8 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
 
   final RunnerProfileDraft value;
   DateTime? lastPlanStartDate;
+  List<String>? lastRunningDays;
+  List<ClubRunCommitment>? lastClubRuns;
 
   @override
   Future<RunnerProfileDraft> build() async => value;
@@ -39,23 +43,80 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
     required String longRunDay,
     required String weekdayTime,
     required String weekendTime,
-    required List<String> hardDays,
+    List<String>? runningDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
+    List<ClubRunCommitment>? clubRuns,
     bool clearPlanStartDate = false,
   }) {
     lastPlanStartDate = planStartDate;
+    lastRunningDays = runningDays;
+    lastClubRuns = clubRuns;
     super.setSchedule(
       trainingDays: trainingDays,
       longRunDay: longRunDay,
       weekdayTime: weekdayTime,
       weekendTime: weekendTime,
-      hardDays: hardDays,
+      runningDays: runningDays,
       preferredTimeOfDay: preferredTimeOfDay,
       planStartDate: planStartDate,
+      clubRuns: clubRuns,
       clearPlanStartDate: clearPlanStartDate,
     );
   }
+}
+
+class _TestUserPreferencesNotifier extends UserPreferencesNotifier {
+  _TestUserPreferencesNotifier(this.unitSystem);
+
+  final UnitSystem unitSystem;
+
+  @override
+  Future<UserPreferences> build() async =>
+      UserPreferences(unitSystem: unitSystem);
+}
+
+Future<void> completeRequiredScheduleFields(WidgetTester tester) async {
+  final runningDay = find.byKey(
+    const ValueKey<String>('schedule-running-day-day_mon'),
+  );
+  await tester.scrollUntilVisible(
+    runningDay,
+    100,
+    scrollable: find.byType(Scrollable),
+  );
+  await tester.tap(runningDay);
+  await tester.pumpAndSettle();
+  final longRunDay = find.byKey(
+    const ValueKey<String>('schedule-long-run-day-day_mon'),
+  );
+  await tester.scrollUntilVisible(
+    longRunDay,
+    100,
+    scrollable: find.byType(Scrollable),
+  );
+  await tester.tap(longRunDay);
+  await tester.pumpAndSettle();
+  final weekdayTime = find.byKey(
+    const ValueKey<String>('schedule-weekday-time-time_45_min'),
+  );
+  await tester.scrollUntilVisible(
+    weekdayTime,
+    100,
+    scrollable: find.byType(Scrollable),
+  );
+  await tester.tap(weekdayTime);
+  await tester.pumpAndSettle();
+  final weekendTime = find.byKey(
+    const ValueKey<String>('schedule-weekend-time-time_90_min'),
+  );
+  await tester.scrollUntilVisible(
+    weekendTime,
+    100,
+    scrollable: find.byType(Scrollable),
+  );
+  await tester.tap(weekendTime);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -66,6 +127,7 @@ void main() {
     required ScheduleFlowMode mode,
     required DateTime now,
     Locale locale = const Locale('en'),
+    UnitSystem unitSystem = UnitSystem.km,
   }) {
     final router = GoRouter(
       routes: [
@@ -93,6 +155,9 @@ void main() {
       overrides: [
         onboardingProvider.overrideWith(() => notifier),
         timeSourceProvider.overrideWithValue(_FixedTimeSource(now)),
+        userPreferencesProvider.overrideWith(
+          () => _TestUserPreferencesNotifier(unitSystem),
+        ),
       ],
       child: MaterialApp.router(
         routerConfig: router,
@@ -177,14 +242,7 @@ void main() {
       isNull,
     );
 
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mon'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+    await completeRequiredScheduleFields(tester);
 
     expect(
       tester
@@ -234,14 +292,7 @@ void main() {
     final context = tester.element(find.byType(ScheduleScreen));
     final l10n = AppLocalizations.of(context)!;
 
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mon'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+    await completeRequiredScheduleFields(tester);
 
     final todayLabel = l10n.scheduleStartDateToday;
     await tester.scrollUntilVisible(
@@ -256,6 +307,281 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(notifier.lastPlanStartDate, DateTime(2026, 6, 1));
+  });
+
+  testWidgets(
+    'protected club runs lock their weekdays and are saved with the schedule',
+    (tester) async {
+      final fixedNow = DateTime(2026, 6, 1, 9, 30);
+      final notifier = _TestOnboardingNotifier(const RunnerProfileDraft());
+      await tester.pumpWidget(
+        buildApp(
+          notifier: notifier,
+          mode: ScheduleFlowMode.onboarding,
+          now: fixedNow,
+          unitSystem: UnitSystem.miles,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(ScheduleScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      await completeRequiredScheduleFields(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey<String>('schedule-add-club-run')),
+        100,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('schedule-add-club-run')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('club-run-name-field')),
+        'City Run Club',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('club-run-day-day_tue')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('club-run-day-day_wed')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('club-run-distance-field')),
+        '6',
+      );
+      await tester.pumpAndSettle();
+      final saveClubRun = find.byKey(const ValueKey<String>('club-run-save'));
+      await tester.scrollUntilVisible(
+        saveClubRun,
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(tester.widget<AppButton>(saveClubRun).onPressed, isNotNull);
+      await tester.tap(saveClubRun);
+      await tester.pumpAndSettle();
+
+      expect(find.text('City Run Club'), findsOneWidget);
+      expect(find.text(l10n.scheduleProtectedCommitment), findsOneWidget);
+      expect(find.text(l10n.scheduleRunningDaysClubHelper), findsOneWidget);
+
+      final todayLabel = l10n.scheduleStartDateToday;
+      await tester.scrollUntilVisible(
+        find.text(todayLabel),
+        100,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.tap(find.text(todayLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppButton, l10n.continueButton));
+      await tester.pumpAndSettle();
+
+      expect(
+        notifier.lastRunningDays,
+        containsAll(["day_mon", "day_tue", "day_wed"]),
+      );
+      expect(notifier.lastClubRuns, hasLength(1));
+      expect(notifier.lastClubRuns!.single.name, 'City Run Club');
+      expect(notifier.lastClubRuns!.single.distanceKm, closeTo(9.656, 0.01));
+      expect(notifier.lastClubRuns!.single.isProtected, isTrue);
+      expect(notifier.lastClubRuns!.single.effort, ClubRunEffort.varies);
+    },
+  );
+
+  testWidgets('running and club day choices include Saturday and Sunday', (
+    tester,
+  ) async {
+    final fixedNow = DateTime(2026, 6, 1, 9, 30);
+    final draft = buildRunnerProfileDraft().copyWith(
+      schedule: const ScheduleProfileDraft(
+        trainingDays: 2,
+        longRunDay: WeekdayChoice.saturday,
+        weekdayTime: TimeSlot.min45,
+        weekendTime: TimeSlot.min90,
+        runningDays: {WeekdayChoice.saturday, WeekdayChoice.sunday},
+      ),
+    );
+    final notifier = _TestOnboardingNotifier(draft);
+    await tester.pumpWidget(
+      buildApp(
+        notifier: notifier,
+        mode: ScheduleFlowMode.changeSchedule,
+        now: fixedNow,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('schedule-running-day-day_sat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('schedule-running-day-day_sun')),
+      findsOneWidget,
+    );
+
+    final addClubRun = find.byKey(
+      const ValueKey<String>('schedule-add-club-run'),
+    );
+    await tester.scrollUntilVisible(
+      addClubRun,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(addClubRun);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('club-run-day-day_sat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('club-run-day-day_sun')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('editing a club run replaces its managed running days', (
+    tester,
+  ) async {
+    final fixedNow = DateTime(2026, 6, 1, 9, 30);
+    const clubRun = ClubRunCommitment(
+      name: 'City Run Club',
+      days: {WeekdayChoice.tuesday, WeekdayChoice.wednesday},
+      distanceKm: 9.656,
+      isProtected: true,
+      effort: ClubRunEffort.varies,
+    );
+    final draft = buildRunnerProfileDraft().copyWith(
+      schedule: const ScheduleProfileDraft(
+        trainingDays: 4,
+        longRunDay: WeekdayChoice.saturday,
+        weekdayTime: TimeSlot.min45,
+        weekendTime: TimeSlot.min90,
+        runningDays: {
+          WeekdayChoice.monday,
+          WeekdayChoice.tuesday,
+          WeekdayChoice.wednesday,
+        },
+        clubRuns: [clubRun],
+      ),
+    );
+    final notifier = _TestOnboardingNotifier(draft);
+    await tester.pumpWidget(
+      buildApp(
+        notifier: notifier,
+        mode: ScheduleFlowMode.changeSchedule,
+        now: fixedNow,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editClubRun = find.byKey(const ValueKey<String>('club-run-edit-0'));
+    await tester.scrollUntilVisible(
+      editClubRun,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(editClubRun);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('club-run-day-day_wed')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('club-run-day-day_thu')),
+    );
+    await tester.pumpAndSettle();
+    final saveClubRun = find.byKey(const ValueKey<String>('club-run-save'));
+    await tester.scrollUntilVisible(
+      saveClubRun,
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(saveClubRun);
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(ScheduleScreen));
+    final l10n = AppLocalizations.of(context)!;
+    final saveSchedule = find.widgetWithText(AppButton, l10n.saveChangesButton);
+    await tester.scrollUntilVisible(
+      saveSchedule,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(saveSchedule);
+    await tester.pumpAndSettle();
+
+    expect(
+      notifier.lastRunningDays,
+      containsAll(['day_mon', 'day_tue', 'day_thu']),
+    );
+    expect(notifier.lastRunningDays, isNot(contains('day_wed')));
+  });
+
+  testWidgets('removing a club run clears its managed running days', (
+    tester,
+  ) async {
+    final fixedNow = DateTime(2026, 6, 1, 9, 30);
+    const clubRun = ClubRunCommitment(
+      name: 'City Run Club',
+      days: {WeekdayChoice.tuesday, WeekdayChoice.wednesday},
+      distanceKm: 9.656,
+      isProtected: true,
+      effort: ClubRunEffort.varies,
+    );
+    final draft = buildRunnerProfileDraft().copyWith(
+      schedule: const ScheduleProfileDraft(
+        trainingDays: 4,
+        longRunDay: WeekdayChoice.saturday,
+        weekdayTime: TimeSlot.min45,
+        weekendTime: TimeSlot.min90,
+        runningDays: {
+          WeekdayChoice.monday,
+          WeekdayChoice.tuesday,
+          WeekdayChoice.wednesday,
+        },
+        clubRuns: [clubRun],
+      ),
+    );
+    final notifier = _TestOnboardingNotifier(draft);
+    await tester.pumpWidget(
+      buildApp(
+        notifier: notifier,
+        mode: ScheduleFlowMode.changeSchedule,
+        now: fixedNow,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final removeClubRun = find.byKey(
+      const ValueKey<String>('club-run-remove-0'),
+    );
+    await tester.scrollUntilVisible(
+      removeClubRun,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(removeClubRun);
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(ScheduleScreen));
+    final l10n = AppLocalizations.of(context)!;
+    final saveSchedule = find.widgetWithText(AppButton, l10n.saveChangesButton);
+    await tester.scrollUntilVisible(
+      saveSchedule,
+      100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(saveSchedule);
+    await tester.pumpAndSettle();
+
+    expect(notifier.lastRunningDays, ['day_mon']);
+    expect(notifier.lastClubRuns, isEmpty);
   });
 
   testWidgets(
@@ -278,14 +604,7 @@ void main() {
       final context = tester.element(find.byType(ScheduleScreen));
       final l10n = AppLocalizations.of(context)!;
 
-      await tester.tap(find.text('4'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mon'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.time45min));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.time90min));
-      await tester.pumpAndSettle();
+      await completeRequiredScheduleFields(tester);
 
       final tomorrowLabel = l10n.scheduleStartDateTomorrow;
       final nextMondayLabel = l10n.scheduleStartDateNextMonday;
@@ -355,14 +674,7 @@ void main() {
       mondayWarningDate,
     );
 
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mon'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+    await completeRequiredScheduleFields(tester);
 
     final todayLabel = l10n.scheduleStartDateToday;
     await tester.scrollUntilVisible(
@@ -408,14 +720,7 @@ void main() {
       mondayWarningDate,
     );
 
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mon'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+    await completeRequiredScheduleFields(tester);
 
     final tomorrowLabel = l10n.scheduleStartDateTomorrow;
     await tester.scrollUntilVisible(
@@ -434,59 +739,53 @@ void main() {
     expect(notifier.lastPlanStartDate, DateTime(2026, 6, 15));
   });
 
-  testWidgets('late-week warning localizes and submits next Monday in Spanish', (
-    tester,
-  ) async {
-    final fixedNow = DateTime(2026, 6, 13, 9, 30); // Saturday
-    final draft = buildRunnerProfileDraft().copyWith(
-      schedule: const ScheduleProfileDraft(),
-    );
-    final notifier = _TestOnboardingNotifier(draft);
-    await tester.pumpWidget(
-      buildApp(
-        notifier: notifier,
-        mode: ScheduleFlowMode.onboarding,
-        now: fixedNow,
-        locale: const Locale('es'),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'late-week warning localizes and submits next Monday in Spanish',
+    (tester) async {
+      final fixedNow = DateTime(2026, 6, 13, 9, 30); // Saturday
+      final draft = buildRunnerProfileDraft().copyWith(
+        schedule: const ScheduleProfileDraft(),
+      );
+      final notifier = _TestOnboardingNotifier(draft);
+      await tester.pumpWidget(
+        buildApp(
+          notifier: notifier,
+          mode: ScheduleFlowMode.onboarding,
+          now: fixedNow,
+          locale: const Locale('es'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    final context = tester.element(find.byType(ScheduleScreen));
-    final l10n = AppLocalizations.of(context)!;
-    final mondayWarningDate = DateFormat(
-      "EEEE d 'de' MMMM",
-      const Locale('es').toLanguageTag(),
-    ).format(DateTime(2026, 6, 15));
-    final expectedWarning = l10n.scheduleStartDateLateWeekWarningToday(
-      mondayWarningDate,
-    );
+      final context = tester.element(find.byType(ScheduleScreen));
+      final l10n = AppLocalizations.of(context)!;
+      final mondayWarningDate = DateFormat(
+        "EEEE d 'de' MMMM",
+        const Locale('es').toLanguageTag(),
+      ).format(DateTime(2026, 6, 15));
+      final expectedWarning = l10n.scheduleStartDateLateWeekWarningToday(
+        mondayWarningDate,
+      );
 
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Lun'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+      await completeRequiredScheduleFields(tester);
 
-    final todayLabel = l10n.scheduleStartDateToday;
-    await tester.scrollUntilVisible(
-      find.text(todayLabel),
-      100,
-      scrollable: find.byType(Scrollable),
-    );
-    await tester.tap(find.text(todayLabel));
-    await tester.pumpAndSettle();
+      final todayLabel = l10n.scheduleStartDateToday;
+      await tester.scrollUntilVisible(
+        find.text(todayLabel),
+        100,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.tap(find.text(todayLabel));
+      await tester.pumpAndSettle();
 
-    expect(find.text(expectedWarning), findsOneWidget);
+      expect(find.text(expectedWarning), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(AppButton, l10n.continueButton));
-    await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppButton, l10n.continueButton));
+      await tester.pumpAndSettle();
 
-    expect(notifier.lastPlanStartDate, DateTime(2026, 6, 15));
-  });
+      expect(notifier.lastPlanStartDate, DateTime(2026, 6, 15));
+    },
+  );
 
   testWidgets('non-onboarding schedule mode hides start date controls', (
     tester,
@@ -515,14 +814,7 @@ void main() {
     final l10n = AppLocalizations.of(context)!;
 
     expect(find.text(l10n.scheduleStartDateLabel), findsNothing);
-    await tester.tap(find.text('4'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mon'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time45min));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.time90min));
-    await tester.pumpAndSettle();
+    await completeRequiredScheduleFields(tester);
 
     expect(
       tester

@@ -49,7 +49,6 @@ class NewGoalSchedule {
     required this.longRunDay,
     required this.weekdayTime,
     required this.weekendTime,
-    required this.hardDays,
     this.preferredTimeOfDay,
   });
 
@@ -57,7 +56,6 @@ class NewGoalSchedule {
   final WeekdayChoice longRunDay;
   final TimeSlot weekdayTime;
   final TimeSlot weekendTime;
-  final Set<WeekdayChoice> hardDays;
   final PreferredTimeOfDay? preferredTimeOfDay;
 
   factory NewGoalSchedule.fromProfile(ScheduleProfile profile) =>
@@ -66,12 +64,12 @@ class NewGoalSchedule {
         longRunDay: profile.longRunDay,
         weekdayTime: profile.weekdayTime,
         weekendTime: profile.weekendTime,
-        hardDays: profile.hardDays,
         preferredTimeOfDay: profile.preferredTimeOfDay,
       );
 
   factory NewGoalSchedule.fromJson(Object? value) {
     final json = _strictMap(value, 'schedule');
+    _assertOnlyAllowedKeys(json, _newGoalScheduleJsonKeys, context: 'schedule');
     final trainingDays = _requiredPositiveInt(json, 'trainingDays');
     final longRunDay = WeekdayChoice.fromKey(
       _requiredString(json, 'longRunDay'),
@@ -81,22 +79,6 @@ class NewGoalSchedule {
 
     if (longRunDay == null || weekdayTime == null || weekendTime == null) {
       throw const FormatException('Invalid new goal schedule.');
-    }
-
-    final rawHardDays = json['hardDays'];
-    if (rawHardDays is! List) {
-      throw const FormatException('Invalid hard days.');
-    }
-    final hardDays = <WeekdayChoice>{};
-    for (final raw in rawHardDays) {
-      if (raw is! String) {
-        throw const FormatException('Invalid hard day value.');
-      }
-      final parsed = WeekdayChoice.fromKey(raw);
-      if (parsed == null) {
-        throw const FormatException('Invalid hard day value.');
-      }
-      hardDays.add(parsed);
     }
 
     final rawPreferredTimeOfDay = json['preferredTimeOfDay'];
@@ -115,7 +97,6 @@ class NewGoalSchedule {
       longRunDay: longRunDay,
       weekdayTime: weekdayTime,
       weekendTime: weekendTime,
-      hardDays: hardDays,
       preferredTimeOfDay: preferredTimeOfDay,
     );
   }
@@ -125,7 +106,6 @@ class NewGoalSchedule {
     'longRunDay': longRunDay.key,
     'weekdayTime': weekdayTime.key,
     'weekendTime': weekendTime.key,
-    'hardDays': hardDays.map((day) => day.key).toList(growable: false)..sort(),
     if (preferredTimeOfDay != null)
       'preferredTimeOfDay': preferredTimeOfDay!.key,
   };
@@ -1093,6 +1073,26 @@ Map<String, dynamic> _requiredMap(Object? value, String key) {
 Map<String, dynamic> _strictMap(Object? value, String name) {
   if (value is! Map) throw FormatException('Invalid $name.');
   return value.map((entryKey, entryValue) => MapEntry('$entryKey', entryValue));
+}
+
+const _newGoalScheduleJsonKeys = <String>{
+  'trainingDays',
+  'longRunDay',
+  'weekdayTime',
+  'weekendTime',
+  'preferredTimeOfDay',
+};
+
+void _assertOnlyAllowedKeys(
+  Map<String, dynamic> json,
+  Set<String> allowedKeys, {
+  required String context,
+}) {
+  for (final key in json.keys) {
+    if (!allowedKeys.contains(key)) {
+      throw FormatException('Invalid $context: unrecognized key "$key".');
+    }
+  }
 }
 
 List<dynamic> _requiredList(Object? value, String key) {

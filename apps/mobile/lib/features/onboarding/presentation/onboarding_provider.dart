@@ -304,9 +304,10 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
     required String longRunDay,
     required String weekdayTime,
     required String weekendTime,
-    required List<String> hardDays,
+    List<String>? runningDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
+    List<ClubRunCommitment>? clubRuns,
     bool clearPlanStartDate = false,
   }) {
     final currentDraft = state.value ?? const RunnerProfileDraft();
@@ -321,9 +322,10 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
           longRunDay: longRunDay,
           weekdayTime: weekdayTime,
           weekendTime: weekendTime,
-          hardDays: hardDays,
+          runningDays: runningDays,
           preferredTimeOfDay: preferredTimeOfDay,
           planStartDate: nextPlanStartDate,
+          clubRuns: clubRuns,
         ),
       ),
     );

@@ -344,7 +344,6 @@ classDiagram
     WeekdayChoice longRunDay
     TimeSlot weekdayTimeSlot
     TimeSlot weekendTimeSlot
-    Set~WeekdayChoice~ hardDays
     PreferredTimeOfDay preferredTimeOfDay
   }
 

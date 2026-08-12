@@ -362,14 +362,12 @@ Deno.test(
 
 function profile({
   experience = "experience_beginner",
-  hardDays = [],
   longRunDay = null,
   race = "race_5k",
   raceDate = null,
   trainingDays = null,
 }: {
   experience?: string;
-  hardDays?: string[];
   longRunDay?: string | null;
   race?: string;
   raceDate?: string | null;
@@ -378,7 +376,7 @@ function profile({
   return {
     goal: { race, raceDate },
     fitness: { experience },
-    schedule: { hardDays, longRunDay, trainingDays },
+    schedule: { longRunDay, trainingDays },
   };
 }
 

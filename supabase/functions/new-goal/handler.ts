@@ -117,10 +117,6 @@ const ReviewedScheduleSchema = z.object({
   longRunDay: WeekdaySchema.optional(),
   weekdayTime: TimeSlotSchema.optional(),
   weekendTime: TimeSlotSchema.optional(),
-  hardDays: z.array(WeekdaySchema).optional().refine(
-    (days) => days == null || new Set(days).size === days.length,
-    "hardDays must contain unique weekdays",
-  ),
   preferredTimeOfDay: TimeOfDaySchema.optional(),
 }).strict();
 const ReviewedTrainingPreferencesSchema = z.object({

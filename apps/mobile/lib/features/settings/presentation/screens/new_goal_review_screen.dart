@@ -574,20 +574,6 @@ class _DraftSummaryScreen extends StatelessWidget {
                             ),
                           ),
                           _LoadingRow(
-                            label: l10n.hardDaysLabel,
-                            value: draft.schedule.hardDays.isEmpty
-                                ? '—'
-                                : draft.schedule.hardDays
-                                      .map(
-                                        (day) => OnboardingValues.localizeDay(
-                                          day.key,
-                                          l10n,
-                                        ),
-                                      )
-                                      .toList(growable: false)
-                                      .join(', '),
-                          ),
-                          _LoadingRow(
                             label: l10n.planPreferenceLabel,
                             value: OnboardingValues.localizePlanPreference(
                               draft.planPreference.key,

@@ -124,17 +124,6 @@ Deno.test("recommend and preview schema validate supported races and plan dates"
   assertEquals(
     RecommendRequestSchema.safeParse({
       ...recommendBody(),
-      schedule: {
-        trainingDays: 3,
-        longRunDay: "day_sun",
-        hardDays: ["day_mon", "day_mon"],
-      },
-    }).success,
-    false,
-  );
-  assertEquals(
-    RecommendRequestSchema.safeParse({
-      ...recommendBody(),
       trainingPreferences: {
         planPreference: "plan_balanced",
         unknown: "x",

@@ -35,7 +35,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
   String? _weekendTime;
   DateTime? _planStartDate;
   DateTime? _raceDate;
-  final Set<String> _hardDays = {};
   String? _preferredTimeOfDay;
 
   NewGoalDraft? _draftFromState(NewGoalState state) => switch (state) {
@@ -60,9 +59,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
     _planStartDate = draft.planStartDate;
     _raceDate = draft.hasRaceDate ? draft.raceDate : null;
     _preferredTimeOfDay = draft.schedule.preferredTimeOfDay?.key;
-    _hardDays
-      ..clear()
-      ..addAll(draft.schedule.hardDays.map((day) => day.key));
   }
 
   bool get _canContinue {
@@ -144,10 +140,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
       longRunDay: WeekdayChoice.fromKey(_longRunDay!)!,
       weekdayTime: TimeSlot.fromKey(_weekdayTime!)!,
       weekendTime: TimeSlot.fromKey(_weekendTime!)!,
-      hardDays: _hardDays
-          .map((day) => WeekdayChoice.fromKey(day))
-          .whereType<WeekdayChoice>()
-          .toSet(),
       preferredTimeOfDay: _preferredTimeOfDay == null
           ? null
           : PreferredTimeOfDay.fromKey(_preferredTimeOfDay!),
@@ -325,30 +317,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
                                 selected: _weekendTime == time,
                                 onTap: () =>
                                     setState(() => _weekendTime = time),
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(l10n.hardDaysLabel, style: AppTypography.labelLarge),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: dayOptions
-                            .map(
-                              (day) => _SelectChip(
-                                label: OnboardingValues.localizeDay(day, l10n),
-                                selected: _hardDays.contains(day),
-                                onTap: () {
-                                  setState(() {
-                                    if (_hardDays.contains(day)) {
-                                      _hardDays.remove(day);
-                                    } else {
-                                      _hardDays.add(day);
-                                    }
-                                  });
-                                },
                               ),
                             )
                             .toList(growable: false),

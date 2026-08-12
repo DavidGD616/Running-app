@@ -45,7 +45,6 @@ const professionalPlanInputStrava = {
     longRunDay: "day_sun",
     weekdayTime: "time_45_min",
     weekendTime: "time_90_min",
-    hardDays: ["day_tue", "day_thu"],
     preferredTimeOfDay: "time_of_day_morning",
   },
   health: {
@@ -170,6 +169,16 @@ Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   });
   assert.equal(parsed.requestedBy, "onboarding");
   assert.equal(parsed.professionalPlanInput?.fitnessSource, "strava");
+  assert.deepEqual(
+    Object.keys(parsed.professionalPlanInput?.schedule ?? {}).sort(),
+    [
+      "longRunDay",
+      "preferredTimeOfDay",
+      "trainingDays",
+      "weekdayTime",
+      "weekendTime",
+    ],
+  );
 });
 
 Deno.test("GeneratePlanRequestSchema accepts manual source with manualFitness", () => {
@@ -195,6 +204,20 @@ Deno.test("GeneratePlanRequestSchema accepts schedule.planStartDate in YYYY-MM-D
     parsed.professionalPlanInput?.schedule?.planStartDate,
     "2026-06-08",
   );
+});
+
+Deno.test("GeneratePlanRequestSchema rejects unknown schedule fields", () => {
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        schedule: {
+          ...professionalPlanInputStrava.schedule,
+          unexpectedScheduleOption: true,
+        },
+      },
+    });
+  }, /unexpectedScheduleOption|unrecognized/i);
 });
 
 Deno.test("GeneratePlanRequestSchema rejects malformed or non-calendar planStartDate", () => {

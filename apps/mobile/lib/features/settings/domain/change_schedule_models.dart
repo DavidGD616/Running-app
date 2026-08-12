@@ -476,7 +476,9 @@ class ChangeScheduleDraft {
     required TrainingPlan activePlan,
     required DateTime clock,
   }) {
-    final profileDays = _weekdaySetFromStrengthDays(profile.schedule.hardDays);
+    final profileDays = _weekdaySetFromRunningDays(
+      profile.schedule.runningDays,
+    );
     final profileLongRun = _weekdayToInt(profile.schedule.longRunDay);
     final target = _clampPositive(profile.schedule.trainingDays, 1, 7);
 
@@ -486,12 +488,12 @@ class ChangeScheduleDraft {
 
     final selectedDays = <int>{profileLongRun};
 
-    for (final day in upcomingRunDays) {
+    for (final day in profileDays) {
       if (selectedDays.length >= target) break;
       selectedDays.add(day);
     }
 
-    for (final day in profileDays) {
+    for (final day in upcomingRunDays) {
       if (selectedDays.length >= target) break;
       selectedDays.add(day);
     }
@@ -1523,7 +1525,7 @@ int _distanceFrom(int nowWeekday, int candidateDay) {
 
 Iterable<int> _allWeekdaysInOrder() => const [1, 2, 3, 4, 5, 6, 7];
 
-Set<int> _weekdaySetFromStrengthDays(Set<WeekdayChoice> values) => {
+Set<int> _weekdaySetFromRunningDays(Set<WeekdayChoice> values) => {
   for (final value in values) _weekdayToInt(value),
 };
 

@@ -667,7 +667,6 @@ RunnerProfile buildRunnerProfile({
       longRunDay: WeekdayChoice.sunday,
       weekdayTime: TimeSlot.min45,
       weekendTime: TimeSlot.min90,
-      hardDays: const {WeekdayChoice.tuesday, WeekdayChoice.thursday},
       preferredTimeOfDay: PreferredTimeOfDay.morning,
       planStartDate: mondayOf(
         completedOnboardingAt,

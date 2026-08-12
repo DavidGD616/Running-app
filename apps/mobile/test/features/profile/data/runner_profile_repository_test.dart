@@ -28,11 +28,80 @@ void main() {
       const Duration(hours: 1, minutes: 55),
     );
     expect(restored.fitness.experience, RunnerExperience.intermediate);
-    expect(restored.schedule.hardDays, {
-      WeekdayChoice.thursday,
-      WeekdayChoice.tuesday,
-    });
     expect(restored.device.metrics, {WatchMetric.heartRate, WatchMetric.pace});
+  });
+
+  test(
+    'runner profile draft schedule stores running days and club commitments',
+    () {
+      final draft = buildRunnerProfileDraft().copyWith(
+        schedule: const ScheduleProfileDraft(
+          trainingDays: 4,
+          longRunDay: WeekdayChoice.monday,
+          weekdayTime: TimeSlot.min45,
+          weekendTime: TimeSlot.min90,
+          runningDays: {WeekdayChoice.monday, WeekdayChoice.wednesday},
+          clubRuns: [
+            ClubRunCommitment(
+              name: 'Morning Pace',
+              days: {WeekdayChoice.tuesday, WeekdayChoice.wednesday},
+              distanceKm: 9.66,
+              isProtected: true,
+              effort: ClubRunEffort.workout,
+            ),
+          ],
+        ),
+      );
+
+      final restored = RunnerProfileDraft.fromJson(draft.toJson());
+
+      expect(restored.schedule.runningDays, {
+        WeekdayChoice.monday,
+        WeekdayChoice.wednesday,
+      });
+      expect(restored.schedule.clubRuns.length, 1);
+      expect(restored.schedule.clubRuns.first.name, 'Morning Pace');
+      expect(restored.schedule.clubRuns.first.days, {
+        WeekdayChoice.tuesday,
+        WeekdayChoice.wednesday,
+      });
+      expect(restored.schedule.clubRuns.first.distanceKm, 9.66);
+      expect(restored.schedule.clubRuns.first.isProtected, isTrue);
+      expect(restored.schedule.clubRuns.first.effort, ClubRunEffort.workout);
+    },
+  );
+
+  test('legacy schedule JSON without running-days fields remains valid', () {
+    final legacyJson = Map<String, dynamic>.from(
+      buildRunnerProfileDraft().toJson(),
+    );
+    (legacyJson['schedule'] as Map).remove('runningDays');
+    (legacyJson['schedule'] as Map).remove('clubRuns');
+
+    final restored = RunnerProfileDraft.fromJson(legacyJson);
+
+    expect(restored.schedule.runningDays, isEmpty);
+    expect(restored.schedule.clubRuns, isEmpty);
+  });
+
+  test('schedule JSON rejects unrecognized keys', () {
+    final draftJson = buildRunnerProfileDraft().toJson();
+    final draftSchedule = Map<String, dynamic>.from(
+      draftJson['schedule'] as Map,
+    )..['unknownScheduleKey'] = true;
+    draftJson['schedule'] = draftSchedule;
+
+    expect(() => RunnerProfileDraft.fromJson(draftJson), throwsFormatException);
+
+    final profileJson = buildRunnerProfile(
+      clock: DateTime(2026, 4, 7, 8),
+    ).toJson();
+    final profileSchedule = Map<String, dynamic>.from(
+      profileJson['schedule'] as Map,
+    )..['unknownScheduleKey'] = true;
+    profileJson['schedule'] = profileSchedule;
+
+    expect(() => RunnerProfile.fromJson(profileJson), throwsFormatException);
   });
 
   test(
@@ -56,7 +125,6 @@ void main() {
         longRunDay: WeekdayChoice.sunday,
         weekdayTime: TimeSlot.min45,
         weekendTime: TimeSlot.min90,
-        hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
         preferredTimeOfDay: PreferredTimeOfDay.morning,
         planStartDate: DateTime(2026, 6, 7, 8, 30),
       ),
@@ -79,7 +147,6 @@ void main() {
             longRunDay: WeekdayChoice.sunday,
             weekdayTime: TimeSlot.min45,
             weekendTime: TimeSlot.min90,
-            hardDays: {WeekdayChoice.tuesday, WeekdayChoice.thursday},
             preferredTimeOfDay: PreferredTimeOfDay.morning,
             planStartDate: DateTime(2026, 6, 7, 8, 30),
           ),

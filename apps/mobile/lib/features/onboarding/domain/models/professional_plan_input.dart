@@ -705,7 +705,6 @@ ScheduleProfile? _scheduleForProfessionalInput(
     longRunDay: schedule.longRunDay,
     weekdayTime: schedule.weekdayTime,
     weekendTime: schedule.weekendTime,
-    hardDays: schedule.hardDays,
     preferredTimeOfDay: schedule.preferredTimeOfDay,
     planStartDate: null,
   );
@@ -791,6 +790,11 @@ ScheduleProfile _requiredScheduleProfile(
 }) {
   final value = requiredMap(json, key, context: context);
   final nestedContext = '$context.schedule';
+  _assertOnlyAllowedKeys(
+    value,
+    _professionalScheduleJsonKeys,
+    context: nestedContext,
+  );
 
   final trainingDays = requiredInt(
     value,
@@ -822,12 +826,6 @@ ScheduleProfile _requiredScheduleProfile(
     parse: TimeSlot.fromKey,
   );
 
-  final hardDays = optionalCanonicalSet(
-    value,
-    'hardDays',
-    context: nestedContext,
-    parse: WeekdayChoice.fromKey,
-  );
   final preferredTimeOfDay = optionalEnumFromKey(
     value,
     'preferredTimeOfDay',
@@ -846,10 +844,30 @@ ScheduleProfile _requiredScheduleProfile(
     longRunDay: longRunDay,
     weekdayTime: weekdayTime,
     weekendTime: weekendTime,
-    hardDays: hardDays,
     preferredTimeOfDay: preferredTimeOfDay,
     planStartDate: parsedPlanStartDate,
   );
+}
+
+const _professionalScheduleJsonKeys = <String>{
+  'trainingDays',
+  'longRunDay',
+  'weekdayTime',
+  'weekendTime',
+  'preferredTimeOfDay',
+  'planStartDate',
+};
+
+void _assertOnlyAllowedKeys(
+  Map<String, dynamic> json,
+  Set<String> allowedKeys, {
+  required String context,
+}) {
+  for (final key in json.keys) {
+    if (!allowedKeys.contains(key)) {
+      throw FormatException('Invalid $context: unrecognized key "$key".');
+    }
+  }
 }
 
 HealthProfile _requiredHealthProfile(
@@ -901,7 +919,6 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
         'longRunDay': value.longRunDay.key,
         'weekdayTime': value.weekdayTime.key,
         'weekendTime': value.weekendTime.key,
-        'hardDays': sortedCanonicalKeys(value.hardDays),
         'preferredTimeOfDay': value.preferredTimeOfDay?.key,
         'planStartDate': _dateToDateOnlyString(value.planStartDate),
       })

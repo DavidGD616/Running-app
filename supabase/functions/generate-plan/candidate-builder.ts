@@ -7,7 +7,7 @@ import {
 } from "./schema.ts";
 import {
   addStrideDefaults,
-  avoidHardDayTraining,
+  avoidLegStrengthDayTraining,
   clearUnsupportedEffortRacePaceValues,
   detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
@@ -24,7 +24,6 @@ import {
   normalizeWorkoutTypesByPhase,
   phaseForWeekFromCoachingBrief,
   placeLongRunsOnPreferredDay,
-  preferRestOnHardDays,
   restoreSessionCoachNotes,
   smoothLongRunProgression,
   snapshotSessionCoachNotesByIds,
@@ -191,18 +190,13 @@ export async function buildCandidatePlan({
     generationProfileWithPlanStartDate,
     locale,
   );
-  const hardDayRestedSessions = preferRestOnHardDays(
+  const strengthAdjustedSessions = avoidLegStrengthDayTraining(
     fullCalendarLongRunPlacedSessions,
     generationProfileWithPlanStartDate,
     locale,
   );
-  const scheduleAdjustedSessions = avoidHardDayTraining(
-    hardDayRestedSessions,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
   const volumeRampedSessions = normalizeWeeklyVolumeRamp(
-    scheduleAdjustedSessions,
+    strengthAdjustedSessions,
     generationProfileWithPlanStartDate,
     safeGeneratedPlan.totalWeeks,
     locale,
