@@ -4,6 +4,8 @@ import {
   buildCandidatePlan,
   type BuildCandidatePlanInput,
   type CandidatePlan,
+  comparePlanBuilderOutput,
+  resolvePlanBuilderMode,
   resolveStravaCoachingProfileSnapshot,
 } from "./candidate-builder.ts";
 import { buildFitnessModel } from "./fitness-model.ts";
@@ -70,6 +72,51 @@ Deno.test("candidate builder is importable without starting an HTTP server", () 
   if (typeof builder !== "function") {
     throw new Error("Expected buildCandidatePlan to be an importable function");
   }
+});
+
+Deno.test("candidate builder resolves rollout modes conservatively", () => {
+  assert.equal(resolvePlanBuilderMode("shadow"), "shadow");
+  assert.equal(resolvePlanBuilderMode("primary"), "primary");
+  assert.equal(resolvePlanBuilderMode("legacy"), "legacy");
+  assert.equal(resolvePlanBuilderMode("unexpected"), "legacy");
+});
+
+Deno.test("candidate builder summarizes a stable structured shadow diff", () => {
+  const diff = comparePlanBuilderOutput(
+    {
+      totalWeeks: 2,
+      sessions: [
+        { weekNumber: 1, distanceKm: 4, type: "easyRun" },
+        { weekNumber: 2, distanceKm: 6, type: "longRun" },
+      ],
+    },
+    {
+      totalWeeks: 2,
+      sessions: [
+        { weekNumber: 1, distanceKm: 5, type: "easyRun" },
+        { weekNumber: 1, distanceKm: 2.5, type: "strides" },
+        { weekNumber: 2, distanceKm: 6, type: "longRun" },
+      ],
+    },
+  );
+
+  assert.deepEqual(diff, {
+    legacy: {
+      totalWeeks: 2,
+      sessionCount: 2,
+      weeklyVolumesKm: { "1": 4, "2": 6 },
+      sessionTypes: { easyRun: 1, longRun: 1 },
+    },
+    deterministic: {
+      totalWeeks: 2,
+      sessionCount: 3,
+      weeklyVolumesKm: { "1": 7.5, "2": 6 },
+      sessionTypes: { easyRun: 1, longRun: 1, strides: 1 },
+    },
+    totalWeeksDelta: 0,
+    sessionCountDelta: 1,
+    weeklyVolumeDeltaKm: { "1": 3.5, "2": 0 },
+  });
 });
 
 Deno.test("candidate builder replaces LLM pace targets with deterministic fitness targets", () => {

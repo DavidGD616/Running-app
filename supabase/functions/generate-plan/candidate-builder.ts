@@ -5,6 +5,10 @@ import {
   workoutTargetForZone,
   type WorkoutTargetZone,
 } from "./fitness-model.ts";
+import {
+  buildPlanFromBrief,
+  type DeterministicPlanDraft,
+} from "./plan-builder.ts";
 import { generatePlanFromProfile } from "./openai.ts";
 import {
   type GeneratedPlan,
@@ -71,6 +75,122 @@ export type BuildCandidatePlanInput = {
   stravaSnapshotSource: unknown;
 };
 
+export type PlanBuilderMode = "legacy" | "shadow" | "primary";
+
+export type PlanBuilderShadowSummary = {
+  totalWeeks: number;
+  sessionCount: number;
+  weeklyVolumesKm: Record<string, number>;
+  sessionTypes: Record<string, number>;
+};
+
+export type PlanBuilderShadowDiff = {
+  legacy: PlanBuilderShadowSummary;
+  deterministic: PlanBuilderShadowSummary;
+  totalWeeksDelta: number;
+  sessionCountDelta: number;
+  weeklyVolumeDeltaKm: Record<string, number>;
+};
+
+/**
+ * The rollout defaults to legacy serving until the primary flip. Unknown
+ * values deliberately fail closed to the stable behavior rather than making a
+ * request-path change through a misspelled environment variable.
+ */
+export function resolvePlanBuilderMode(
+  value: string | undefined = Deno.env.get("PLAN_BUILDER_MODE"),
+): PlanBuilderMode {
+  return value === "shadow" || value === "primary" ? value : "legacy";
+}
+
+/** Creates an intentionally compact, structured comparison for shadow logs. */
+export function comparePlanBuilderOutput(
+  legacyPlan: ShadowComparablePlan,
+  deterministicPlan: ShadowComparablePlan,
+): PlanBuilderShadowDiff {
+  const legacy = summarizePlanForShadow(legacyPlan);
+  const deterministic = summarizePlanForShadow(deterministicPlan);
+  const weekNumbers = new Set([
+    ...Object.keys(legacy.weeklyVolumesKm),
+    ...Object.keys(deterministic.weeklyVolumesKm),
+  ]);
+  const weeklyVolumeDeltaKm = Object.fromEntries(
+    [...weekNumbers].sort((left, right) => Number(left) - Number(right)).map(
+      (weekNumber) => [
+        weekNumber,
+        roundKm(
+          (deterministic.weeklyVolumesKm[weekNumber] ?? 0) -
+            (legacy.weeklyVolumesKm[weekNumber] ?? 0),
+        ),
+      ],
+    ),
+  );
+
+  return {
+    legacy,
+    deterministic,
+    totalWeeksDelta: deterministic.totalWeeks - legacy.totalWeeks,
+    sessionCountDelta: deterministic.sessionCount - legacy.sessionCount,
+    weeklyVolumeDeltaKm,
+  };
+}
+
+type ShadowComparablePlan = {
+  totalWeeks: number;
+  sessions: readonly ShadowComparableSession[];
+};
+
+type ShadowComparableSession = {
+  weekNumber?: unknown;
+  distanceKm?: unknown;
+  type?: unknown;
+};
+
+function summarizePlanForShadow(
+  plan: ShadowComparablePlan,
+): PlanBuilderShadowSummary {
+  const weeklyVolumes = new Map<number, number>();
+  const sessionTypes = new Map<string, number>();
+  for (const session of plan.sessions) {
+    const type = typeof session.type === "string" ? session.type : "unknown";
+    sessionTypes.set(type, (sessionTypes.get(type) ?? 0) + 1);
+
+    const weekNumber = typeof session.weekNumber === "number" &&
+        Number.isInteger(session.weekNumber) && session.weekNumber > 0
+      ? session.weekNumber
+      : null;
+    const distanceKm = typeof session.distanceKm === "number" &&
+        Number.isFinite(session.distanceKm) && session.distanceKm > 0
+      ? session.distanceKm
+      : 0;
+    if (weekNumber != null) {
+      weeklyVolumes.set(
+        weekNumber,
+        (weeklyVolumes.get(weekNumber) ?? 0) + distanceKm,
+      );
+    }
+  }
+
+  return {
+    totalWeeks: plan.totalWeeks,
+    sessionCount: plan.sessions.length,
+    weeklyVolumesKm: Object.fromEntries(
+      [...weeklyVolumes.entries()].sort(([left], [right]) => left - right).map(
+        ([weekNumber, volumeKm]) => [String(weekNumber), roundKm(volumeKm)],
+      ),
+    ),
+    sessionTypes: Object.fromEntries(
+      [...sessionTypes.entries()].sort(([left], [right]) =>
+        left.localeCompare(right)
+      ),
+    ),
+  };
+}
+
+function roundKm(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 export async function buildCandidatePlan({
   generationProfileWithPlanStartDate,
   sanitizedGenerationProfile,
@@ -81,6 +201,23 @@ export async function buildCandidatePlan({
   expectedWeeks,
   stravaSnapshotSource,
 }: BuildCandidatePlanInput): Promise<Response | CandidatePlan> {
+  const planBuilderMode = resolvePlanBuilderMode();
+  let shadowDraft: DeterministicPlanDraft | null = null;
+  if (planBuilderMode === "shadow") {
+    try {
+      shadowDraft = buildPlanFromBrief({
+        profileData: generationProfileWithPlanStartDate,
+        coachingBrief,
+        planStartDate: resolvedPlanStartDate,
+      });
+    } catch (error) {
+      // Shadow must never make the already-serving legacy route unavailable.
+      console.error("Deterministic plan shadow build failed", {
+        error: String(error),
+      });
+    }
+  }
+
   let generatedPlan;
   try {
     generatedPlan = await generatePlanFromProfile(
@@ -467,10 +604,18 @@ export async function buildCandidatePlan({
     ),
   ];
 
-  return {
+  const candidatePlan = {
     ...safeGeneratedPlan,
     sessions: sessionsWithRaceDayInfo,
   } as CandidatePlan;
+  if (shadowDraft != null) {
+    console.info("Deterministic plan shadow comparison", {
+      mode: planBuilderMode,
+      ...comparePlanBuilderOutput(candidatePlan, shadowDraft),
+    });
+  }
+
+  return candidatePlan;
 }
 
 /**
