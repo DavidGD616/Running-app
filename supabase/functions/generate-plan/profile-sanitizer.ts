@@ -86,6 +86,52 @@ const SAFE_ACCEPTED_RACE_TARGET_KEYS = [
   "evidence",
 ] as const;
 
+const SAFE_HEALTH_KEYS = [
+  "painLevel",
+  "injuryHistory",
+  "hasHealthConditions",
+] as const;
+
+const SAFE_STRENGTH_PREFERENCES_KEYS = [
+  "lifts",
+  "weeklyFrequency",
+  "categories",
+  "preferredDays",
+  "sameDayOrder",
+] as const;
+
+const SAFE_EVIDENCE_POINT_KEYS = [
+  "metric",
+  "date",
+  "value",
+  "unit",
+] as const;
+
+const NESTED_PROFILE_VALIDATION_BASE = {
+  goal: { race: "race_5k", hasRaceDate: false },
+  fitnessSource: "manual",
+  manualFitness: { experience: "experience_brand_new" },
+  acceptedRaceTarget: { distanceKm: 5, primaryTimeMs: 1 },
+  schedule: {
+    trainingDays: 1,
+    longRunDay: "day_mon",
+    weekdayTime: "time_20_min",
+    weekendTime: "time_20_min",
+  },
+  health: {
+    painLevel: "pain_no",
+    injuryHistory: "injury_no",
+    hasHealthConditions: "no",
+  },
+  strengthPreferences: {
+    lifts: false,
+    categories: [],
+    preferredDays: [],
+  },
+  planIntensity: "balanced",
+  locale: "en",
+} as const;
+
 const SAFE_SCHEDULE_KEYS = [
   "trainingDays",
   "longRunDay",
@@ -195,34 +241,46 @@ function sanitizeClubRunsForSchedule(value: unknown): unknown[] | undefined {
   // ScheduleProfileSchema is intentionally private to the request contract.
   // Validate the canonical club-run field through that exact strict contract so
   // this sanitizer cannot become a passthrough for arbitrary nested blobs.
-  const parsedProfile = ProfessionalPlanInputSchema.safeParse({
-    goal: { race: "race_5k", hasRaceDate: false },
-    fitnessSource: "manual",
-    manualFitness: { experience: "experience_brand_new" },
-    acceptedRaceTarget: { distanceKm: 5, primaryTimeMs: 1 },
+  const parsedProfile = parseNestedProfileValue({
     schedule: {
-      trainingDays: 1,
-      longRunDay: "day_mon",
-      weekdayTime: "time_20_min",
-      weekendTime: "time_20_min",
+      ...NESTED_PROFILE_VALIDATION_BASE.schedule,
       clubRuns: value,
     },
-    health: {
-      painLevel: "pain_no",
-      injuryHistory: "injury_no",
-      hasHealthConditions: "no",
-    },
-    strengthPreferences: {
-      lifts: false,
-      categories: [],
-      preferredDays: [],
-    },
-    planIntensity: "balanced",
-    locale: "en",
   });
   return parsedProfile.success
     ? parsedProfile.data.schedule.clubRuns
     : undefined;
+}
+
+function sanitizeHealthForOpenAi(value: unknown): ProfileForPlan | undefined {
+  const sanitizedHealth = copySafeRecordFields(value, SAFE_HEALTH_KEYS);
+  if (sanitizedHealth == null) return undefined;
+
+  const parsedProfile = parseNestedProfileValue({
+    health: {
+      ...NESTED_PROFILE_VALIDATION_BASE.health,
+      ...sanitizedHealth,
+    },
+  });
+  return parsedProfile.success ? sanitizedHealth : undefined;
+}
+
+function sanitizeStrengthPreferencesForOpenAi(
+  value: unknown,
+): ProfileForPlan | undefined {
+  const sanitizedStrengthPreferences = copySafeRecordFields(
+    value,
+    SAFE_STRENGTH_PREFERENCES_KEYS,
+  );
+  if (sanitizedStrengthPreferences == null) return undefined;
+
+  const parsedProfile = parseNestedProfileValue({
+    strengthPreferences: {
+      ...NESTED_PROFILE_VALIDATION_BASE.strengthPreferences,
+      ...sanitizedStrengthPreferences,
+    },
+  });
+  return parsedProfile.success ? sanitizedStrengthPreferences : undefined;
 }
 
 function sanitizeFitnessForOpenAi(value: unknown): ProfileForPlan {
@@ -287,7 +345,67 @@ function sanitizeAcceptedRaceTargetForOpenAi(
     }
   }
 
+  const sanitizedEvidence = sanitizeAcceptedRaceTargetEvidenceForOpenAi(
+    sanitizedTarget.evidence,
+  );
+  if (sanitizedEvidence == null) {
+    delete sanitizedTarget.evidence;
+  } else {
+    sanitizedTarget.evidence = sanitizedEvidence;
+  }
+
   return sanitizedTarget;
+}
+
+function sanitizeAcceptedRaceTargetEvidenceForOpenAi(
+  value: unknown,
+): unknown[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+
+  const sanitizedEvidence: ProfileForPlan[] = [];
+  for (const point of value) {
+    const sanitizedPoint = copySafeRecordFields(
+      point,
+      SAFE_EVIDENCE_POINT_KEYS,
+    );
+    if (sanitizedPoint == null) return undefined;
+    sanitizedEvidence.push(sanitizedPoint);
+  }
+
+  // Evidence points are strict schema objects. Unknown point fields are
+  // allowlisted away above; malformed canonical values reject the whole list
+  // rather than passing untrusted nested data downstream.
+  const parsedProfile = parseNestedProfileValue({
+    acceptedRaceTarget: {
+      ...NESTED_PROFILE_VALIDATION_BASE.acceptedRaceTarget,
+      evidence: sanitizedEvidence,
+    },
+  });
+  return parsedProfile.success
+    ? parsedProfile.data.acceptedRaceTarget.evidence
+    : undefined;
+}
+
+function copySafeRecordFields(
+  value: unknown,
+  keys: readonly string[],
+): ProfileForPlan | undefined {
+  if (!isRecord(value)) return undefined;
+
+  const sanitized: ProfileForPlan = {};
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) {
+      sanitized[key] = value[key];
+    }
+  }
+  return sanitized;
+}
+
+function parseNestedProfileValue(overrides: ProfileForPlan) {
+  return ProfessionalPlanInputSchema.safeParse({
+    ...NESTED_PROFILE_VALIDATION_BASE,
+    ...overrides,
+  });
 }
 
 /**
@@ -305,6 +423,22 @@ export function sanitizeProfileForOpenAi(
     delete sanitized.goal;
   } else {
     sanitized.goal = sanitizedGoal;
+  }
+
+  const sanitizedHealth = sanitizeHealthForOpenAi(sanitized.health);
+  if (sanitizedHealth == null) {
+    delete sanitized.health;
+  } else {
+    sanitized.health = sanitizedHealth;
+  }
+
+  const sanitizedStrengthPreferences = sanitizeStrengthPreferencesForOpenAi(
+    sanitized.strengthPreferences,
+  );
+  if (sanitizedStrengthPreferences == null) {
+    delete sanitized.strengthPreferences;
+  } else {
+    sanitized.strengthPreferences = sanitizedStrengthPreferences;
   }
 
   const sanitizedAcceptedTarget = sanitizeAcceptedRaceTargetForOpenAi(

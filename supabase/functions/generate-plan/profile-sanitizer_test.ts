@@ -12,6 +12,20 @@ const canonicalSchedule = {
   preferredTimeOfDay: "time_of_day_morning",
 };
 
+const canonicalHealth = {
+  painLevel: "pain_no",
+  injuryHistory: "injury_no",
+  hasHealthConditions: "no",
+};
+
+const canonicalStrengthPreferences = {
+  lifts: true,
+  weeklyFrequency: 2,
+  categories: ["core_mobility", "lower_body"],
+  preferredDays: ["day_mon", "day_wed"],
+  sameDayOrder: "run_first",
+};
+
 Deno.test("sanitizeProfileForOpenAi preserves valid canonical club runs", () => {
   const clubRuns = [{
     name: "Saturday social",
@@ -79,6 +93,141 @@ Deno.test("sanitizeProfileForOpenAi strips raw blobs and secrets", () => {
   assert.equal("tokens" in stravaProfile, false);
   assert.equal("rawActivities" in stravaProfile, false);
 });
+
+Deno.test(
+  "sanitizeProfileForOpenAi strips unknown nested health and strength data",
+  () => {
+    const secret = "nested-profile-secret";
+    const sanitized = sanitizeProfileForOpenAi({
+      health: {
+        ...canonicalHealth,
+        tokens: { accessToken: secret },
+        rawHealthPayload: { secret },
+      },
+      strengthPreferences: {
+        ...canonicalStrengthPreferences,
+        upstreamError: { secret },
+        rawStrengthPayload: { secret },
+      },
+    });
+
+    assert.deepEqual(sanitized.health, canonicalHealth);
+    assert.deepEqual(
+      sanitized.strengthPreferences,
+      canonicalStrengthPreferences,
+    );
+    assert.equal(JSON.stringify(sanitized).includes(secret), false);
+  },
+);
+
+Deno.test(
+  "sanitizeProfileForOpenAi preserves valid partial nested profile fields",
+  () => {
+    const sanitized = sanitizeProfileForOpenAi({
+      health: { painLevel: "pain_mild" },
+      strengthPreferences: {
+        lifts: true,
+        categories: ["full_body"],
+      },
+    });
+
+    assert.deepEqual(sanitized.health, { painLevel: "pain_mild" });
+    assert.deepEqual(sanitized.strengthPreferences, {
+      lifts: true,
+      categories: ["full_body"],
+    });
+  },
+);
+
+Deno.test(
+  "sanitizeProfileForOpenAi rejects nested blobs in canonical health and strength fields",
+  () => {
+    const secret = "nested-canonical-field-secret";
+    const sanitized = sanitizeProfileForOpenAi({
+      health: {
+        ...canonicalHealth,
+        painLevel: { secret },
+      },
+      strengthPreferences: {
+        ...canonicalStrengthPreferences,
+        categories: [{ secret }],
+      },
+    });
+
+    assert.equal("health" in sanitized, false);
+    assert.equal("strengthPreferences" in sanitized, false);
+    assert.equal(JSON.stringify(sanitized).includes(secret), false);
+  },
+);
+
+Deno.test(
+  "sanitizeProfileForOpenAi strips unknown accepted target evidence fields",
+  () => {
+    const evidence = [{
+      metric: "recent_10k_time",
+      date: "2026-06-01",
+      value: 2700,
+      unit: "seconds",
+    }];
+    const valid = sanitizeProfileForOpenAi({
+      acceptedRaceTarget: {
+        distanceKm: 10,
+        primaryTimeMs: 2700000,
+        stretchTimeMs: 2600000,
+        confidence: "medium",
+        evidence,
+      },
+    });
+    const secret = "evidence-access-token";
+    const sanitized = sanitizeProfileForOpenAi({
+      acceptedRaceTarget: {
+        distanceKm: 10,
+        primaryTimeMs: 2700000,
+        stretchTimeMs: 2600000,
+        confidence: "medium",
+        evidence: [{
+          ...evidence[0],
+          tokens: { accessToken: secret },
+        }],
+      },
+    });
+
+    assert.deepEqual(
+      (valid.acceptedRaceTarget as Record<string, unknown>).evidence,
+      evidence,
+    );
+    assert.deepEqual(
+      (sanitized.acceptedRaceTarget as Record<string, unknown>).evidence,
+      evidence,
+    );
+    assert.equal(JSON.stringify(sanitized).includes(secret), false);
+  },
+);
+
+Deno.test(
+  "sanitizeProfileForOpenAi rejects malformed accepted target evidence",
+  () => {
+    const secret = "malformed-evidence-secret";
+    const sanitized = sanitizeProfileForOpenAi({
+      acceptedRaceTarget: {
+        distanceKm: 10,
+        primaryTimeMs: 2700000,
+        evidence: [{
+          metric: { secret },
+          date: "2026-06-01",
+          value: 2700,
+          unit: "seconds",
+        }],
+      },
+    });
+
+    assert.equal(
+      "evidence" in (sanitized.acceptedRaceTarget as Record<string, unknown>),
+      false,
+    );
+    assert.equal(JSON.stringify(sanitized).includes(secret), false);
+  },
+);
 
 Deno.test("sanitizeProfileForOpenAi retains only valid plan start dates", () => {
   const valid = sanitizeProfileForOpenAi({
