@@ -158,6 +158,85 @@ const generatedPlan = {
   },
 };
 
+const canonicalRaceGuidance = {
+  schemaVersion: 1,
+  raceDayExecutionKey: "raceGuidanceRaceDayExecutionHalfMarathon",
+  raceDayExecutionArgs: {
+    raceType: "halfMarathon",
+    terrain: "rolling",
+    hasTarget: true,
+  },
+  warmupKey: "raceGuidanceWarmupHalfMarathon",
+  warmupArgs: { warmupMinutes: 14 },
+  targetKey: "raceGuidanceTargetTime",
+  targetArgs: { primaryTargetSec: 6900, stretchTargetSec: null },
+  primaryTargetSec: 6900,
+  splitPlanKey: "raceGuidanceSplitRolling",
+  splitPlanArgs: { terrain: "rolling" },
+  whenToPressKey: "raceGuidanceWhenToPressHalfMarathon",
+  whenToPressArgs: { distanceKm: 21.097 },
+  whatToAvoidKey: "raceGuidanceWhatToAvoidHalfMarathon",
+  whatToAvoidArgs: { targetSource: "accepted" },
+  coachingNotesKey: "raceGuidanceCoachingNotesHalfMarathon",
+  coachingNotesArgs: { raceType: "halfMarathon" },
+  sleepNotesKey: "raceGuidanceSleepNotes",
+  sleepNotesArgs: { sleepHours: 8 },
+  fuelingNotesKey: "raceGuidanceFuelingHalfMarathon",
+  fuelingNotesArgs: { fuelingIntervalMinutes: 30 },
+  hydrationNotesKey: "raceGuidanceHydrationRolling",
+  hydrationNotesArgs: { terrain: "rolling" },
+  taperRemindersKey: "raceGuidanceTaperHalfMarathon",
+  taperRemindersArgs: { daysToRace: 3 },
+  weatherCourseNotesKey: "raceGuidanceWeatherCourseRolling",
+  weatherCourseNotesArgs: { terrain: "rolling", noWeatherData: null },
+};
+
+function canonicalLocalizedPlan(): Record<string, unknown> {
+  const { generatedLocale: _legacyLocale, ...withoutLegacyLocale } =
+    generatedPlan;
+
+  return {
+    ...withoutLegacyLocale,
+    sessions: generatedPlan.sessions.map((session, index) => {
+      const { coachNote: _legacyCoachNote, ...withoutLegacyCoachNote } =
+        session;
+      return {
+        ...withoutLegacyCoachNote,
+        coachNoteKey: index === 0 ? "coachCueEasy" : "coachCueRestDay",
+        coachNoteArgs: {
+          sessionIndex: index,
+          distanceKm: session.distanceKm,
+          isRaceDay: session.type === "raceDay",
+          optionalValue: null,
+        },
+        ...(index === 0
+          ? {
+            isClubRun: true,
+            isProtectedClubRun: true,
+            isClubWorkout: false,
+            countsTowardMaxStressDays: false,
+          }
+          : {}),
+      };
+    }),
+    raceGuidance: canonicalRaceGuidance,
+  };
+}
+
+function assertInvalidCanonicalPlan(
+  plan: Record<string, unknown>,
+  expectedPathSegment: string,
+): void {
+  const result = GeneratedPlanSchema.safeParse(plan);
+  assert.equal(result.success, false);
+  if (result.success) return;
+  assert.ok(
+    result.error.issues.some((issue) =>
+      issue.path.includes(expectedPathSegment)
+    ),
+  );
+}
+
 Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   const parsed = GeneratePlanRequestSchema.parse({
     requestedBy: "onboarding",
@@ -445,6 +524,109 @@ Deno.test("GeneratedPlanSchema accepts new required fields and race day info ses
   assert.equal(parsed.paceZones.recovery.paceMinSecPerKm, 360);
 });
 
+Deno.test(
+  "GeneratedPlanSchema accepts deterministic canonical localized sessions and guidance",
+  () => {
+    const parsed = GeneratedPlanSchema.parse(canonicalLocalizedPlan());
+
+    assert.equal(parsed.generatedLocale, undefined);
+    assert.equal(parsed.sessions[0].coachNote, null);
+    assert.equal(parsed.sessions[0].coachNoteKey, "coachCueEasy");
+    assert.deepEqual(parsed.sessions[0].coachNoteArgs, {
+      sessionIndex: 0,
+      distanceKm: 10,
+      isRaceDay: false,
+      optionalValue: null,
+    });
+    assert.deepEqual(
+      {
+        isClubRun: parsed.sessions[0].isClubRun,
+        isProtectedClubRun: parsed.sessions[0].isProtectedClubRun,
+        isClubWorkout: parsed.sessions[0].isClubWorkout,
+        countsTowardMaxStressDays: parsed.sessions[0].countsTowardMaxStressDays,
+      },
+      {
+        isClubRun: true,
+        isProtectedClubRun: true,
+        isClubWorkout: false,
+        countsTowardMaxStressDays: false,
+      },
+    );
+    assert.equal(parsed.raceGuidance.raceDayExecution, undefined);
+    assert.deepEqual(
+      Object.keys(parsed.raceGuidance)
+        .filter((field) => field.endsWith("Key"))
+        .sort(),
+      [
+        "coachingNotesKey",
+        "fuelingNotesKey",
+        "hydrationNotesKey",
+        "raceDayExecutionKey",
+        "sleepNotesKey",
+        "splitPlanKey",
+        "taperRemindersKey",
+        "targetKey",
+        "warmupKey",
+        "weatherCourseNotesKey",
+        "whatToAvoidKey",
+        "whenToPressKey",
+      ],
+    );
+    assert.deepEqual(parsed.raceGuidance.targetArgs, {
+      primaryTargetSec: 6900,
+      stretchTargetSec: null,
+    });
+  },
+);
+
+Deno.test("GeneratedPlanSchema rejects invalid canonical localization contracts", () => {
+  const argsWithoutKey = canonicalLocalizedPlan();
+  const argsWithoutKeySessions = argsWithoutKey.sessions as Array<
+    Record<string, unknown>
+  >;
+  delete argsWithoutKeySessions[0].coachNoteKey;
+  assertInvalidCanonicalPlan(argsWithoutKey, "coachNoteArgs");
+
+  const nestedArgs = canonicalLocalizedPlan();
+  const nestedArgsSessions = nestedArgs.sessions as Array<
+    Record<string, unknown>
+  >;
+  nestedArgsSessions[0].coachNoteArgs = {
+    nested: { locale: "en" },
+  };
+  assertInvalidCanonicalPlan(nestedArgs, "coachNoteArgs");
+
+  const blankKey = canonicalLocalizedPlan();
+  const blankKeyGuidance = blankKey.raceGuidance as Record<string, unknown>;
+  blankKeyGuidance.warmupKey = "   ";
+  assertInvalidCanonicalPlan(blankKey, "warmupKey");
+
+  const guidanceArgsWithoutKey = canonicalLocalizedPlan();
+  const guidance = guidanceArgsWithoutKey.raceGuidance as Record<
+    string,
+    unknown
+  >;
+  delete guidance.targetKey;
+  assertInvalidCanonicalPlan(guidanceArgsWithoutKey, "targetArgs");
+
+  const missingRaceDayMessage = canonicalLocalizedPlan();
+  const missingRaceDayGuidance = missingRaceDayMessage.raceGuidance as Record<
+    string,
+    unknown
+  >;
+  delete missingRaceDayGuidance.raceDayExecutionKey;
+  delete missingRaceDayGuidance.raceDayExecutionArgs;
+  assertInvalidCanonicalPlan(missingRaceDayMessage, "raceDayExecution");
+
+  const blankLegacyRaceDayMessage = canonicalLocalizedPlan();
+  const blankLegacyRaceDayGuidance = blankLegacyRaceDayMessage
+    .raceGuidance as Record<string, unknown>;
+  delete blankLegacyRaceDayGuidance.raceDayExecutionKey;
+  delete blankLegacyRaceDayGuidance.raceDayExecutionArgs;
+  blankLegacyRaceDayGuidance.raceDayExecution = "   ";
+  assertInvalidCanonicalPlan(blankLegacyRaceDayMessage, "raceDayExecution");
+});
+
 Deno.test("GeneratedPlanSchema accepts one- and two-week race-window plans", () => {
   for (const totalWeeks of [1, 2]) {
     const parsed = GeneratedPlanSchema.parse({
@@ -612,9 +794,11 @@ Deno.test("GeneratedPlanSchema rejects pace zones with prose-only pace values", 
 
 Deno.test("GeneratedPlanSchema accepts all-null pace zones for effort-only plans", () => {
   const effortOnly = JSON.parse(JSON.stringify(generatedPlan));
-  for (const zone of Object.values(effortOnly.paceZones) as Array<
-    Record<string, unknown>
-  >) {
+  for (
+    const zone of Object.values(effortOnly.paceZones) as Array<
+      Record<string, unknown>
+    >
+  ) {
     zone.paceMinSecPerKm = null;
     zone.paceMaxSecPerKm = null;
   }

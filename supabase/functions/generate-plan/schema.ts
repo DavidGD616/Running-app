@@ -568,6 +568,53 @@ const requireWorkoutTargetForRunSessions = (
   }
 };
 
+/**
+ * Localization-ready plan copy is stored as a stable key plus JSON-safe
+ * primitives. The client owns looking up and formatting the translated copy.
+ */
+export const LocalizedPrimitiveSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+
+export const LocalizedArgsSchema = z.record(
+  z.string().trim().min(1),
+  LocalizedPrimitiveSchema,
+);
+
+const LocalizedMessageKeySchema = z.string().trim().min(1);
+
+/**
+ * Strict nested form for callers that need to pass a complete localized
+ * message around. Persisted generated-plan fields remain flattened as
+ * `<concept>Key` and `<concept>Args` for backward compatibility.
+ */
+export const LocalizedMessageSchema = z.object({
+  key: LocalizedMessageKeySchema,
+  args: LocalizedArgsSchema.nullable().optional(),
+}).strict();
+
+export type LocalizedPrimitive = z.infer<typeof LocalizedPrimitiveSchema>;
+export type LocalizedArgs = z.infer<typeof LocalizedArgsSchema>;
+export type LocalizedMessage = z.infer<typeof LocalizedMessageSchema>;
+
+const requireLocalizedKeyForArgs = (
+  key: string | null | undefined,
+  args: LocalizedArgs | null | undefined,
+  ctx: z.RefinementCtx,
+  argsField: string,
+) => {
+  if (args != null && key == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `${argsField} requires its corresponding localization key.`,
+      path: [argsField],
+    });
+  }
+};
+
 export const GeneratedSessionSchema = z.object({
   id: z.string(),
   date: z.string(),
@@ -577,7 +624,10 @@ export const GeneratedSessionSchema = z.object({
     .optional(),
   distanceKm: z.number().nullable(),
   durationMinutes: z.number().int().nullable(),
-  coachNote: z.string().nullable(),
+  // Legacy generated prose remains accepted while canonical copy rolls out.
+  coachNote: z.string().nullable().default(null),
+  coachNoteKey: LocalizedMessageKeySchema.nullable().optional(),
+  coachNoteArgs: LocalizedArgsSchema.nullable().optional(),
   targetZone: TargetZoneSchema.nullable(),
   warmUpMinutes: z.number().int().nullable(),
   coolDownMinutes: z.number().int().nullable(),
@@ -588,7 +638,19 @@ export const GeneratedSessionSchema = z.object({
   strideSeconds: z.number().int().nullable(),
   strideRecoverySeconds: z.number().int().nullable(),
   workoutTarget: WorkoutTargetSchema.nullable().optional(),
-}).superRefine(requireWorkoutTargetForRunSessions);
+  isClubRun: z.boolean().optional(),
+  isProtectedClubRun: z.boolean().optional(),
+  isClubWorkout: z.boolean().optional(),
+  countsTowardMaxStressDays: z.boolean().optional(),
+}).superRefine((session, ctx) => {
+  requireWorkoutTargetForRunSessions(session, ctx);
+  requireLocalizedKeyForArgs(
+    session.coachNoteKey,
+    session.coachNoteArgs,
+    ctx,
+    "coachNoteArgs",
+  );
+});
 
 const RepairedGeneratedSessionSchema = z.object({
   id: z.string(),
@@ -670,21 +732,84 @@ export const StravaPaceZonesSchema = z.object({
   strides: PaceZoneSchema,
 }).strict();
 
+const RaceGuidanceLocalizedConcepts = [
+  "raceDayExecution",
+  "warmup",
+  "target",
+  "splitPlan",
+  "whenToPress",
+  "whatToAvoid",
+  "coachingNotes",
+  "sleepNotes",
+  "fuelingNotes",
+  "hydrationNotes",
+  "taperReminders",
+  "weatherCourseNotes",
+] as const;
+
 export const RaceGuidanceSchema = z.object({
   schemaVersion: z.number().int().positive(),
-  raceDayExecution: z.string(),
+  // Legacy prose fields remain available for existing persisted plans.
+  raceDayExecution: z.string().nullable().optional(),
+  raceDayExecutionKey: LocalizedMessageKeySchema.nullable().optional(),
+  raceDayExecutionArgs: LocalizedArgsSchema.nullable().optional(),
   warmup: z.string().nullable().optional(),
+  warmupKey: LocalizedMessageKeySchema.nullable().optional(),
+  warmupArgs: LocalizedArgsSchema.nullable().optional(),
+  target: z.string().nullable().optional(),
+  targetKey: LocalizedMessageKeySchema.nullable().optional(),
+  targetArgs: LocalizedArgsSchema.nullable().optional(),
   primaryTargetSec: z.number().int().positive().nullable().optional(),
   stretchTargetSec: z.number().int().positive().nullable().optional(),
   splitPlan: z.string().nullable().optional(),
+  splitPlanKey: LocalizedMessageKeySchema.nullable().optional(),
+  splitPlanArgs: LocalizedArgsSchema.nullable().optional(),
   whenToPress: z.string().nullable().optional(),
+  whenToPressKey: LocalizedMessageKeySchema.nullable().optional(),
+  whenToPressArgs: LocalizedArgsSchema.nullable().optional(),
   whatToAvoid: z.string().nullable().optional(),
+  whatToAvoidKey: LocalizedMessageKeySchema.nullable().optional(),
+  whatToAvoidArgs: LocalizedArgsSchema.nullable().optional(),
   coachingNotes: z.string().nullable().optional(),
+  coachingNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  coachingNotesArgs: LocalizedArgsSchema.nullable().optional(),
   sleepNotes: z.string().nullable().optional(),
+  sleepNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  sleepNotesArgs: LocalizedArgsSchema.nullable().optional(),
   fuelingNotes: z.string().nullable().optional(),
+  fuelingNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  fuelingNotesArgs: LocalizedArgsSchema.nullable().optional(),
   hydrationNotes: z.string().nullable().optional(),
+  hydrationNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  hydrationNotesArgs: LocalizedArgsSchema.nullable().optional(),
   taperReminders: z.string().nullable().optional(),
+  taperRemindersKey: LocalizedMessageKeySchema.nullable().optional(),
+  taperRemindersArgs: LocalizedArgsSchema.nullable().optional(),
   weatherCourseNotes: z.string().nullable().optional(),
+  weatherCourseNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  weatherCourseNotesArgs: LocalizedArgsSchema.nullable().optional(),
+}).superRefine((guidance, ctx) => {
+  for (const concept of RaceGuidanceLocalizedConcepts) {
+    const key = guidance[`${concept}Key` as keyof typeof guidance];
+    const args = guidance[`${concept}Args` as keyof typeof guidance];
+    requireLocalizedKeyForArgs(
+      key as string | null | undefined,
+      args as LocalizedArgs | null | undefined,
+      ctx,
+      `${concept}Args`,
+    );
+  }
+
+  const hasLegacyRaceDayExecution =
+    typeof guidance.raceDayExecution === "string" &&
+    guidance.raceDayExecution.trim().length > 0;
+  if (!hasLegacyRaceDayExecution && guidance.raceDayExecutionKey == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "raceDayExecution requires legacy text or raceDayExecutionKey.",
+      path: ["raceDayExecution"],
+    });
+  }
 });
 
 export const StravaCoachingProfileSnapshotSchema = z.object({
@@ -815,7 +940,7 @@ export const GeneratedPlanSchema = z.object({
     "marathon",
     "other",
   ]),
-  generatedLocale: LocaleSchema,
+  generatedLocale: LocaleSchema.optional(),
   sessions: z.array(GeneratedSessionSchema),
   paceZones: StravaPaceZonesSchema,
   raceGuidance: RaceGuidanceSchema,
