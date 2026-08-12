@@ -943,38 +943,41 @@ function applyRaceSupportSafety(
     DAY_MS;
   if (daysToRace > RACE_SUPPORT_DAYS) return candidatePlan;
 
+  const protectedClubSessions: JsonObject[] = [];
+  const plannerOwnedSafetySessions: JsonObject[] = [];
   const planSessions = Array.isArray(candidatePlan.sessions)
     ? candidatePlan.sessions
     : [];
-  const sessionsById = new Map(
-    planSessions.filter(isRecord).map((session) => [
-      String(session.id),
-      session,
-    ]),
-  );
-  const kept = dedupeSessionsByDateType(
-    sessionsFromPlan(candidatePlan).flatMap((session) => {
-      const candidateSession = sessionsById.get(session.id);
-      if (candidateSession == null) return [];
-      const sessionDate = parseDateOnly(session.date.slice(0, 10));
-      const sessionType = session.type;
-      if (
-        sessionDate == null ||
-        sessionDate.getTime() < supportStartDate.getTime() ||
-        sessionDate.getTime() > parsedRaceDate.getTime()
-      ) {
-        return [];
-      }
-      if (!RACE_SUPPORT_ALLOWED_SESSION_TYPES.has(sessionType)) return [];
-      const weekNumber = weekIndex(session.date, request.planStartDate);
-      if (weekNumber < 1) return [];
-      return [{
-        ...candidateSession,
-        type: sessionType,
-        weekNumber,
-      }];
-    }),
-  );
+  for (const candidateSession of planSessions) {
+    if (!isRecord(candidateSession)) continue;
+    if (isProtectedClubRun(candidateSession)) {
+      protectedClubSessions.push(candidateSession);
+      continue;
+    }
+    if (
+      typeof candidateSession.id !== "string" ||
+      typeof candidateSession.date !== "string" ||
+      typeof candidateSession.type !== "string"
+    ) {
+      continue;
+    }
+    const sessionDate = parseDateOnly(candidateSession.date.slice(0, 10));
+    if (sessionDate == null) continue;
+    if (
+      sessionDate.getTime() < supportStartDate.getTime() ||
+      sessionDate.getTime() > parsedRaceDate.getTime() ||
+      !RACE_SUPPORT_ALLOWED_SESSION_TYPES.has(candidateSession.type)
+    ) {
+      continue;
+    }
+    const weekNumber = weekIndex(candidateSession.date, request.planStartDate);
+    if (weekNumber < 1) continue;
+    plannerOwnedSafetySessions.push({
+      ...candidateSession,
+      weekNumber,
+    });
+  }
+  const kept = dedupeSessionsByDateType(plannerOwnedSafetySessions);
   const typedKeptSessions = kept as Array<
     { id: string; date: string; type: string }
   >;
@@ -986,7 +989,10 @@ function applyRaceSupportSafety(
   if (hasStructuredSafety) {
     return {
       ...candidatePlan,
-      sessions: typedKeptSessions,
+      sessions: mergeRaceSupportSessions(
+        protectedClubSessions,
+        typedKeptSessions,
+      ),
     };
   }
 
@@ -996,14 +1002,70 @@ function applyRaceSupportSafety(
   );
   return {
     ...candidatePlan,
-    sessions: fallbackSessions.map((session) => ({
-      ...session,
-      weekNumber: Math.max(
-        1,
-        weekIndex(String(session.date), request.planStartDate),
-      ),
-    })),
+    sessions: mergeRaceSupportSessions(
+      protectedClubSessions,
+      fallbackSessions.map((session) => ({
+        ...session,
+        weekNumber: Math.max(
+          1,
+          weekIndex(String(session.date), request.planStartDate),
+        ),
+      })),
+    ),
   };
+}
+
+function isProtectedClubRun(session: JsonObject): boolean {
+  return session.isClubRun === true && session.isProtectedClubRun === true;
+}
+
+function mergeRaceSupportSessions(
+  protectedClubSessions: JsonObject[],
+  safetySessions: JsonObject[],
+): JsonObject[] {
+  const protectedDateTypes = new Set(
+    protectedClubSessions.map(raceSupportDateTypeKey).filter(
+      (key): key is string => key != null,
+    ),
+  );
+  return sortRaceSupportSessions([
+    ...protectedClubSessions,
+    ...dedupeSessionsByDateType(safetySessions).filter((session) => {
+      const key = raceSupportDateTypeKey(session);
+      return key == null || !protectedDateTypes.has(key);
+    }),
+  ]);
+}
+
+function sortRaceSupportSessions(sessions: JsonObject[]): JsonObject[] {
+  return sessions
+    .map((session, index) => ({
+      session,
+      index,
+      date: raceSupportSessionDate(session),
+    }))
+    .sort((left, right) => {
+      if (left.date == null || right.date == null) {
+        if (left.date == null && right.date == null) {
+          return left.index - right.index;
+        }
+        return left.date == null ? 1 : -1;
+      }
+      return left.date.localeCompare(right.date) || left.index - right.index;
+    })
+    .map(({ session }) => session);
+}
+
+function raceSupportDateTypeKey(session: JsonObject): string | null {
+  const date = raceSupportSessionDate(session);
+  const type = typeof session.type === "string" ? session.type : null;
+  return date != null && type != null ? `${date}|${type}` : null;
+}
+
+function raceSupportSessionDate(session: JsonObject): string | null {
+  if (typeof session.date !== "string") return null;
+  const date = session.date.slice(0, 10);
+  return parseDateOnly(date) == null ? null : date;
 }
 
 function dedupeSessionsByDateType(sessions: JsonObject[]): JsonObject[] {

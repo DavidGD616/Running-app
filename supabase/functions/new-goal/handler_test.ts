@@ -707,6 +707,55 @@ Deno.test("preview applies race-support safety to generated sessions", async () 
   );
 });
 
+Deno.test("preview race support preserves protected club workouts alongside safe planner sessions", async () => {
+  const protectedClubWorkout = {
+    ...session("protected-club-tempo", "2026-07-17", "tempoRun", 4, 8),
+    durationMinutes: 47,
+    targetZone: "tempo",
+    isClubRun: true,
+    isProtectedClubRun: true,
+    coachNoteArgs: { clubRunEffort: "workout" },
+  };
+  const response = await createNewGoalHandler(fakeDependencies({
+    buildCandidate: async () => {
+      return {
+        ...candidatePlan,
+        sessions: [
+          protectedClubWorkout,
+          session("safe-rest", "2026-07-13", "restDay", 2, 0),
+          session("safe-easy", "2026-07-13", "easyRun", 2, 5),
+          session("race-day", "2026-07-14", "raceDay", 2, 0),
+          session("planner-tempo", "2026-07-14", "tempoRun", 2, 7),
+        ],
+      } as unknown as CandidatePlan;
+    },
+  }))(request(previewBody({
+    fitnessResult: manualResult(),
+    hasRaceDate: true,
+    raceDate: "2026-07-14",
+    localDate: "2026-07-12",
+  })));
+
+  assertEquals(response.status, 200);
+  const json = await response.json();
+  const candidate = json.candidatePlan as {
+    sessions: Array<Record<string, unknown>>;
+  };
+  assertEquals(json.recommendation.mode, "race_support");
+  assertEquals(
+    candidate.sessions.map((session) => session.id),
+    ["safe-rest", "safe-easy", "race-day", "protected-club-tempo"],
+  );
+  assertEquals(
+    candidate.sessions.find((session) => session.id === "protected-club-tempo"),
+    protectedClubWorkout,
+  );
+  assertEquals(
+    candidate.sessions.some((session) => session.id === "planner-tempo"),
+    false,
+  );
+});
+
 Deno.test("preview builds deterministic race-support fallback when filtered sessions are unusable", async () => {
   let stored: unknown = null;
   const response = await createNewGoalHandler(fakeDependencies({
@@ -765,6 +814,58 @@ Deno.test("preview builds deterministic race-support fallback when filtered sess
   assertEquals(
     storedSessions.every((session) => session.weekNumber >= 1),
     true,
+  );
+});
+
+Deno.test("preview race-support fallback retains protected club workouts unchanged", async () => {
+  const protectedClubWorkout = {
+    ...session("protected-club-intervals", "2026-07-14", "intervals", 4, 9),
+    durationMinutes: 52,
+    targetZone: "intervals",
+    isClubRun: true,
+    isProtectedClubRun: true,
+    coachNoteArgs: { clubRunEffort: "workout" },
+  };
+  const response = await createNewGoalHandler(fakeDependencies({
+    buildCandidate: async () => {
+      return {
+        ...candidatePlan,
+        sessions: [
+          protectedClubWorkout,
+          session("planner-tempo", "2026-07-13", "tempoRun", 2, 7),
+        ],
+      } as unknown as CandidatePlan;
+    },
+  }))(request(previewBody({
+    fitnessResult: manualResult(),
+    hasRaceDate: true,
+    raceDate: "2026-07-14",
+    localDate: "2026-07-12",
+  })));
+
+  assertEquals(response.status, 200);
+  const json = await response.json();
+  const candidate = json.candidatePlan as {
+    sessions: Array<Record<string, unknown>>;
+  };
+  assertEquals(json.recommendation.mode, "race_support");
+  assertEquals(
+    candidate.sessions.map((session) => session.id),
+    [
+      "race-support-rest",
+      "protected-club-intervals",
+      "race-support-race-day",
+    ],
+  );
+  assertEquals(
+    candidate.sessions.find((session) =>
+      session.id === "protected-club-intervals"
+    ),
+    protectedClubWorkout,
+  );
+  assertEquals(
+    candidate.sessions.some((session) => session.id === "planner-tempo"),
+    false,
   );
 });
 
