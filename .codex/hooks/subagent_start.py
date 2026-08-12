@@ -48,17 +48,46 @@ def main() -> None:
     task_id_count = len(task_ids) if task_ids else 0
     snapshot_signature = git_changed_file_signatures()
     transcript_path = extract_event_transcript_path(event)
+    if transcript_path and prompt_text == transcript_path:
+        prompt_text = ""
 
     def apply_state(state):
-        nonlocal task_id, task_id_count
+        nonlocal task_id, task_id_count, task_ids
         if not state.get("active"):
             return
 
         if state["turn"].get("triggered"):
+            actors = state["turn"].get("tool_call_actors")
+            if not isinstance(actors, dict):
+                actors = {}
+                state["turn"]["tool_call_actors"] = actors
+            coordinator_transcript_paths = [
+                path
+                for path, mapped_actor in actors.items()
+                if mapped_actor == "coordinator"
+            ]
+            collaboration_spawn_evidence = state["turn"].get(
+                "collaboration_spawn_evidence",
+            )
+            if not isinstance(collaboration_spawn_evidence, list):
+                collaboration_spawn_evidence = []
             seq = append_event(state, "SubagentStart", {"agent": agent, "task_id": task_id, "raw": event})
             strict_identity = None
             if agent in {"coder", "reviewer"}:
                 if transcript_path:
+                    if not task_ids:
+                        recovered_task_id, recovered_count = (
+                            extract_task_id_from_subagent_transcript(
+                                transcript_path,
+                                agent=agent,
+                                coordinator_transcript_paths=coordinator_transcript_paths,
+                                collaboration_spawn_evidence=collaboration_spawn_evidence,
+                            )
+                        )
+                        if recovered_task_id and recovered_count == 1:
+                            task_id = recovered_task_id
+                            task_ids = [recovered_task_id]
+                            task_id_count = recovered_count
                     strict_identity = require_strict_agent_session_identity(
                         state["turn"], agent, transcript_path,
                     )
@@ -72,6 +101,8 @@ def main() -> None:
                     return
                 if not validate_strict_prompt_identity(
                     state["turn"], strict_identity, prompt_text,
+                    transcript_path=transcript_path,
+                    coordinator_transcript_paths=coordinator_transcript_paths,
                 ):
                     return
                 strict_identity = register_strict_agent_start(

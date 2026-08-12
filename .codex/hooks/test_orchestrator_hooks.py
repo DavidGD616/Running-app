@@ -153,6 +153,38 @@ class OrchestratorHookTests(unittest.TestCase):
         )
         return coordinator_path, subagent_path
 
+    def _write_opaque_correlated_role_transcripts(
+        self,
+        role: str,
+        task_id: str,
+        task_name: str | None = None,
+    ) -> tuple[Path, Path]:
+        effective_task_name = task_name or f"{role}__{task_id}__legacy"
+        coordinator_thread_id = f"coordinator-{effective_task_name}"
+        coordinator_path = self._write_coordinator_transcript(
+            coordinator_thread_id,
+            [
+                {
+                    "payload": {
+                        "type": "function_call",
+                        "name": "spawn_agent",
+                        "namespace": "collaboration",
+                        "arguments": json.dumps(
+                            {
+                                "task_name": effective_task_name,
+                                "message": VALID_OPAQUE_MESSAGE,
+                            }
+                        ),
+                    }
+                }
+            ],
+        )
+        subagent_path = self._write_spawned_subagent_transcript(
+            effective_task_name,
+            parent_thread_id=coordinator_thread_id,
+        )
+        return coordinator_path, subagent_path
+
     def _legacy_reviewer_provenance_fixture(
         self,
         *,
@@ -3667,6 +3699,60 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertEqual(before["current_task_id"], turn["current_task_id"])
         self.assertEqual(before["agent_identity_usage"], turn["agent_identity_usage"])
 
+    def test_strict_encoded_coder_start_with_missing_prompt_uses_recovered_opaque_spawn(self) -> None:
+        task_id = "opaque_start_chunk"
+        coordinator_path, path = self._write_opaque_correlated_role_transcripts(
+            "coder",
+            task_id,
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "coder prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {"task_id": task_id, "message": stale_message, "at": "2000-01-01T00:00:00"},
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_start, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(subagent_start, {
+                "agent_type": "coder",
+                "agent_transcript_path": str(path),
+                "raw": {"transcript_path": str(path)},
+            })
+
+        turn = self._load_state()["turn"]
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertFalse(any(
+            "exactly one Task ID line" in item.get("message", "")
+            for item in turn["lifecycle_violations"]
+        ))
+        evidence = turn["collaboration_spawn_evidence"]
+        self.assertEqual(1, len([item for item in evidence if item.get("message_kind") == "opaque_encrypted"]))
+        self.assertIn("/coder__opaque_start_chunk__legacy|", str(
+            turn["agents"]["coder_passes"][0].get("agent_identity", ""),
+        ))
+        self.assertEqual("opaque_start_chunk", turn["agents"]["coder_passes"][0]["start_task_id"])
+
     def test_new_non_strict_coder_stop_blocks_without_mutating_legacy_lifecycle(self) -> None:
         self._set_unstarted_active_turn_state()
         before = self._load_state()["turn"]
@@ -3845,8 +3931,73 @@ class OrchestratorHookTests(unittest.TestCase):
         turn = orchestrator_state.default_state()["turn"]
         self.assertFalse(orchestrator_state.validate_strict_prompt_identity(turn, identity, ""))
         self.assertTrue(any(
-            "exactly one Task ID line" in item["message"]
+            "exactly one Task ID line" in item["message"] 
             for item in turn["lifecycle_violations"]
+        ))
+
+    def test_strict_reviewer_stop_with_missing_prompt_uses_recovered_opaque_spawn(self) -> None:
+        task_id = "opaque_review_chunk"
+        coordinator_path, path = self._write_opaque_correlated_role_transcripts(
+            "reviewer",
+            task_id,
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "reviewer prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {"task_id": task_id, "message": stale_message, "at": "2000-01-01T00:00:00"},
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_stop, "git_changed_file_signatures", return_value=["M_|app.py|reviewed"]):
+            self._run_hook(
+                subagent_stop,
+                {
+                    "hook_event_name": "SubagentStop",
+                    "agent_type": "reviewer",
+                    "agent_id": "reviewer-agent",
+                    "last_assistant_message": (
+                        "No findings.\n\nOverall Assessment: APPROVE"
+                    ),
+                    "agent_transcript_path": str(path),
+                },
+            )
+
+        turn = self._load_state()["turn"]
+        self.assertTrue(turn["agents"]["reviewer_stopped"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertFalse(any(
+            "exactly one Task ID line" in item.get("message", "")
+            for item in turn["lifecycle_violations"]
+        ))
+        reviewer_stop = turn["agents"]["reviewer_stops"][0]
+        self.assertEqual(task_id, reviewer_stop["task_id"])
+        self.assertEqual(1, reviewer_stop["task_id_count"])
+        evidence = turn["collaboration_spawn_evidence"]
+        self.assertTrue(any(
+            item.get("message_kind") == "opaque_encrypted"
+            and item.get("task_name") == f"reviewer__{task_id}__legacy"
+            for item in evidence
         ))
 
     def test_strict_empty_or_unrelated_commit_cannot_close_chunk(self) -> None:
