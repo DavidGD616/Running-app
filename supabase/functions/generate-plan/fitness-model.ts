@@ -201,8 +201,8 @@ export function vdotFromPerformance(
   assertPositiveFinite(timeSec, "timeSec");
 
   const timeMinutes = timeSec / SECONDS_PER_MINUTE;
-  const velocityMetresPerMinute =
-    distanceKm * METRES_PER_KILOMETRE / timeMinutes;
+  const velocityMetresPerMinute = distanceKm * METRES_PER_KILOMETRE /
+    timeMinutes;
   const oxygenCost = oxygenCostAtVelocity(velocityMetresPerMinute);
   const percentVo2Max = percentVo2MaxForDuration(timeMinutes);
 
@@ -494,8 +494,10 @@ function paceSecPerKmAtVdotFraction(
   const velocityMetresPerMinute =
     (-OXYGEN_COST_LINEAR + Math.sqrt(discriminant)) /
     (2 * OXYGEN_COST_QUADRATIC);
-  if (!Number.isFinite(velocityMetresPerMinute) ||
-    velocityMetresPerMinute <= 0) {
+  if (
+    !Number.isFinite(velocityMetresPerMinute) ||
+    velocityMetresPerMinute <= 0
+  ) {
     throw new RangeError("Unable to solve a positive running velocity.");
   }
 
@@ -820,7 +822,11 @@ function hasMeaningfulEvidence(value: unknown): boolean {
   });
 }
 
-function clamp(value: number, minimum: number | null, maximum: number | null): number {
+function clamp(
+  value: number,
+  minimum: number | null,
+  maximum: number | null,
+): number {
   const lowerBound = minimum ?? Number.NEGATIVE_INFINITY;
   const upperBound = maximum ?? Number.POSITIVE_INFINITY;
   return Math.min(Math.max(value, lowerBound), upperBound);

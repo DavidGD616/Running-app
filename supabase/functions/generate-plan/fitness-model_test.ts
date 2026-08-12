@@ -2,13 +2,13 @@ import { strict as assert } from "node:assert";
 import {
   buildFitnessModel,
   clampPaceZonesToObserved,
-  paceZonesFromVdot,
+  type FitnessPaceZones,
   pacesFromVdot,
+  paceZonesFromVdot,
   resolveFitnessPerformance,
   riegelProjectTimeSec,
   vdotFromPerformance,
   workoutTargetForZone,
-  type FitnessPaceZones,
 } from "./fitness-model.ts";
 import { StravaPaceZonesSchema, WorkoutTargetSchema } from "./schema.ts";
 
@@ -38,12 +38,14 @@ Deno.test("vdotFromPerformance implements the published Daniels equations", () =
 });
 
 Deno.test("vdotFromPerformance rejects invalid performances explicitly", () => {
-  for (const [distanceKm, timeSec] of [
-    [0, 2_400],
-    [-5, 2_400],
-    [10, 0],
-    [10, Number.POSITIVE_INFINITY],
-  ]) {
+  for (
+    const [distanceKm, timeSec] of [
+      [0, 2_400],
+      [-5, 2_400],
+      [10, 0],
+      [10, Number.POSITIVE_INFINITY],
+    ]
+  ) {
     assert.throws(
       () => vdotFromPerformance(distanceKm, timeSec),
       RangeError,
@@ -97,13 +99,15 @@ Deno.test("higher VDOT yields faster pace endpoints in every Daniels zone", () =
   const lower = pacesFromVdot(35);
   const higher = pacesFromVdot(55);
 
-  for (const zone of [
-    "easy",
-    "marathon",
-    "threshold",
-    "interval",
-    "repetition",
-  ] as const) {
+  for (
+    const zone of [
+      "easy",
+      "marathon",
+      "threshold",
+      "interval",
+      "repetition",
+    ] as const
+  ) {
     assert.ok(higher[zone].paceMinSecPerKm < lower[zone].paceMinSecPerKm);
     assert.ok(higher[zone].paceMaxSecPerKm < lower[zone].paceMaxSecPerKm);
   }
