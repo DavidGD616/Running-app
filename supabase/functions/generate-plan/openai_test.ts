@@ -181,7 +181,18 @@ const coachingBrief = {
     { phase: "taperRace", weeks: 2, focus: "Reduce volume and freshen up." },
   ],
   maxWeeklyVolumeKm: 68,
+  volumeCurve: [52, 56, 60, 48, 64, 68, 48, 34],
   longRunCeilingKm: 23,
+  longRunShareMax: 0.3,
+  intensityPolicy: {
+    easyVolumeShareMin: 0.8,
+    maxQualitySessions: 2,
+  },
+  feasibility: {
+    verdict: "reachable",
+    reason: "feasibility_reachable",
+    alternatives: [],
+  },
   weeklyRunDays: 5,
   taper: {
     weeks: 2,
@@ -632,6 +643,17 @@ Deno.test("buildGeneratePlanMessages includes coaching brief without raw Strava 
   assert.ok(systemMessage.content.includes("source of truth"));
   assert.equal(brief?.planLengthWeeks, 8);
   assert.equal(brief?.currentVolumeKmPerWeek, 52);
+  assert.deepEqual(brief?.volumeCurve, [52, 56, 60, 48, 64, 68, 48, 34]);
+  assert.equal(brief?.longRunShareMax, 0.3);
+  assert.deepEqual(brief?.intensityPolicy, {
+    easyVolumeShareMin: 0.8,
+    maxQualitySessions: 2,
+  });
+  assert.deepEqual(brief?.feasibility, {
+    verdict: "reachable",
+    reason: "feasibility_reachable",
+    alternatives: [],
+  });
   assert.equal(
     (profile.stravaCoachingProfile as Record<string, unknown>)
       .dataConfidence,

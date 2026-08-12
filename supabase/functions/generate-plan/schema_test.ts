@@ -491,7 +491,18 @@ Deno.test("GeneratedPlanSchema accepts coaching brief metadata fields", () => {
       planLengthWeeks: 8,
       phaseStrategy,
       maxWeeklyVolumeKm: 68,
+      volumeCurve: [52, 56, 60, 48, 64, 68, 48, 34],
       longRunCeilingKm: 23,
+      longRunShareMax: 0.3,
+      intensityPolicy: {
+        easyVolumeShareMin: 0.8,
+        maxQualitySessions: 2,
+      },
+      feasibility: {
+        verdict: "reachable",
+        reason: "feasibility_reachable",
+        alternatives: [],
+      },
       weeklyRunDays: 5,
       taper: {
         weeks: 2,

@@ -720,6 +720,31 @@ const CoachingTaperSchema = z.object({
   finalWeekFocus: z.string(),
 }).strict();
 
+const CoachingIntensityPolicySchema = z.object({
+  easyVolumeShareMin: z.number().min(0).max(1),
+  maxQualitySessions: z.number().int().nonnegative(),
+}).strict();
+
+const CoachingFeasibilitySchema = z.object({
+  verdict: z.enum([
+    "reachable",
+    "stretch",
+    "completionOnly",
+    "notReachable",
+  ]),
+  reason: z.enum([
+    "feasibility_reachable",
+    "feasibility_stretch",
+    "feasibility_completion_only",
+    "feasibility_not_reachable",
+  ]),
+  alternatives: z.array(z.enum([
+    "shorter_race",
+    "later_race_date",
+    "completion_goal",
+  ])),
+}).strict();
+
 export const CoachingBriefSnapshotSchema = z.object({
   raceType: z.enum([
     "fiveK",
@@ -737,7 +762,11 @@ export const CoachingBriefSnapshotSchema = z.object({
   planLengthWeeks: z.number().int().min(1).max(26),
   phaseStrategy: z.array(PhaseStrategySchema),
   maxWeeklyVolumeKm: z.number().nonnegative(),
+  volumeCurve: z.array(z.number().nonnegative()).min(1).max(26),
   longRunCeilingKm: z.number().nonnegative(),
+  longRunShareMax: z.number().positive().max(1),
+  intensityPolicy: CoachingIntensityPolicySchema,
+  feasibility: CoachingFeasibilitySchema,
   weeklyRunDays: z.number().int().min(1).max(7),
   taper: CoachingTaperSchema,
   workoutEmphasis: z.array(z.string()),
@@ -845,7 +874,50 @@ const coachingBriefSnapshotJsonSchema = {
       items: phaseStrategyJsonSchema,
     },
     maxWeeklyVolumeKm: { type: "number", minimum: 0 },
+    volumeCurve: {
+      type: "array",
+      minItems: 1,
+      maxItems: 26,
+      items: { type: "number", minimum: 0 },
+    },
     longRunCeilingKm: { type: "number", minimum: 0 },
+    longRunShareMax: { type: "number", exclusiveMinimum: 0, maximum: 1 },
+    intensityPolicy: {
+      type: "object",
+      properties: {
+        easyVolumeShareMin: { type: "number", minimum: 0, maximum: 1 },
+        maxQualitySessions: { type: "integer", minimum: 0 },
+      },
+      required: ["easyVolumeShareMin", "maxQualitySessions"],
+      additionalProperties: false,
+    },
+    feasibility: {
+      type: "object",
+      properties: {
+        verdict: {
+          type: "string",
+          enum: ["reachable", "stretch", "completionOnly", "notReachable"],
+        },
+        reason: {
+          type: "string",
+          enum: [
+            "feasibility_reachable",
+            "feasibility_stretch",
+            "feasibility_completion_only",
+            "feasibility_not_reachable",
+          ],
+        },
+        alternatives: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["shorter_race", "later_race_date", "completion_goal"],
+          },
+        },
+      },
+      required: ["verdict", "reason", "alternatives"],
+      additionalProperties: false,
+    },
     weeklyRunDays: { type: "integer", minimum: 1, maximum: 7 },
     taper: {
       type: "object",
@@ -883,7 +955,11 @@ const coachingBriefSnapshotJsonSchema = {
     "planLengthWeeks",
     "phaseStrategy",
     "maxWeeklyVolumeKm",
+    "volumeCurve",
     "longRunCeilingKm",
+    "longRunShareMax",
+    "intensityPolicy",
+    "feasibility",
     "weeklyRunDays",
     "taper",
     "workoutEmphasis",

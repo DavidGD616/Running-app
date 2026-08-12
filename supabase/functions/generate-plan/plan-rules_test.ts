@@ -6601,7 +6601,18 @@ function coachingBriefFixture(
       { phase: "taperRace", weeks: 2, focus: "Freshen up." },
     ],
     maxWeeklyVolumeKm: 68,
+    volumeCurve: [52, 55, 59, 47, 63, 68, 47, 34],
     longRunCeilingKm: 24,
+    longRunShareMax: 0.3,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 2,
+    },
+    feasibility: {
+      verdict: "reachable",
+      reason: "feasibility_reachable",
+      alternatives: [],
+    },
     weeklyRunDays: 5,
     taper: {
       weeks: 2,
