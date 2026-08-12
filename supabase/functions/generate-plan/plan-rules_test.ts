@@ -4196,6 +4196,128 @@ Deno.test(
 );
 
 Deno.test(
+  "production rule pipeline uses two-flag protected club contract in long-run placement",
+  () => {
+    const profileData = profile({
+      race: "race_10k",
+      raceDate: "2026-06-30T00:00:00.000",
+      experience: "experience_intermediate",
+      trainingDays: 4,
+      longRunDay: "day_wed",
+      planStartDate: "2026-06-15",
+    });
+    const totalWeeks = 8;
+
+    const movableCases = [
+      {
+        isClubRun: false,
+        isProtectedClubRun: true,
+        label: "single isProtectedClubRun flag",
+      },
+      {
+        isClubRun: true,
+        isProtectedClubRun: false,
+        label: "single isClubRun flag",
+      },
+    ] as const;
+
+    for (const { isClubRun, isProtectedClubRun, label } of movableCases) {
+      const result = runProductionRulePipeline(
+        [
+          {
+            ...session({
+              id: "w1-mon-easy",
+              date: "2026-06-15",
+              type: "easyRun",
+              weekNumber: 1,
+              distanceKm: 6,
+            }),
+            isClubRun: false,
+            isProtectedClubRun: false,
+          },
+          {
+            ...session({
+              id: "w1-wed-easy",
+              date: "2026-06-17",
+              type: "easyRun",
+              weekNumber: 1,
+              distanceKm: 6,
+            }),
+            isClubRun,
+            isProtectedClubRun,
+          },
+          session({
+            id: "w1-fri-long",
+            date: "2026-06-19",
+            type: "longRun",
+            weekNumber: 1,
+            distanceKm: 16,
+          }),
+        ],
+        profileData,
+        totalWeeks,
+      );
+
+      assert.equal(
+        findByDate(result, "2026-06-17").type,
+        "longRun",
+        `${label}: one-flag session is still movable`,
+      );
+      const movedSession = findByDate(result, "2026-06-19");
+      assert.equal(
+        movedSession.type,
+        "easyRun",
+        `${label}: preferred-day session moved to long-run slot`,
+      );
+      assert.equal(
+        movedSession.distanceKm,
+        6,
+        `${label}: moved session preserved`,
+      );
+    }
+
+    const protectedResult = runProductionRulePipeline(
+      [
+        {
+          ...session({
+            id: "w1-mon-easy",
+            date: "2026-06-15",
+            type: "easyRun",
+            weekNumber: 1,
+            distanceKm: 6,
+          }),
+          isClubRun: false,
+          isProtectedClubRun: false,
+        },
+        {
+          ...session({
+            id: "w1-wed-easy",
+            date: "2026-06-17",
+            type: "easyRun",
+            weekNumber: 1,
+            distanceKm: 6,
+          }),
+          isClubRun: true,
+          isProtectedClubRun: true,
+        },
+        session({
+          id: "w1-fri-long",
+          date: "2026-06-19",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 16,
+        }),
+      ],
+      profileData,
+      totalWeeks,
+    );
+
+    assert.equal(findByDate(protectedResult, "2026-06-19").type, "longRun");
+    assert.equal(findByDate(protectedResult, "2026-06-17").type, "easyRun");
+  },
+);
+
+Deno.test(
   "production rule pipeline with midweek planStartDate keeps week 1 partial",
   () => {
     const profileData = profile({
