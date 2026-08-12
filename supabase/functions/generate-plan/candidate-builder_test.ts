@@ -3,13 +3,16 @@ import {
   applyDeterministicFitnessTargets,
   buildCandidatePlan,
   type BuildCandidatePlanInput,
+  buildPrimaryCandidatePlan,
   type CandidatePlan,
   comparePlanBuilderOutput,
   resolvePlanBuilderMode,
   resolveStravaCoachingProfileSnapshot,
 } from "./candidate-builder.ts";
+import { buildCoachingBrief } from "./coaching-brief.ts";
 import { buildFitnessModel } from "./fitness-model.ts";
-import type { GeneratedSession } from "./schema.ts";
+import { GOLDEN_PLAN_FIXTURES } from "./fixtures/golden-plan-fixtures.ts";
+import { GeneratedPlanSchema, type GeneratedSession } from "./schema.ts";
 
 const evidencePoint = {
   metric: "synthetic_metric",
@@ -78,7 +81,71 @@ Deno.test("candidate builder resolves rollout modes conservatively", () => {
   assert.equal(resolvePlanBuilderMode("shadow"), "shadow");
   assert.equal(resolvePlanBuilderMode("primary"), "primary");
   assert.equal(resolvePlanBuilderMode("legacy"), "legacy");
-  assert.equal(resolvePlanBuilderMode("unexpected"), "legacy");
+  assert.equal(resolvePlanBuilderMode("unexpected"), "primary");
+});
+
+Deno.test("primary candidate builder finalizes every golden plan without prose or a network call", () => {
+  for (const fixture of GOLDEN_PLAN_FIXTURES) {
+    const coachingBrief = buildCoachingBrief({
+      profileData: fixture.profile,
+      startDate: new Date(
+        `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+      ),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: fixture.input.goal.race,
+    });
+    const result = buildPrimaryCandidatePlan({
+      generationProfileWithPlanStartDate: fixture.profile,
+      sanitizedGenerationProfile: fixture.profile,
+      generationStartedAt: new Date(
+        `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+      ),
+      resolvedPlanStartDate: fixture.dimensions.planStartDate,
+      locale: "en",
+      coachingBrief,
+      expectedWeeks: coachingBrief.planLengthWeeks,
+      stravaSnapshotSource: fixture.profile.stravaCoachingProfile,
+    });
+
+    assert.equal(result instanceof Response, false, fixture.id);
+    if (result instanceof Response) continue;
+    assert.equal(result.generatedLocale, undefined, fixture.id);
+    assert.ok(result.sessions.some((session) => session.type === "raceDay"));
+    for (const session of result.sessions) {
+      assert.equal(session.status, "upcoming", fixture.id);
+      assert.equal(session.description, null, fixture.id);
+      assert.equal(typeof session.coachNoteKey, "string", fixture.id);
+      assert.ok(Array.isArray(session.workoutSteps), fixture.id);
+    }
+    GeneratedPlanSchema.parse({ ...result, id: `test-${fixture.id}` });
+  }
+});
+
+Deno.test("candidate entry defaults to the deterministic builder", async () => {
+  const fixture = GOLDEN_PLAN_FIXTURES[0];
+  const coachingBrief = buildCoachingBrief({
+    profileData: fixture.profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: fixture.input.goal.race,
+  });
+  const result = await buildCandidatePlan({
+    generationProfileWithPlanStartDate: fixture.profile,
+    sanitizedGenerationProfile: fixture.profile,
+    generationStartedAt: new Date(
+      `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+    ),
+    resolvedPlanStartDate: fixture.dimensions.planStartDate,
+    locale: "es",
+    coachingBrief,
+    expectedWeeks: coachingBrief.planLengthWeeks,
+    stravaSnapshotSource: undefined,
+  });
+
+  assert.equal(result instanceof Response, false);
+  if (result instanceof Response) return;
+  assert.equal(result.generatedLocale, undefined);
+  assert.ok(result.sessions.every((session) => session.description === null));
 });
 
 Deno.test("candidate builder summarizes a stable structured shadow diff", () => {

@@ -57,12 +57,23 @@ export type CandidateProfile = Record<string, unknown> & {
 type ProfileShape = CandidateProfile;
 type StravaCoachingProfileSnapshot =
   GeneratedPlan["stravaCoachingProfileSnapshot"];
-
-export type CandidatePlan = Omit<GeneratedPlan, "sessions"> & {
-  id?: string;
-  generatedLocale: CoachLocale;
-  sessions: Array<Record<string, unknown>>;
+type FinalizedCandidateSession = GeneratedSession & {
+  description: null;
+  status: "upcoming";
+  workoutSteps: ReturnType<typeof buildWorkoutSteps>;
 };
+
+export type CandidatePlan =
+  & Omit<
+    GeneratedPlan,
+    "id" | "sessions" | "generatedLocale"
+  >
+  & {
+    id?: string;
+    /** Legacy plans may retain this; canonical copy is rendered at display time. */
+    generatedLocale?: CoachLocale;
+    sessions: Array<Record<string, unknown>>;
+  };
 
 export type BuildCandidatePlanInput = {
   generationProfileWithPlanStartDate: CandidateProfile;
@@ -93,14 +104,26 @@ export type PlanBuilderShadowDiff = {
 };
 
 /**
- * The rollout defaults to legacy serving until the primary flip. Unknown
- * values deliberately fail closed to the stable behavior rather than making a
- * request-path change through a misspelled environment variable.
+ * The deterministic builder is primary after shadow validation. An explicit
+ * legacy value remains a temporary rollback valve until the retired code is
+ * deleted; unknown values fail closed to the deterministic implementation.
  */
 export function resolvePlanBuilderMode(
-  value: string | undefined = Deno.env.get("PLAN_BUILDER_MODE"),
+  value?: string,
 ): PlanBuilderMode {
-  return value === "shadow" || value === "primary" ? value : "legacy";
+  const configured = value ?? configuredPlanBuilderMode();
+  return configured === "legacy" || configured === "shadow"
+    ? configured
+    : "primary";
+}
+
+function configuredPlanBuilderMode(): string | undefined {
+  try {
+    return Deno.env.get("PLAN_BUILDER_MODE");
+  } catch {
+    // Unit tests and pure consumers may not have environment permission.
+    return undefined;
+  }
 }
 
 /** Creates an intentionally compact, structured comparison for shadow logs. */
@@ -191,7 +214,217 @@ function roundKm(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export async function buildCandidatePlan({
+/**
+ * Request-path entry point. It deliberately preserves the former signature so
+ * generate-plan, new-goal, and edit-goal all move together without duplicate
+ * schedule assembly logic.
+ */
+export async function buildCandidatePlan(
+  input: BuildCandidatePlanInput,
+): Promise<Response | CandidatePlan> {
+  if (resolvePlanBuilderMode() === "primary") {
+    return buildPrimaryCandidatePlan(input);
+  }
+  return await buildLegacyCandidatePlan(input);
+}
+
+/**
+ * Finalizes the pure calendar draft into the persisted/mobile plan contract.
+ * It contains no network request and persists only canonical copy keys, never
+ * locale-pinned coach prose.
+ */
+export function buildPrimaryCandidatePlan(
+  input: BuildCandidatePlanInput,
+): Response | CandidatePlan {
+  let draft: DeterministicPlanDraft;
+  try {
+    draft = buildPlanFromBrief({
+      profileData: input.generationProfileWithPlanStartDate,
+      coachingBrief: input.coachingBrief,
+      planStartDate: input.resolvedPlanStartDate,
+    });
+  } catch (error) {
+    console.error("Deterministic plan build failed", { error: String(error) });
+    return deterministicPlanFailure("Unable to build a deterministic plan.", {
+      error: String(error),
+    });
+  }
+
+  const validationProfile = withEffectivePlanStartDate(
+    input.generationProfileWithPlanStartDate,
+    draft.planStartDate,
+  );
+  const invariantViolations = [
+    ...validateGeneratedPlanShape(
+      draft.sessions,
+      draft.totalWeeks,
+      validationProfile,
+      input.generationStartedAt,
+      draft.planStartDate,
+    ),
+    ...validateGeneratedSchedule(draft.sessions, validationProfile),
+    ...validateGeneratedPlanAgainstCoachingBrief(
+      {
+        totalWeeks: draft.totalWeeks,
+        raceGuidance: draft.raceGuidance,
+        sessions: draft.sessions,
+      },
+      input.coachingBrief,
+    ),
+    ...detectSessionTypePolicyViolations(
+      draft.sessions,
+      validationProfile,
+      draft.totalWeeks,
+      input.coachingBrief,
+    ),
+  ];
+  if (invariantViolations.length > 0) {
+    console.error("Deterministic plan violated a scheduling invariant", {
+      invariantViolations,
+    });
+    return deterministicPlanFailure(
+      "Unable to build a plan that satisfies the requested schedule.",
+      { violations: invariantViolations },
+    );
+  }
+
+  const raceDate = raceDateFromProfile(validationProfile);
+  const sessionsBeforeRaceDay = raceDate == null
+    ? [...draft.sessions]
+    : removeSessionsOnRaceDate(draft.sessions, raceDate);
+  const raceDayDate = raceDate ?? lastSessionDate(sessionsBeforeRaceDay);
+  const sessions = sessionsBeforeRaceDay.map((session) => ({
+    ...session,
+    // Canonical localization is resolved on the device. Do not mirror the key
+    // into a frozen prose description.
+    description: null,
+    status: "upcoming",
+    workoutSteps: buildWorkoutSteps(session, draft.paceZones),
+  }));
+  if (raceDayDate != null) {
+    sessions.push(buildCanonicalRaceDayInfoSession({
+      date: raceDayDate,
+      totalWeeks: draft.totalWeeks,
+      planStartDate: draft.planStartDate,
+    }));
+  }
+
+  const fitness = buildFitnessModel(validationProfile);
+  const stravaCoachingProfileSnapshot = resolveStravaCoachingProfileSnapshot(
+    undefined,
+    input.stravaSnapshotSource,
+  ) ??
+    deterministicStravaSnapshot(input.coachingBrief, fitness);
+  const { planStartDate: _effectivePlanStartDate, ...generatedPlan } = draft;
+
+  return {
+    ...generatedPlan,
+    sessions,
+    coachingBriefSnapshot: input.coachingBrief,
+    planRationale: input.coachingBrief.rationale,
+    evidenceTarget: input.coachingBrief.evidenceTarget,
+    ambitiousTarget: input.coachingBrief.ambitiousTarget,
+    confidence: input.coachingBrief.confidence,
+    phaseStrategy: input.coachingBrief.phaseStrategy,
+    stravaCoachingProfileSnapshot,
+  } as CandidatePlan;
+}
+
+function deterministicPlanFailure(
+  detail: string,
+  extras: Record<string, unknown> = {},
+): Response {
+  return new Response(
+    JSON.stringify({ error: "Plan generation failed", detail, ...extras }),
+    { status: 422, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+function withEffectivePlanStartDate(
+  profile: CandidateProfile,
+  planStartDate: string,
+): CandidateProfile {
+  return {
+    ...profile,
+    schedule: isRecord(profile.schedule)
+      ? { ...profile.schedule, planStartDate }
+      : { planStartDate },
+  };
+}
+
+function raceDateFromProfile(profile: CandidateProfile): string | null {
+  const goal = isRecord(profile.goal) ? profile.goal : null;
+  const value = goal?.raceDate;
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : null;
+}
+
+function deterministicStravaSnapshot(
+  coachingBrief: CoachingBrief,
+  fitness: FitnessModel,
+): StravaCoachingProfileSnapshot {
+  return StravaCoachingProfileSnapshotSchema.parse({
+    dataConfidence: coachingBrief.confidence,
+    hasUsableRunHistory: fitness.source === "stravaBestEffort",
+    hasPaceEvidence: fitness.hasPaceEvidence,
+    paceZones: fitness.paceZones,
+  });
+}
+
+function buildCanonicalRaceDayInfoSession(input: {
+  date: string;
+  totalWeeks: number;
+  planStartDate: string;
+}): FinalizedCandidateSession {
+  return {
+    id: `w${
+      weekNumberForDate(input.date, input.planStartDate, input.totalWeeks)
+    }-${input.date}-raceDay`,
+    date: input.date,
+    weekNumber: weekNumberForDate(
+      input.date,
+      input.planStartDate,
+      input.totalWeeks,
+    ),
+    type: "raceDay",
+    phase: "taperRace",
+    distanceKm: null,
+    durationMinutes: null,
+    coachNote: null,
+    coachNoteKey: "coachCueRestDay",
+    coachNoteArgs: {},
+    targetZone: null,
+    warmUpMinutes: null,
+    coolDownMinutes: null,
+    intervalReps: null,
+    intervalRepDistanceMeters: null,
+    intervalRecoverySeconds: null,
+    strideReps: null,
+    strideSeconds: null,
+    strideRecoverySeconds: null,
+    workoutTarget: null,
+    description: null,
+    status: "upcoming",
+    workoutSteps: [],
+  };
+}
+
+function weekNumberForDate(
+  date: string,
+  planStartDate: string,
+  totalWeeks: number,
+): number {
+  const start = Date.parse(`${planStartDate}T00:00:00.000Z`);
+  const value = Date.parse(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(value)) return totalWeeks;
+  return Math.max(
+    1,
+    Math.min(totalWeeks, Math.floor((value - start) / 604_800_000) + 1),
+  );
+}
+
+async function buildLegacyCandidatePlan({
   generationProfileWithPlanStartDate,
   sanitizedGenerationProfile,
   generationStartedAt,
