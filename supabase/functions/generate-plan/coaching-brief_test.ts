@@ -1,6 +1,42 @@
 import { strict as assert } from "node:assert";
 import { buildCoachingBrief } from "./coaching-brief.ts";
 
+function manualBrief({
+  requestedRaceType,
+  weeklyVolume,
+  longestRun,
+  trainingDays = 4,
+  planIntensity = "balanced",
+  raceDate = null,
+}: {
+  requestedRaceType: string;
+  weeklyVolume: string;
+  longestRun: string;
+  trainingDays?: number;
+  planIntensity?: "conservative" | "balanced" | "ambitious";
+  raceDate?: Date | null;
+}) {
+  return buildCoachingBrief({
+    startDate: new Date("2026-06-01T00:00:00Z"),
+    raceDate,
+    requestedRaceType,
+    profileData: {
+      goal: { race: requestedRaceType },
+      schedule: { trainingDays },
+      planIntensity,
+      manualFitness: {
+        weeklyVolume,
+        longestRun,
+        benchmark: "benchmark_skip",
+      },
+    },
+  });
+}
+
+function floor1(value: number): number {
+  return Math.floor(value * 10) / 10;
+}
+
 Deno.test("race-ready 10K with close Strava evidence uses sharpening and taper", () => {
   const brief = buildCoachingBrief({
     startDate: new Date("2026-06-01T00:00:00Z"),
@@ -505,6 +541,16 @@ Deno.test("normalizes standard races and marks custom races unsupported", () => 
   assert.equal(custom.raceType, "other");
   assert.equal(custom.readinessLevel, "unsupported");
   assert.equal(custom.evidenceTarget.supported, false);
+  assert.equal(custom.volumeCurve.length, custom.planLengthWeeks);
+  assert.deepEqual(custom.feasibility, {
+    verdict: "notReachable",
+    reason: "feasibility_not_reachable",
+    alternatives: [
+      "shorter_race",
+      "later_race_date",
+      "completion_goal",
+    ],
+  });
   assert.ok(
     custom.constraints.some((constraint) =>
       constraint.includes("Unsupported race type")
@@ -575,4 +621,156 @@ Deno.test("phase strategy differs for 5K, 10K, half marathon, and marathon", () 
   assert.ok(marathon.workoutEmphasis.includes("fueling practice"));
   assert.notDeepEqual(fiveK.phaseStrategy, tenK.phaseStrategy);
   assert.notDeepEqual(half.phaseStrategy, marathon.phaseStrategy);
+});
+
+Deno.test("volume curve is deterministic, step-cycled, ACWR-bounded, and tapered", () => {
+  const first = manualBrief({
+    requestedRaceType: "half_marathon",
+    weeklyVolume: "weekly_volume_4",
+    longestRun: "longest_run_4",
+    trainingDays: 4,
+  });
+  const second = manualBrief({
+    requestedRaceType: "half_marathon",
+    weeklyVolume: "weekly_volume_4",
+    longestRun: "longest_run_4",
+    trainingDays: 4,
+  });
+
+  assert.deepEqual(first.volumeCurve, second.volumeCurve);
+  assert.equal(first.volumeCurve.length, first.planLengthWeeks);
+  assert.ok(
+    first.volumeCurve.every((volume) =>
+      Number.isFinite(volume) && volume >= 0 &&
+      volume <= first.maxWeeklyVolumeKm
+    ),
+  );
+
+  // Prepared runners use a 3:1 loading cycle, so weeks 4 and 8 deload to
+  // 75% of the prior peak. The final pre-taper week is intentionally exempt.
+  assert.equal(
+    first.volumeCurve[3],
+    floor1(Math.max(...first.volumeCurve.slice(0, 3)) * 0.75),
+  );
+  assert.equal(
+    first.volumeCurve[7],
+    floor1(Math.max(...first.volumeCurve.slice(0, 7)) * 0.75),
+  );
+
+  for (let index = 4; index < first.volumeCurve.length; index += 1) {
+    const trailingFourWeeks = first.volumeCurve.slice(index - 4, index);
+    const trailingMean = trailingFourWeeks.reduce(
+      (sum, volume) => sum + volume,
+      0,
+    ) / trailingFourWeeks.length;
+    assert.ok(
+      first.volumeCurve[index] <= trailingMean * 1.3 + 0.000001,
+      `week ${index + 1} exceeds its 1.3 ACWR cap`,
+    );
+  }
+
+  const taperWeeks = first.taper.weeks;
+  const peakBeforeTaper = Math.max(...first.volumeCurve.slice(0, -taperWeeks));
+  const firstTaperTarget = floor1(
+    peakBeforeTaper *
+      (1 - first.taper.volumeReductionPercent / 100 / taperWeeks),
+  );
+  const finalTaperTarget = floor1(
+    peakBeforeTaper * (1 - first.taper.volumeReductionPercent / 100),
+  );
+  assert.equal(first.volumeCurve.at(-taperWeeks), firstTaperTarget);
+  assert.equal(first.volumeCurve.at(-1), finalTaperTarget);
+  assert.ok(first.volumeCurve.at(-1)! < first.volumeCurve.at(-taperWeeks)!);
+});
+
+Deno.test("volume curve applies a 2:1 deload cycle for underprepared runners", () => {
+  const brief = manualBrief({
+    requestedRaceType: "5K",
+    weeklyVolume: "weekly_volume_0",
+    longestRun: "longest_run_0",
+    trainingDays: 3,
+    planIntensity: "ambitious",
+  });
+
+  assert.equal(brief.readinessLevel, "underprepared");
+  assert.equal(
+    brief.volumeCurve[2],
+    floor1(Math.max(...brief.volumeCurve.slice(0, 2)) * 0.75),
+  );
+  assert.equal(brief.intensityPolicy.easyVolumeShareMin, 0.8);
+  assert.equal(brief.intensityPolicy.maxQualitySessions, 1);
+
+  const conservative = manualBrief({
+    requestedRaceType: "5K",
+    weeklyVolume: "weekly_volume_0",
+    longestRun: "longest_run_0",
+    trainingDays: 3,
+    planIntensity: "conservative",
+  });
+  assert.ok(
+    brief.volumeCurve[0] > conservative.volumeCurve[0],
+    "ambitious intensity should select the upper safe weekly ramp",
+  );
+});
+
+Deno.test("feasibility emits stable canonical verdict, reason, and alternative keys", () => {
+  const reachable = manualBrief({
+    requestedRaceType: "half_marathon",
+    weeklyVolume: "weekly_volume_4",
+    longestRun: "longest_run_4",
+  });
+  const stretch = manualBrief({
+    requestedRaceType: "10K",
+    weeklyVolume: "weekly_volume_2",
+    longestRun: "longest_run_2",
+    trainingDays: 3,
+  });
+  const completionOnly = manualBrief({
+    requestedRaceType: "5K",
+    weeklyVolume: "weekly_volume_0",
+    longestRun: "longest_run_0",
+    trainingDays: 3,
+  });
+  const notReachable = manualBrief({
+    requestedRaceType: "marathon",
+    weeklyVolume: "weekly_volume_2",
+    longestRun: "longest_run_2",
+    trainingDays: 2,
+    raceDate: new Date("2026-06-29T00:00:00Z"),
+  });
+
+  assert.deepEqual(reachable.feasibility, {
+    verdict: "reachable",
+    reason: "feasibility_reachable",
+    alternatives: [],
+  });
+  assert.deepEqual(stretch.feasibility, {
+    verdict: "stretch",
+    reason: "feasibility_stretch",
+    alternatives: ["later_race_date", "completion_goal"],
+  });
+  assert.deepEqual(completionOnly.feasibility, {
+    verdict: "completionOnly",
+    reason: "feasibility_completion_only",
+    alternatives: [
+      "shorter_race",
+      "later_race_date",
+      "completion_goal",
+    ],
+  });
+  assert.deepEqual(notReachable.feasibility, {
+    verdict: "notReachable",
+    reason: "feasibility_not_reachable",
+    alternatives: [
+      "shorter_race",
+      "later_race_date",
+      "completion_goal",
+    ],
+  });
+  assert.equal(reachable.longRunShareMax, 0.3);
+  assert.equal(notReachable.longRunShareMax, 0.35);
+  assert.deepEqual(reachable.intensityPolicy, {
+    easyVolumeShareMin: 0.8,
+    maxQualitySessions: 2,
+  });
 });
