@@ -317,7 +317,7 @@ async function addBackendEvidenceFromStravaSummaries(
     existingStravaProfile,
     derived,
   );
-  const stravaFitness = {
+  const stravaFitness: JsonObject = {
     ...fitness,
     fitnessSource: "strava",
     currentVolumeKmPerWeek: weeklyVolume,

@@ -262,7 +262,7 @@ function buildWeek(input: {
     phase,
     weeklyTargetKm,
     raceType,
-    profileData,
+    profileData: _profileData,
     coachingBrief,
     fitness,
     facts,
