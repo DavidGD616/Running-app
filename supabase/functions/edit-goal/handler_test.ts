@@ -9,6 +9,7 @@ import {
   summarizePlanChanges,
 } from "./handler.ts";
 import type { CandidatePlan } from "../generate-plan/candidate-builder.ts";
+import { resolveAcceptedRaceTargetPerformance } from "../generate-plan/fitness-model.ts";
 import {
   assert,
   assertEquals,
@@ -190,18 +191,166 @@ Deno.test("a recent hard manual result unlocks an estimate-backed proposal", asy
   );
 });
 
+Deno.test("preview persists canonical accepted-target evidence while preserving response evidence", async () => {
+  let storedProposal:
+    | Parameters<EditGoalDependencies["storeProposal"]>[0]
+    | null = null;
+  const response = await createEditGoalHandler(fakeDependencies({
+    storeProposal: (input) => {
+      storedProposal = input;
+      return Promise.resolve({
+        id: input.proposalId,
+        expires_at: input.expiresAt,
+      });
+    },
+  }))(request(previewBody({
+    fitnessResult: recentHardResult(),
+  })));
+
+  assertEquals(response.status, 200);
+  const json = await response.json();
+  assertEquals(json.raceEstimate.evidence, [{
+    source: "manual",
+    recordedOn: "2026-07-10",
+    reason: "manual_recent_hard_result",
+  }]);
+
+  const fragment = storedProposal!.proposedProfileFragment;
+  const acceptedRaceTarget = fragment.acceptedRaceTarget as Record<
+    string,
+    unknown
+  >;
+  assertEquals(acceptedRaceTarget.evidence, [{
+    metric: "manual_manual_recent_hard_result",
+    date: "2026-07-10",
+    value: json.raceEstimate.centerTimeSeconds,
+    unit: "seconds",
+  }]);
+  assertEquals(
+    resolveAcceptedRaceTargetPerformance({ acceptedRaceTarget }),
+    {
+      source: "acceptedRaceTarget",
+      distanceKm: 10,
+      timeSec: json.raceEstimate.centerTimeSeconds,
+      inputDistanceKm: 10,
+      inputTimeSec: json.raceEstimate.centerTimeSeconds,
+      wasProjectedToGoalDistance: false,
+    },
+  );
+});
+
+Deno.test("race-week preview keeps protected club workouts while filtering planner workouts", async () => {
+  let storedCandidatePlan: Record<string, unknown> | null = null;
+  const protectedClubTempo = {
+    ...session("protected-club-tempo", "2026-07-17", "tempoRun", 1, 8, 45),
+    isClubRun: true,
+    isProtectedClubRun: true,
+  };
+  const response = await createEditGoalHandler(fakeDependencies({
+    buildCandidate: () =>
+      Promise.resolve(
+        ({
+          ...candidatePlan,
+          sessions: [
+            protectedClubTempo,
+            session("planner-tempo", "2026-07-14", "tempoRun", 1, 7, 40),
+            session("planner-easy", "2026-07-14", "easyRun", 1, 5, 30),
+            {
+              ...session(
+                "club-unprotected-tempo",
+                "2026-07-17",
+                "tempoRun",
+                1,
+                8,
+                45,
+              ),
+              isClubRun: true,
+              isProtectedClubRun: false,
+            },
+            {
+              ...session(
+                "orphan-protected-tempo",
+                "2026-07-17",
+                "tempoRun",
+                1,
+                8,
+                45,
+              ),
+              isClubRun: false,
+              isProtectedClubRun: true,
+            },
+          ],
+        }) as unknown as CandidatePlan,
+      ),
+    storeProposal: (input) => {
+      storedCandidatePlan = input.candidatePlan;
+      return Promise.resolve({
+        id: input.proposalId,
+        expires_at: input.expiresAt,
+      });
+    },
+  }))(request(previewBody({
+    raceDate: "2026-07-16",
+    fitnessResult: recentHardResult(),
+  })));
+
+  assertEquals(response.status, 200);
+  const storedSessions = storedCandidatePlan!.sessions as Record<
+    string,
+    unknown
+  >[];
+  assert(
+    storedSessions.some((session) =>
+      session.id === "protected-club-tempo" &&
+      session.isClubRun === true && session.isProtectedClubRun === true
+    ),
+  );
+  assertEquals(
+    storedSessions.some((session) => session.id === "planner-tempo"),
+    false,
+  );
+  assertEquals(
+    storedSessions.some((session) => session.id === "club-unprotected-tempo"),
+    false,
+  );
+  assertEquals(
+    storedSessions.some((session) => session.id === "orphan-protected-tempo"),
+    false,
+  );
+  assert(
+    storedSessions.some((session) => session.id === "planner-easy"),
+  );
+});
+
 Deno.test("assessment evidence uses a canonical reason key", async () => {
-  const response = await createEditGoalHandler(fakeDependencies())(request(
-    previewBody({
-      fitnessResult: { ...recentHardResult(), source: "assessment" },
-    }),
-  ));
+  let storedProposal:
+    | Parameters<EditGoalDependencies["storeProposal"]>[0]
+    | null = null;
+  const response = await createEditGoalHandler(fakeDependencies({
+    storeProposal: (input) => {
+      storedProposal = input;
+      return Promise.resolve({
+        id: input.proposalId,
+        expires_at: input.expiresAt,
+      });
+    },
+  }))(request(previewBody({
+    fitnessResult: { ...recentHardResult(), source: "assessment" },
+  })));
 
   const json = await response.json();
   assertEquals(json.raceEstimate.evidence, [{
     source: "assessment",
     recordedOn: "2026-07-10",
     reason: "completed_assessment",
+  }]);
+  const acceptedRaceTarget = storedProposal!.proposedProfileFragment
+    .acceptedRaceTarget as Record<string, unknown>;
+  assertEquals(acceptedRaceTarget.evidence, [{
+    metric: "assessment_completed_assessment",
+    date: "2026-07-10",
+    value: json.raceEstimate.centerTimeSeconds,
+    unit: "seconds",
   }]);
 });
 
