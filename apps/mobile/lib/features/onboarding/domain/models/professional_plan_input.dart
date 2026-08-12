@@ -705,6 +705,7 @@ ScheduleProfile? _scheduleForProfessionalInput(
     longRunDay: schedule.longRunDay,
     weekdayTime: schedule.weekdayTime,
     weekendTime: schedule.weekendTime,
+    clubRuns: schedule.clubRuns,
     preferredTimeOfDay: schedule.preferredTimeOfDay,
     planStartDate: null,
   );
@@ -833,6 +834,7 @@ ScheduleProfile _requiredScheduleProfile(
     parse: PreferredTimeOfDay.fromKey,
     fieldLabel: 'preferredTimeOfDay',
   );
+  final clubRuns = _clubRunsFromJson(value, context: nestedContext);
   final parsedPlanStartDate = _parseDateOnly(
     value,
     'planStartDate',
@@ -844,6 +846,7 @@ ScheduleProfile _requiredScheduleProfile(
     longRunDay: longRunDay,
     weekdayTime: weekdayTime,
     weekendTime: weekendTime,
+    clubRuns: clubRuns,
     preferredTimeOfDay: preferredTimeOfDay,
     planStartDate: parsedPlanStartDate,
   );
@@ -854,9 +857,58 @@ const _professionalScheduleJsonKeys = <String>{
   'longRunDay',
   'weekdayTime',
   'weekendTime',
+  'clubRuns',
   'preferredTimeOfDay',
   'planStartDate',
 };
+
+const _clubRunCommitmentJsonKeys = <String>{
+  'name',
+  'days',
+  'distanceKm',
+  'isProtected',
+  'effort',
+};
+
+List<ClubRunCommitment> _clubRunsFromJson(
+  Map<String, dynamic> json, {
+  required String context,
+}) {
+  if (!json.containsKey('clubRuns')) return const [];
+
+  final rawClubRuns = json['clubRuns'];
+  if (rawClubRuns is! List) {
+    throw FormatException('Invalid $context: clubRuns must be a list.');
+  }
+
+  final clubRuns = <ClubRunCommitment>[];
+  for (var index = 0; index < rawClubRuns.length; index++) {
+    final rawClubRun = rawClubRuns[index];
+    if (rawClubRun is! Map) {
+      throw FormatException(
+        'Invalid $context: clubRuns[$index] must be an object.',
+      );
+    }
+
+    final clubRun = <String, dynamic>{};
+    for (final entry in rawClubRun.entries) {
+      if (entry.key is! String) {
+        throw FormatException(
+          'Invalid $context: clubRuns[$index] keys must be strings.',
+        );
+      }
+      clubRun[entry.key as String] = entry.value;
+    }
+    _assertOnlyAllowedKeys(
+      clubRun,
+      _clubRunCommitmentJsonKeys,
+      context: '$context.clubRuns[$index]',
+    );
+    clubRuns.add(ClubRunCommitment.fromJson(clubRun));
+  }
+
+  return clubRuns;
+}
 
 void _assertOnlyAllowedKeys(
   Map<String, dynamic> json,
@@ -919,6 +971,9 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
         'longRunDay': value.longRunDay.key,
         'weekdayTime': value.weekdayTime.key,
         'weekendTime': value.weekendTime.key,
+        'clubRuns': value.clubRuns
+            .map((clubRun) => clubRun.toJson())
+            .toList(growable: false),
         'preferredTimeOfDay': value.preferredTimeOfDay?.key,
         'planStartDate': _dateToDateOnlyString(value.planStartDate),
       })
