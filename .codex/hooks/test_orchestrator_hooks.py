@@ -3143,6 +3143,163 @@ class OrchestratorHookTests(unittest.TestCase):
 
         self.assertEqual([], approved)
 
+    def test_strict_zero_baseline_recovers_from_precommit_head_chain(self) -> None:
+        repo, base_hash = self._new_git_history_repo()
+        (repo / "recovery.txt").write_text("base\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery step one")
+        first_hash = self._git(repo, "rev-parse", "HEAD")
+        (repo / "recovery.txt").write_text("base\nwith\nwork\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery step two")
+        second_hash = self._git(repo, "rev-parse", "HEAD")
+
+        turn = orchestrator_state.default_state()["turn"]
+        baseline_signature = ["100|recovery.txt|base"]
+        pre_snapshot = ["100|recovery.txt|intermediate"]
+        final_snapshot = ["100|recovery.txt|final"]
+
+        turn["task_ledgers"] = {
+            "recovered_chunk": {
+                "task_id": "recovered_chunk",
+                "baseline_signature": baseline_signature,
+                "baseline_head": "",
+                "changed": True,
+                "blocking_review_seq": None,
+                "coder_passes": [
+                    {
+                        "start_seq": 1, "stop_seq": 2,
+                        "agent_identity": "coder-pre-1", "agent_name": "coder-pre-1",
+                        "start_head": base_hash,
+                        "start_snapshot_signature": baseline_signature,
+                        "stop_snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "start_seq": 3, "stop_seq": 4,
+                        "agent_identity": "coder-pre-2", "agent_name": "coder-pre-2",
+                        "start_head": base_hash,
+                        "start_snapshot_signature": pre_snapshot,
+                        "stop_snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "start_seq": 11, "stop_seq": 12,
+                        "agent_identity": "coder-post", "agent_name": "coder-post",
+                        "start_head": first_hash,
+                        "start_snapshot_signature": pre_snapshot,
+                        "stop_snapshot_signature": final_snapshot,
+                    },
+                ],
+                "reviewer_passes": [
+                    {
+                        "seq": 6,
+                        "agent_identity": "reviewer-pre",
+                        "blocking": False,
+                        "snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "seq": 15,
+                        "agent_identity": "reviewer-post",
+                        "blocking": False,
+                        "snapshot_signature": final_snapshot,
+                    },
+                ],
+                "verifications": [
+                    {"seq": 5, "snapshot_signature": pre_snapshot},
+                    {"seq": 14, "snapshot_signature": final_snapshot},
+                ],
+                "commits": [
+                    {
+                        "seq": 7,
+                        "hash": first_hash,
+                        "head_before": base_hash,
+                        "first_parent": base_hash,
+                        "snapshot_signature": pre_snapshot,
+                        "post_snapshot_signature": baseline_signature,
+                    },
+                    {
+                        "seq": 16,
+                        "hash": second_hash,
+                        "head_before": first_hash,
+                        "first_parent": first_hash,
+                        "snapshot_signature": final_snapshot,
+                        "post_snapshot_signature": pre_snapshot,
+                    },
+                ],
+                "violations": [],
+            },
+        }
+
+        with patch.object(orchestrator_state, "ROOT", repo):
+            self.assertEqual([], stop._missing_task_ledger_requirements(turn))
+
+    def test_strict_zero_baseline_recovery_rejects_mismatched_or_missing_precommit_start_head(self) -> None:
+        repo, base_hash = self._new_git_history_repo()
+        (repo / "recovery.txt").write_text("base\nwith\nwork\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery commit")
+        commit_hash = self._git(repo, "rev-parse", "HEAD")
+
+        baseline_signature = ["100|recovery.txt|base"]
+        work_snapshot = ["100|recovery.txt|work"]
+
+        for label, second_head in (
+            ("mismatched", "other-head"),
+            ("missing", ""),
+        ):
+            with self.subTest(label=label):
+                ledger = {
+                    "task_id": "recovery_reject_chunk",
+                    "baseline_signature": baseline_signature,
+                    "baseline_head": "",
+                    "changed": True,
+                    "blocking_review_seq": None,
+                    "coder_passes": [
+                        {
+                            "start_seq": 1,
+                            "stop_seq": 2,
+                            "agent_identity": "coder-pre-1",
+                            "agent_name": "coder-pre-1",
+                            "start_head": base_hash,
+                            "start_snapshot_signature": baseline_signature,
+                            "stop_snapshot_signature": work_snapshot,
+                        },
+                        {
+                            "start_seq": 3,
+                            "stop_seq": 4,
+                            "agent_identity": "coder-pre-2",
+                            "agent_name": "coder-pre-2",
+                            "start_head": second_head,
+                            "start_snapshot_signature": work_snapshot,
+                            "stop_snapshot_signature": work_snapshot,
+                        },
+                    ],
+                    "reviewer_passes": [
+                        {
+                            "seq": 6,
+                            "agent_identity": "reviewer-pre",
+                            "blocking": False,
+                            "snapshot_signature": work_snapshot,
+                        },
+                    ],
+                    "verifications": [
+                        {"seq": 5, "snapshot_signature": work_snapshot},
+                    ],
+                    "commits": [
+                        {
+                            "seq": 7,
+                            "hash": commit_hash,
+                            "head_before": base_hash,
+                            "first_parent": base_hash,
+                            "snapshot_signature": work_snapshot,
+                            "post_snapshot_signature": baseline_signature,
+                        },
+                    ],
+                    "violations": [],
+                }
+
+                with patch.object(orchestrator_state, "ROOT", repo):
+                    self.assertEqual([], stop._approved_same_task_commits_before(ledger, 99))
+
     def test_post_commit_verification_does_not_replace_authorizing_tuple(self) -> None:
         turn = orchestrator_state.default_state()["turn"]
         ledger = self._strict_ledger(

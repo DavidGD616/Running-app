@@ -1697,13 +1697,61 @@ def _validated_headless_restart_chain(
     return ordered
 
 
+def _recover_initial_baseline_head(ledger: dict[str, Any]) -> str:
+    """Recover missing baseline head from pre-commit starts.
+
+    Accept recovery only when the ledger has no recorded baseline and all
+    completed coder passes before the first same-task commit share one
+    nonempty ``start_head``.
+    """
+    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    if baseline_head:
+        return baseline_head
+
+    coder_passes = [
+        item
+        for item in ledger.get("coder_passes", [])
+        if isinstance(item, dict)
+        and isinstance(item.get("start_seq"), int)
+        and isinstance(item.get("stop_seq"), int)
+    ]
+    commits = [
+        item
+        for item in ledger.get("commits", [])
+        if isinstance(item, dict) and isinstance(item.get("seq"), int)
+    ]
+    if not coder_passes or not commits:
+        return ""
+
+    first_commit_seq = min(item["seq"] for item in commits)
+    pre_commit_passes = [
+        item
+        for item in coder_passes
+        if isinstance(item.get("stop_seq"), int)
+        and item["stop_seq"] < first_commit_seq
+    ]
+    if not pre_commit_passes:
+        return ""
+
+    expected_head = str(pre_commit_passes[0].get("start_head", "")).strip()
+    if not expected_head:
+        return ""
+
+    for item in pre_commit_passes:
+        candidate = str(item.get("start_head", "")).strip()
+        if not candidate or candidate != expected_head:
+            return ""
+
+    return expected_head
+
+
 def _approved_same_task_commits_before(
     ledger: dict[str, Any], before_seq: int,
     reviewer_passes: list[dict[str, Any]] | None = None,
     active_history_commits: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Return the uninterrupted approved commit chain preceding a coder pass."""
-    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    baseline_head = _recover_initial_baseline_head(ledger)
     expected_head = baseline_head
     previous_commit_seq = -1
     accepted: list[dict[str, Any]] = []
@@ -1965,7 +2013,7 @@ def _cycle_context(
         if approved_prior else None
     )
     prior_commit_hash = str(prior_commit.get("hash", "")).strip() if prior_commit else ""
-    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    baseline_head = _recover_initial_baseline_head(ledger)
 
     restarted = bool(
         final_start_head
