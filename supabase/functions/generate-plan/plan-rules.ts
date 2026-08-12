@@ -4454,10 +4454,16 @@ export function validateGeneratedSchedule(
       const longRun = weekSessions.find((session) =>
         session.type === "longRun"
       );
+      const preferredDayHasProtectedClubCommitment = weekSessions.some(
+        (session) =>
+          dayKeyForDate(session.date) === preferredLongRunDay &&
+          isProtectedClubCommitment(session),
+      );
       if (
         longRun != null &&
         !isGoalRaceSession(longRun, profileData) &&
         dayKeyForDate(longRun.date) !== preferredLongRunDay &&
+        !preferredDayHasProtectedClubCommitment &&
         weekSessions.some((session) =>
           dayKeyForDate(session.date) === preferredLongRunDay &&
           isLowStressSession(session)

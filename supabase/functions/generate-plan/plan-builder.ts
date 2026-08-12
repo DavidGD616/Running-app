@@ -358,12 +358,23 @@ function buildWeek(input: {
   const remainingTargetKm = Math.max(0, weeklyTargetKm - reservedClubKm);
   const canAddRegularSessions = remainingTargetKm >= 0.5;
   const longAllowed = policy.allowedTypes.includes("longRun");
+  // The normal long-run preference yields to the race quiet window. A regular
+  // long run cannot be shifted earlier while leaving the preferred day as a
+  // low-stress rest day: the validator correctly treats that as an avoidable
+  // schedule violation. Protected club anchors remain the explicit exception.
+  const preferredLongRunIsInRaceQuietWindow = weekDays.some((day) =>
+    day.dayKey === facts.longRunDay &&
+    isWithinRaceSafetyWindow(day.date, facts.raceDate, raceType)
+  );
   const shouldPlaceLong = canAddRegularSessions && longMerge == null &&
     targetRegularRunDays > 0 && longAllowed;
+  const shouldPlaceRegularLong = shouldPlaceLong &&
+    !preferredLongRunIsInRaceQuietWindow;
   const regularSlots = selectRegularSlots({
     templateSlots,
-    targetRegularRunDays: targetRegularRunDays - (shouldPlaceLong ? 1 : 0),
-    allowQuality: targetRegularRunDays - (shouldPlaceLong ? 1 : 0) >= 2,
+    targetRegularRunDays: targetRegularRunDays -
+      (shouldPlaceRegularLong ? 1 : 0),
+    allowQuality: targetRegularRunDays - (shouldPlaceRegularLong ? 1 : 0) >= 2,
     phase,
     policyAllowedTypes: new Set(policy.allowedTypes),
     occupiedDates,
@@ -371,13 +382,14 @@ function buildWeek(input: {
   });
 
   const regularPlans: RegularSessionPlan[] = [];
-  if (shouldPlaceLong) {
+  if (shouldPlaceRegularLong) {
     const longDay = selectLongRunDay({
       weekDays,
       preferredDay: facts.longRunDay,
       occupiedDates,
       legStrengthDays: facts.legStrengthDays,
       raceDate: facts.raceDate,
+      raceType,
     });
     if (longDay != null) {
       occupiedDates.add(longDay.date);
@@ -403,6 +415,7 @@ function buildWeek(input: {
       stressDates,
       isQuality,
       raceDate: facts.raceDate,
+      raceType,
     });
     if (day == null) continue;
     occupiedDates.add(day.date);
@@ -919,13 +932,14 @@ function selectLongRunDay(input: {
   occupiedDates: ReadonlySet<string>;
   legStrengthDays: ReadonlySet<ClubRunDayKey>;
   raceDate: string | null;
+  raceType: StandardRaceType;
 }): CalendarDay | null {
   return [...input.weekDays]
     .filter((day) =>
       !input.occupiedDates.has(day.date) &&
       !input.legStrengthDays.has(day.dayKey) &&
       day.date !== input.raceDate &&
-      !isWithinRaceSafetyWindow(day.date, input.raceDate)
+      !isWithinRaceSafetyWindow(day.date, input.raceDate, input.raceType)
     )
     .sort((left, right) => {
       const leftDistance = dayDistance(left.dayKey, input.preferredDay);
@@ -942,6 +956,7 @@ function selectRegularDay(input: {
   stressDates: ReadonlySet<string>;
   isQuality: boolean;
   raceDate: string | null;
+  raceType: StandardRaceType;
 }): CalendarDay | null {
   return [...input.weekDays]
     .filter((day) => {
@@ -949,7 +964,9 @@ function selectRegularDay(input: {
         return false;
       }
       if (!input.isQuality) return true;
-      if (isWithinRaceSafetyWindow(day.date, input.raceDate)) return false;
+      if (
+        isWithinRaceSafetyWindow(day.date, input.raceDate, input.raceType)
+      ) return false;
       if (input.legStrengthDays.has(day.dayKey)) return false;
       return ![...input.stressDates].some((date) =>
         dateDistanceDays(day.date, date) < 2
@@ -1279,17 +1296,27 @@ function dateDistanceDays(left: string, right: string): number {
   return Math.abs(leftDate.getTime() - rightDate.getTime()) / 86_400_000;
 }
 
-/** No template quality or long run in the two days immediately before a race. */
+/**
+ * No planner-owned quality or long run in the race-specific quiet window.
+ * This deliberately matches `validateGeneratedSchedule`: 5K/10K use two
+ * days, while half-marathon/marathon plans use three. Protected club anchors
+ * are handled separately as absolute commitments.
+ */
 function isWithinRaceSafetyWindow(
   date: string,
   raceDate: string | null,
+  raceType: StandardRaceType,
 ): boolean {
   if (raceDate == null) return false;
   const sessionDate = parseDateOnly(date);
   const race = parseDateOnly(raceDate);
   if (sessionDate == null || race == null) return false;
   const daysBeforeRace = (race.getTime() - sessionDate.getTime()) / 86_400_000;
-  return daysBeforeRace >= 1 && daysBeforeRace <= 2;
+  const quietWindowDays = raceType === "halfMarathon" ||
+      raceType === "marathon"
+    ? 3
+    : 2;
+  return daysBeforeRace >= 1 && daysBeforeRace <= quietWindowDays;
 }
 
 function dayDistance(left: ClubRunDayKey, right: ClubRunDayKey): number {

@@ -6,7 +6,12 @@ import {
   type CandidatePlan,
 } from "./candidate-builder.ts";
 import { buildCoachingBrief } from "./coaching-brief.ts";
-import { GOLDEN_PLAN_FIXTURES } from "./fixtures/golden-plan-fixtures.ts";
+import {
+  GOLDEN_PLAN_EDGE_FIXTURES,
+  GOLDEN_PLAN_FIXTURES,
+  type GoldenPlanEdgeFixture,
+  type GoldenPlanFixture,
+} from "./fixtures/golden-plan-fixtures.ts";
 import { GeneratedPlanSchema } from "./schema.ts";
 
 Deno.test("candidate builder is importable without starting an HTTP server", () => {
@@ -31,6 +36,31 @@ Deno.test("primary candidate builder finalizes every golden plan without prose o
       assert.equal(session.coachNote, null, fixture.id);
       assert.equal(typeof session.coachNoteKey, "string", fixture.id);
       assert.ok(Array.isArray(session.workoutSteps), fixture.id);
+    }
+    GeneratedPlanSchema.parse({ ...result, id: `test-${fixture.id}` });
+  }
+});
+
+Deno.test("primary candidate builder finalizes every golden edge plan", () => {
+  for (const fixture of GOLDEN_PLAN_EDGE_FIXTURES) {
+    const result = buildPrimaryCandidatePlan(candidateInputFor(fixture));
+
+    assert.equal(result instanceof Response, false, fixture.id);
+    if (result instanceof Response) continue;
+    assert.equal(result.generatedLocale, undefined, fixture.id);
+    assert.equal(
+      result.sessions.filter((session) => session.type === "raceDay").length,
+      1,
+      fixture.id,
+    );
+    if (fixture.dimensions.raceDate != null) {
+      assert.ok(
+        result.sessions.some((session) =>
+          session.type === "raceDay" &&
+          session.date === fixture.dimensions.raceDate
+        ),
+        fixture.id,
+      );
     }
     GeneratedPlanSchema.parse({ ...result, id: `test-${fixture.id}` });
   }
@@ -110,12 +140,14 @@ Deno.test("primary finalizer preserves protected club commitments that exceed no
 });
 
 function candidateInputFor(
-  fixture: (typeof GOLDEN_PLAN_FIXTURES)[number],
+  fixture: GoldenPlanFixture | GoldenPlanEdgeFixture,
 ): BuildCandidatePlanInput {
   const coachingBrief = buildCoachingBrief({
     profileData: fixture.profile,
     startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
-    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    raceDate: fixture.dimensions.raceDate == null
+      ? null
+      : new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
     requestedRaceType: fixture.input.goal.race,
   });
   return {

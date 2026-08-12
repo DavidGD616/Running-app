@@ -2,8 +2,11 @@ import { strict as assert } from "node:assert";
 import { buildCoachingBrief } from "./coaching-brief.ts";
 import {
   assertGoldenPlanInvariants,
+  GOLDEN_PLAN_EDGE_FIXTURES,
   GOLDEN_PLAN_FIXTURES,
+  type GoldenPlanEdgeFixture,
   type GoldenPlanFixture,
+  type GoldenWeekday,
 } from "./fixtures/golden-plan-fixtures.ts";
 import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
@@ -14,16 +17,20 @@ import {
 } from "./plan-rules.ts";
 import { GeneratedSessionSchema } from "./schema.ts";
 
-function coachingBriefFor(fixture: GoldenPlanFixture) {
+type PlanBuilderFixture = GoldenPlanFixture | GoldenPlanEdgeFixture;
+
+function coachingBriefFor(fixture: PlanBuilderFixture) {
   return buildCoachingBrief({
     profileData: fixture.profile,
     startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
-    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    raceDate: fixture.dimensions.raceDate == null
+      ? null
+      : new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
     requestedRaceType: fixture.input.goal.race,
   });
 }
 
-function buildFixturePlan(fixture: GoldenPlanFixture) {
+function buildFixturePlan(fixture: PlanBuilderFixture) {
   const coachingBrief = coachingBriefFor(fixture);
   const plan = buildPlanFromBrief({
     profileData: fixture.profile,
@@ -31,6 +38,18 @@ function buildFixturePlan(fixture: GoldenPlanFixture) {
     planStartDate: fixture.dimensions.planStartDate,
   });
   return { plan, coachingBrief };
+}
+
+function weekdayKeyForDate(date: string): GoldenWeekday {
+  return [
+    "day_sun",
+    "day_mon",
+    "day_tue",
+    "day_wed",
+    "day_thu",
+    "day_fri",
+    "day_sat",
+  ][new Date(`${date}T00:00:00.000Z`).getUTCDay()] as GoldenWeekday;
 }
 
 Deno.test("plan builder is deterministic and satisfies every golden fixture invariant", () => {
@@ -82,6 +101,182 @@ Deno.test("plan builder is deterministic and satisfies every golden fixture inva
       ),
     ];
     assert.deepEqual(violations, [], fixture.id);
+  }
+});
+
+Deno.test("plan builder executes every golden edge scenario and preserves its declared constraints", () => {
+  for (const fixture of GOLDEN_PLAN_EDGE_FIXTURES) {
+    const first = buildFixturePlan(fixture);
+    const second = buildFixturePlan(fixture);
+    const { plan, coachingBrief } = first;
+    const commitment = fixture.profile.schedule.clubRuns[0];
+
+    assert.deepEqual(second.plan, plan, fixture.id);
+    assert.equal(plan.sessions.length, plan.totalWeeks * 7, fixture.id);
+    for (const session of plan.sessions) {
+      GeneratedSessionSchema.parse(session);
+    }
+    const raceDate = fixture.dimensions.raceDate;
+    if (raceDate != null) {
+      assert.ok(
+        plan.sessions.every((session) => session.date <= raceDate),
+        fixture.id,
+      );
+    }
+
+    const validationProfile = {
+      ...fixture.profile,
+      schedule: {
+        ...fixture.profile.schedule,
+        planStartDate: plan.planStartDate,
+      },
+    };
+    const violations = [
+      ...validateGeneratedPlanShape(
+        plan.sessions,
+        plan.totalWeeks,
+        validationProfile,
+        new Date(`${plan.planStartDate}T00:00:00.000Z`),
+        plan.planStartDate,
+      ),
+      ...validateGeneratedSchedule(plan.sessions, validationProfile),
+      ...validateGeneratedPlanAgainstCoachingBrief(
+        {
+          totalWeeks: plan.totalWeeks,
+          sessions: plan.sessions,
+          raceGuidance: plan.raceGuidance,
+        },
+        coachingBrief,
+      ),
+    ];
+    assert.deepEqual(violations, [], fixture.id);
+
+    const protectedSessions = plan.sessions.filter((session) =>
+      session.isProtectedClubRun === true
+    );
+    if (commitment.isProtected) {
+      assert.equal(
+        protectedSessions.length,
+        plan.totalWeeks * commitment.days.length,
+        fixture.id,
+      );
+      for (const session of protectedSessions) {
+        assert.equal(session.isClubRun, true, fixture.id);
+        assert.equal(session.distanceKm, commitment.distanceKm, fixture.id);
+        assert.ok(
+          commitment.days.includes(weekdayKeyForDate(session.date)),
+          `${fixture.id} ${session.date}`,
+        );
+        assert.equal(
+          session.coachNoteKey,
+          "coachCueProtectedClubRun",
+          fixture.id,
+        );
+      }
+    } else {
+      assert.equal(protectedSessions.length, 0, fixture.id);
+      assert.ok(
+        plan.sessions.filter((session) => session.isClubRun === true).every(
+          (session) => session.isProtectedClubRun === false,
+        ),
+        fixture.id,
+      );
+    }
+
+    for (const session of protectedSessions) {
+      // A distance-compatible protected commitment may become the long run in
+      // more than the specifically asserted collision week below.
+      if (session.type === "longRun") {
+        assert.equal(session.targetZone, "longRun", fixture.id);
+        continue;
+      }
+      assert.equal(
+        session.type,
+        fixture.expectations.clubRun.sessionType,
+        fixture.id,
+      );
+      assert.equal(
+        session.targetZone,
+        fixture.expectations.clubRun.targetZone,
+        fixture.id,
+      );
+      assert.equal(
+        session.isClubWorkout,
+        fixture.expectations.clubRun.isClubWorkout,
+        fixture.id,
+      );
+      assert.equal(
+        session.countsTowardMaxStressDays,
+        fixture.expectations.clubRun.countsTowardMaxStressDays,
+        fixture.id,
+      );
+    }
+
+    const collision = fixture.expectations.longRunCollision;
+    if (collision != null) {
+      const merged = protectedSessions.find((session) =>
+        session.weekNumber === collision.weekNumber
+      );
+      assert.ok(merged, fixture.id);
+      assert.equal(
+        merged.type,
+        collision.expectedMergedSessionType,
+        fixture.id,
+      );
+      assert.equal(merged.targetZone, "longRun", fixture.id);
+      assert.equal(
+        weekdayKeyForDate(merged.date),
+        collision.expectedDay,
+        fixture.id,
+      );
+    }
+
+    const zeroQualityTaper = fixture.expectations.zeroQualityTaper;
+    if (zeroQualityTaper != null) {
+      const plannerOwnedQuality = plan.sessions.filter((session) =>
+        session.phase === zeroQualityTaper.expectedPhase &&
+        session.isProtectedClubRun !== true &&
+        [
+          "progressionRun",
+          "tempoRun",
+          "thresholdRun",
+          "intervals",
+          "hillRepeats",
+          "fartlek",
+          "racePaceRun",
+        ].includes(session.type)
+      );
+      assert.ok(
+        plannerOwnedQuality.length <=
+          zeroQualityTaper.maximumRegularQualitySessions,
+        fixture.id,
+      );
+    }
+
+    const deloadException = fixture.expectations.protectedClubAboveDeloadTarget;
+    if (deloadException != null) {
+      const protectedDeload = protectedSessions.filter((session) =>
+        session.weekNumber === deloadException.expectedDeloadWeekNumber
+      );
+      assert.ok(protectedDeload.length > 0, fixture.id);
+      assert.ok(
+        protectedDeload.every((session) =>
+          session.distanceKm === deloadException.protectedDistanceKm &&
+          session.distanceKm >
+            coachingBrief.volumeCurve[session.weekNumber - 1]
+        ),
+        fixture.id,
+      );
+      assert.ok(
+        plan.sessions.filter((session) =>
+          session.weekNumber === deloadException.expectedDeloadWeekNumber &&
+          session.isProtectedClubRun !== true
+        ).every((session) =>
+          ["restDay", "easyRun", "recoveryRun"].includes(session.type)
+        ),
+        fixture.id,
+      );
+    }
   }
 });
 
