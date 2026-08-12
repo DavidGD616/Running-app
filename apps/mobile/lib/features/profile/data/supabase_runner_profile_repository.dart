@@ -11,6 +11,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
 
   static const _profilesTable = 'runner_profiles';
   static const _draftsTable = 'runner_profile_drafts';
+  static const _remoteReadTimeout = Duration(seconds: 8);
 
   final SupabaseClient _client;
   final String _userId;
@@ -32,7 +33,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
     }
 
     try {
-      final draft = await _fetchDraft();
+      final draft = await _fetchDraft().timeout(_remoteReadTimeout);
       if (draft == null) {
         await _localCache.clearDraft();
         return null;
@@ -52,7 +53,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
     }
 
     try {
-      final profile = await _fetchProfile();
+      final profile = await _fetchProfile().timeout(_remoteReadTimeout);
       if (profile == null) {
         await _localCache.clearCachedProfileOnly();
         return null;

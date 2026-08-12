@@ -11,10 +11,27 @@ final authStateProvider = StreamProvider<User?>((ref) {
 
   final client = ref.watch(supabaseClientProvider);
   Stream<User?> authStates() async* {
+    // `currentUser` is the SDK's resolved in-memory state after
+    // `Supabase.initialize`. It gives the router a deterministic first value
+    // even when the SDK's initialSession event was emitted before this
+    // provider subscribed.
     yield client.auth.currentUser;
-    yield* client.auth.onAuthStateChange.map((authState) {
-      return authState.session?.user;
-    });
+
+    try {
+      await for (final authState in client.auth.onAuthStateChange) {
+        yield authState.session?.user;
+      }
+    } catch (_) {
+      // A persisted refresh token can be revoked server-side. Treat that as a
+      // signed-out state, clear the unusable local session, and let the router
+      // leave splash instead of keeping bootstrap in an error/loading state.
+      try {
+        await client.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // The fallback null below is still safe if local storage is unavailable.
+      }
+      yield null;
+    }
   }
 
   return authStates();
@@ -36,7 +53,8 @@ final currentUserProvider = Provider<User?>((ref) {
     return null;
   }
 
-  final client = ref.watch(supabaseClientProvider);
   final authState = ref.watch(authStateProvider);
-  return authState.asData?.value ?? client.auth.currentUser;
+  // Never resurrect the SDK's potentially stale cached session after an auth
+  // stream error. Bootstrap waits for authStateProvider before reading this.
+  return authState.asData?.value;
 });
