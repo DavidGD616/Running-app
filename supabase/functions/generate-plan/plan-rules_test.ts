@@ -4129,6 +4129,73 @@ Deno.test("validateGeneratedSchedule reports leg-strength and id-date violations
 });
 
 Deno.test(
+  "validateGeneratedSchedule ignores preferred-day long-run rule when preferred day has protected club commitment",
+  () => {
+    const violations = validateGeneratedSchedule(
+      [
+        {
+          ...session({
+            id: "w1-fri-easy",
+            date: "2026-06-19",
+            type: "easyRun",
+            weekNumber: 1,
+          }),
+          isClubRun: true,
+          isProtectedClubRun: true,
+        },
+        {
+          ...session({
+            id: "w1-sat-long",
+            date: "2026-06-20",
+            type: "longRun",
+            weekNumber: 1,
+            distanceKm: 10,
+          }),
+          isClubRun: false,
+          isProtectedClubRun: false,
+        },
+      ],
+      profile({ longRunDay: "day_fri" }),
+    );
+
+    assert.ok(
+      !violations.some((item) => item.rule === "long_run_not_on_preferred_day"),
+    );
+  },
+);
+
+Deno.test(
+  "validateGeneratedSchedule enforces long-run preferred-day rule when preferred day is unprotected",
+  () => {
+    const violations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-fri-easy",
+          date: "2026-06-19",
+          type: "easyRun",
+          weekNumber: 1,
+          distanceKm: 6,
+        }),
+        session({
+          id: "w1-sat-long",
+          date: "2026-06-20",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 10,
+        }),
+      ],
+      profile({ longRunDay: "day_fri" }),
+    );
+
+    const preferredDayViolation = violations.find((item) =>
+      item.rule === "long_run_not_on_preferred_day"
+    );
+    assert.ok(preferredDayViolation != null);
+    assert.equal(preferredDayViolation?.sessionId, "w1-sat-long");
+  },
+);
+
+Deno.test(
   "production rule pipeline with midweek planStartDate keeps week 1 partial",
   () => {
     const profileData = profile({
