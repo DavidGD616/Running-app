@@ -1,7 +1,14 @@
 import type { CoachingBrief } from "./coaching-brief.ts";
+import {
+  buildFitnessModel,
+  type FitnessModel,
+  workoutTargetForZone,
+  type WorkoutTargetZone,
+} from "./fitness-model.ts";
 import { generatePlanFromProfile } from "./openai.ts";
 import {
   type GeneratedPlan,
+  type GeneratedSession,
   removeSessionsOnRaceDate,
   StravaCoachingProfileSnapshotSchema,
 } from "./schema.ts";
@@ -89,6 +96,16 @@ export async function buildCandidatePlan({
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
+
+  const fitnessModel = buildFitnessModel(generationProfileWithPlanStartDate);
+  generatedPlan = {
+    ...generatedPlan,
+    paceZones: fitnessModel.paceZones,
+    sessions: applyDeterministicFitnessTargets(
+      generatedPlan.sessions,
+      fitnessModel,
+    ),
+  };
 
   generatedPlan = {
     ...generatedPlan,
@@ -454,6 +471,58 @@ export async function buildCandidatePlan({
     ...safeGeneratedPlan,
     sessions: sessionsWithRaceDayInfo,
   } as CandidatePlan;
+}
+
+/**
+ * The LLM still chooses the legacy draft's session structure during the shadow
+ * transition, but it must never own pace numbers. Resolve each running
+ * session's target from the deterministic fitness model before any rule pass
+ * or workout-step expansion observes it.
+ */
+export function applyDeterministicFitnessTargets(
+  sessions: readonly GeneratedSession[],
+  fitnessModel: FitnessModel,
+): GeneratedSession[] {
+  return sessions.map((session) => {
+    const zone = workoutZoneForSessionType(session.type);
+    if (zone == null) return { ...session, workoutTarget: null };
+
+    return {
+      ...session,
+      targetZone: zone,
+      workoutTarget: workoutTargetForZone(fitnessModel, zone),
+    };
+  });
+}
+
+function workoutZoneForSessionType(
+  sessionType: GeneratedSession["type"],
+): WorkoutTargetZone | null {
+  switch (sessionType) {
+    case "recoveryRun":
+      return "recovery";
+    case "easyRun":
+      return "easy";
+    case "longRun":
+      return "longRun";
+    case "progressionRun":
+      return "steady";
+    case "intervals":
+      return "interval";
+    case "hillRepeats":
+      return "threshold";
+    case "fartlek":
+    case "tempoRun":
+      return "tempo";
+    case "thresholdRun":
+      return "threshold";
+    case "racePaceRun":
+      return "racePace";
+    case "crossTraining":
+    case "restDay":
+    case "raceDay":
+      return null;
+  }
 }
 
 function lastSessionDate(sessions: { date: string }[]): string | null {

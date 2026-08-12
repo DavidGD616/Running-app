@@ -1,10 +1,13 @@
 import { strict as assert } from "node:assert";
 import {
+  applyDeterministicFitnessTargets,
   buildCandidatePlan,
   type BuildCandidatePlanInput,
   type CandidatePlan,
   resolveStravaCoachingProfileSnapshot,
 } from "./candidate-builder.ts";
+import { buildFitnessModel } from "./fitness-model.ts";
+import type { GeneratedSession } from "./schema.ts";
 
 const evidencePoint = {
   metric: "synthetic_metric",
@@ -69,6 +72,58 @@ Deno.test("candidate builder is importable without starting an HTTP server", () 
   }
 });
 
+Deno.test("candidate builder replaces LLM pace targets with deterministic fitness targets", () => {
+  const model = buildFitnessModel({
+    manualFitness: {
+      benchmark: "benchmark_10k",
+      benchmarkTimeMs: 2_700_000,
+    },
+  });
+  const [session] = applyDeterministicFitnessTargets([
+    generatedRunSession({
+      type: "easyRun",
+      targetZone: "interval",
+      workoutTarget: {
+        schemaVersion: 1,
+        type: "pace",
+        zone: "interval",
+        paceMinSecPerKm: 180,
+        paceMaxSecPerKm: 190,
+      },
+    }),
+  ], model);
+
+  assert.equal(session.targetZone, "easy");
+  assert.deepEqual(session.workoutTarget, {
+    schemaVersion: 1,
+    type: "pace",
+    zone: "easy",
+    paceMinSecPerKm: model.paceZones.easy.paceMinSecPerKm,
+    paceMaxSecPerKm: model.paceZones.easy.paceMaxSecPerKm,
+  });
+});
+
+Deno.test("candidate builder preserves effort-only fitness targets", () => {
+  const model = buildFitnessModel({
+    manualFitness: {
+      benchmark: "benchmark_10k",
+      benchmarkTimeMs: 2_700_000,
+    },
+    stravaCoachingProfile: { hasPaceEvidence: false },
+  });
+  const [session] = applyDeterministicFitnessTargets([
+    generatedRunSession({ type: "thresholdRun" }),
+  ], model);
+
+  assert.deepEqual(session.workoutTarget, {
+    schemaVersion: 1,
+    type: "effort",
+    zone: "threshold",
+    paceMinSecPerKm: null,
+    paceMaxSecPerKm: null,
+  });
+});
+
 Deno.test(
   "candidate builder preserves a complete model snapshot over a legacy partial source",
   () => {
@@ -87,6 +142,38 @@ Deno.test(
     assert.deepEqual(resolved, modelSnapshot);
   },
 );
+
+function generatedRunSession(
+  overrides: Partial<GeneratedSession> = {},
+): GeneratedSession {
+  return {
+    id: "w1-2026-06-01-easyRun",
+    date: "2026-06-01",
+    weekNumber: 1,
+    type: "easyRun",
+    phase: "base",
+    distanceKm: 5,
+    durationMinutes: 30,
+    coachNote: "Legacy draft note.",
+    targetZone: "easy",
+    warmUpMinutes: null,
+    coolDownMinutes: null,
+    intervalReps: null,
+    intervalRepDistanceMeters: null,
+    intervalRecoverySeconds: null,
+    strideReps: null,
+    strideSeconds: null,
+    strideRecoverySeconds: null,
+    workoutTarget: {
+      schemaVersion: 1,
+      type: "pace",
+      zone: "easy",
+      paceMinSecPerKm: 300,
+      paceMaxSecPerKm: 330,
+    },
+    ...overrides,
+  };
+}
 
 Deno.test(
   "candidate builder keeps the newer complete model snapshot over an older complete source",
