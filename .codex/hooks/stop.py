@@ -1866,11 +1866,13 @@ def _approved_same_task_commits_before(
         commit_snapshot = commit.get("snapshot_signature")
         post_commit_snapshot = commit.get("post_snapshot_signature")
         coder_start_snapshot = first_coder_pass.get("start_snapshot_signature")
-        cycle_baseline_snapshot = (
-            coder_start_snapshot
-            if isinstance(coder_start_snapshot, list)
-            else ledger.get("baseline_signature")
-        )
+        ledger_baseline_snapshot = ledger.get("baseline_signature")
+        if isinstance(ledger_baseline_snapshot, list):
+            cycle_baseline_snapshot = ledger_baseline_snapshot
+        elif isinstance(coder_start_snapshot, list):
+            cycle_baseline_snapshot = coder_start_snapshot
+        else:
+            cycle_baseline_snapshot = None
         snapshots = (
             coder_snapshot, verification_snapshot, review_snapshot, commit_snapshot,
         )
@@ -2071,11 +2073,19 @@ def _cycle_context(
         if candidates else final_coder
     )
     first_snapshot = first_coder.get("start_snapshot_signature")
-    baseline_snapshot = (
-        first_snapshot
-        if isinstance(first_snapshot, list)
-        else ledger.get("baseline_signature")
+    prior_commit_snapshot = (
+        prior_commit.get("post_snapshot_signature")
+        if isinstance(prior_commit, dict)
+        else None
     )
+    ledger_baseline_snapshot = ledger.get("baseline_signature")
+    baseline_snapshot = None
+    if prior_boundary == -1 and isinstance(ledger_baseline_snapshot, list):
+        baseline_snapshot = ledger_baseline_snapshot
+    elif isinstance(prior_commit_snapshot, list):
+        baseline_snapshot = prior_commit_snapshot
+    elif isinstance(first_snapshot, list):
+        baseline_snapshot = first_snapshot
     return {
         "active_prior_commits": prior_commits,
         "approved_prior_commits": approved_prior,

@@ -3222,7 +3222,7 @@ class OrchestratorHookTests(unittest.TestCase):
                         "head_before": first_hash,
                         "first_parent": first_hash,
                         "snapshot_signature": final_snapshot,
-                        "post_snapshot_signature": pre_snapshot,
+                        "post_snapshot_signature": baseline_signature,
                     },
                 ],
                 "violations": [],
@@ -3296,9 +3296,204 @@ class OrchestratorHookTests(unittest.TestCase):
                     ],
                     "violations": [],
                 }
-
                 with patch.object(orchestrator_state, "ROOT", repo):
                     self.assertEqual([], stop._approved_same_task_commits_before(ledger, 99))
+
+    def test_missing_task_ledger_requirements_accepts_empty_baseline_with_dirty_first_coder(self) -> None:
+        turn = orchestrator_state.default_state()["turn"]
+        ledger = self._strict_ledger(
+            "recovery_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = []
+        ledger["coder_passes"][0]["start_snapshot_signature"] = [
+            "100|recovery_chunk.py|dirty",
+        ]
+        ledger["coder_passes"][0]["stop_snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["verifications"][0]["snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["reviewer_passes"][0]["snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["commits"][0]["post_snapshot_signature"] = []
+        turn["task_ledgers"] = {"recovery_chunk": ledger}
+
+        self.assertEqual([], stop._missing_task_ledger_requirements(turn))
+
+    def test_approved_same_task_commits_prefers_recorded_empty_baseline_signature(self) -> None:
+        ledger = {
+            "task_id": "closure_recovery_chunk",
+            "baseline_signature": [],
+            "baseline_head": "active-baseline",
+            "changed": True,
+            "blocking_review_seq": None,
+            "coder_passes": [
+                {
+                    "start_seq": 1,
+                    "stop_seq": 2,
+                    "agent_identity": "recovery-coder",
+                    "agent_name": "recovery-coder",
+                    "start_head": "active-baseline",
+                    "start_snapshot_signature": ["100|recovery.txt|dirty"],
+                    "stop_snapshot_signature": ["100|recovery.txt|task-work"],
+                },
+            ],
+            "reviewer_passes": [
+                {
+                    "seq": 4,
+                    "agent_identity": "recovery-reviewer",
+                    "blocking": False,
+                    "snapshot_signature": ["100|recovery.txt|task-work"],
+                },
+            ],
+            "verifications": [
+                {"seq": 3, "snapshot_signature": ["100|recovery.txt|task-work"]},
+            ],
+            "commits": [
+                {
+                    "seq": 5,
+                    "hash": "recovery-hash",
+                    "head_before": "active-baseline",
+                    "first_parent": "active-baseline",
+                    "snapshot_signature": ["100|recovery.txt|task-work"],
+                    "post_snapshot_signature": [],
+                },
+            ],
+            "violations": [],
+        }
+
+        approved = stop._approved_same_task_commits_before(ledger, 6)
+        self.assertEqual([ledger["commits"][0]], approved)
+
+    def test_approved_same_task_commits_rejects_missing_start_snapshot_with_malformed_baseline(self) -> None:
+        ledger = {
+            "task_id": "ambiguous_chunk",
+            "baseline_signature": "not-a-signature-list",
+            "baseline_head": "active-baseline",
+            "changed": True,
+            "blocking_review_seq": None,
+            "coder_passes": [
+                {
+                    "start_seq": 1,
+                    "stop_seq": 2,
+                    "agent_identity": "ambiguous-coder",
+                    "agent_name": "ambiguous-coder",
+                    "start_head": "active-baseline",
+                    "stop_snapshot_signature": ["100|ambiguous.txt|task-work"],
+                },
+            ],
+            "reviewer_passes": [
+                {
+                    "seq": 4,
+                    "agent_identity": "ambiguous-reviewer",
+                    "blocking": False,
+                    "snapshot_signature": ["100|ambiguous.txt|task-work"],
+                },
+            ],
+            "verifications": [
+                {"seq": 3, "snapshot_signature": ["100|ambiguous.txt|task-work"]},
+            ],
+            "commits": [
+                {
+                    "seq": 5,
+                    "hash": "ambiguous-hash",
+                    "head_before": "active-baseline",
+                    "first_parent": "active-baseline",
+                    "snapshot_signature": ["100|ambiguous.txt|task-work"],
+                    "post_snapshot_signature": [],
+                },
+            ],
+            "violations": [],
+        }
+
+        self.assertEqual([], stop._approved_same_task_commits_before(ledger, 6))
+
+    def test_cycle_context_prefers_recorded_empty_baseline_signature(self) -> None:
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = []
+        ledger["coder_passes"][0]["start_snapshot_signature"] = [
+            "100|recovery.txt|dirty",
+        ]
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][0],
+            "active-baseline",
+        )
+        self.assertEqual([], cycle["baseline_snapshot"])
+
+    def test_cycle_context_falls_back_to_first_coder_snapshot_when_baseline_signature_malformed(self) -> None:
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = "not-a-signature-list"
+        baseline_start_snapshot = [
+            "100|recovery.txt|dirty",
+        ]
+        ledger["coder_passes"][0]["start_snapshot_signature"] = baseline_start_snapshot
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][0],
+            "active-baseline",
+        )
+        self.assertEqual(baseline_start_snapshot, cycle["baseline_snapshot"])
+
+    def test_follow_up_cycle_baseline_uses_prior_commit_snapshot(self) -> None:
+        turn = orchestrator_state.default_state()["turn"]
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="coder-initial",
+            reviewer_identity="reviewer-initial", commit_hash="initial-hash",
+        )
+        ledger["coder_passes"].append({
+            "start_seq": 6,
+            "stop_seq": 7,
+            "agent_identity": "coder-followup",
+            "start_snapshot_signature": [
+                "100|unrelated.txt|dirty",
+            ],
+            "start_head": "initial-hash",
+            "stop_snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["verifications"].append({
+            "seq": 8,
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["reviewer_passes"].append({
+            "seq": 9,
+            "agent_identity": "reviewer-followup",
+            "blocking": False,
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["commits"].append({
+            "seq": 10,
+            "hash": "followup-hash",
+            "head_before": "initial-hash",
+            "first_parent": "initial-hash",
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+            "post_snapshot_signature": [
+                "100|unrelated.txt|dirty",
+            ],
+        })
+
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][1],
+            "followup-hash",
+        )
+        self.assertEqual([], cycle["baseline_snapshot"])
+
+        turn["task_ledgers"] = {"closure_context_chunk": ledger}
+        missing = stop._missing_task_ledger_requirements(turn)
+        self.assertTrue(any(
+            "did not consume exactly" in item
+            for item in missing
+        ))
 
     def test_post_commit_verification_does_not_replace_authorizing_tuple(self) -> None:
         turn = orchestrator_state.default_state()["turn"]
