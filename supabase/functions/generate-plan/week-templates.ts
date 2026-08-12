@@ -1,0 +1,342 @@
+/**
+ * A compact, deterministic schedule skeleton for the plan builder.
+ *
+ * These templates deliberately describe placement and session intent only.
+ * Session distance, duration, workout type, and all display copy belong to
+ * later builder stages, so this module remains locale-free and safe to reuse.
+ *
+ * Days use the ISO week convention: 1 is Monday and 7 is Sunday. The catalog
+ * is intentionally sparse; `selectWeekTemplate` resolves missing readiness
+ * tiers first, then chooses the closest available run-day template.
+ */
+
+export type TemplateRaceType =
+  | "fiveK"
+  | "tenK"
+  | "halfMarathon"
+  | "marathon";
+
+export type TemplatePhase =
+  | "base"
+  | "build"
+  | "specific"
+  | "peak"
+  | "taperRace";
+
+export type TemplateReadinessLevel =
+  | "raceReady"
+  | "prepared"
+  | "developing"
+  | "underprepared"
+  | "unsupported";
+
+export type WeekSlotDay = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type TemplateRunDays = WeekSlotDay;
+
+export type WeekSlotKind =
+  | "rest"
+  | "easy"
+  | "strides"
+  | "quality"
+  | "longRun";
+
+export type QualityIntent =
+  | "steady"
+  | "tempo"
+  | "threshold"
+  | "intervals"
+  | "racePace"
+  | "sharpener";
+
+export type WeekSlotTemplate = {
+  day: WeekSlotDay;
+  kind: WeekSlotKind;
+  qualityIntent?: QualityIntent;
+};
+
+export type WeekTemplateInput = {
+  raceType: TemplateRaceType;
+  phase: TemplatePhase;
+  runDays: number;
+  readinessLevel: TemplateReadinessLevel;
+};
+
+export type WeekTemplateCatalogEntry = {
+  raceType: TemplateRaceType;
+  phase: TemplatePhase;
+  readinessLevel: TemplateReadinessLevel;
+  runDays: TemplateRunDays;
+  slots: readonly WeekSlotTemplate[];
+};
+
+export type WeekTemplateFallback = {
+  readiness: boolean;
+  runDays: boolean;
+};
+
+export type SelectedWeekTemplate = {
+  slots: WeekSlotTemplate[];
+  matchedRaceType: TemplateRaceType;
+  matchedPhase: TemplatePhase;
+  matchedReadinessLevel: TemplateReadinessLevel;
+  matchedRunDays: TemplateRunDays;
+  fallback: WeekTemplateFallback;
+};
+
+type SparseTemplate = WeekTemplateCatalogEntry;
+
+const REST: WeekSlotKind = "rest";
+const EASY: WeekSlotKind = "easy";
+const STRIDES: WeekSlotKind = "strides";
+const QUALITY: WeekSlotKind = "quality";
+const LONG_RUN: WeekSlotKind = "longRun";
+
+const DAYS: readonly WeekSlotDay[] = [1, 2, 3, 4, 5, 6, 7];
+
+const readinessFallbackOrder: Record<
+  TemplateReadinessLevel,
+  readonly TemplateReadinessLevel[]
+> = {
+  raceReady: ["raceReady", "prepared", "developing", "underprepared"],
+  prepared: ["prepared", "developing", "underprepared"],
+  developing: ["developing", "underprepared"],
+  underprepared: ["underprepared"],
+  unsupported: ["unsupported", "underprepared"],
+};
+
+function slots(
+  ...definitions: ReadonlyArray<
+    readonly [WeekSlotKind, QualityIntent?]
+  >
+): readonly WeekSlotTemplate[] {
+  if (definitions.length !== DAYS.length) {
+    throw new Error("Week templates must contain exactly seven daily slots.");
+  }
+
+  return definitions.map(([kind, qualityIntent], index) => ({
+    day: DAYS[index],
+    kind,
+    ...(qualityIntent == null ? {} : { qualityIntent }),
+  }));
+}
+
+function twoDay(): readonly WeekSlotTemplate[] {
+  return slots(
+    [REST],
+    [EASY],
+    [REST],
+    [REST],
+    [REST],
+    [REST],
+    [LONG_RUN],
+  );
+}
+
+function threeDay(
+  qualityIntent: QualityIntent | null,
+): readonly WeekSlotTemplate[] {
+  return slots(
+    [REST],
+    qualityIntent == null ? [EASY] : [QUALITY, qualityIntent],
+    [REST],
+    [REST],
+    [EASY],
+    [REST],
+    [LONG_RUN],
+  );
+}
+
+function fourDay(
+  qualityIntent: QualityIntent | null,
+  saturdayKind: "easy" | "strides" = "strides",
+): readonly WeekSlotTemplate[] {
+  if (qualityIntent == null) {
+    return slots(
+      [REST],
+      [EASY],
+      [REST],
+      [STRIDES],
+      [REST],
+      [EASY],
+      [LONG_RUN],
+    );
+  }
+
+  return slots(
+    [REST],
+    [QUALITY, qualityIntent],
+    [REST],
+    [EASY],
+    [REST],
+    [saturdayKind === "strides" ? STRIDES : EASY],
+    [LONG_RUN],
+  );
+}
+
+function fiveDay(
+  qualityIntent: QualityIntent,
+): readonly WeekSlotTemplate[] {
+  return slots(
+    [REST],
+    [QUALITY, qualityIntent],
+    [EASY],
+    [STRIDES],
+    [REST],
+    [EASY],
+    [LONG_RUN],
+  );
+}
+
+const phaseQualityIntent: Record<TemplatePhase, QualityIntent | null> = {
+  base: null,
+  build: "threshold",
+  specific: "racePace",
+  peak: "threshold",
+  taperRace: "sharpener",
+};
+
+function template(
+  raceType: TemplateRaceType,
+  phase: TemplatePhase,
+  readinessLevel: TemplateReadinessLevel,
+  runDays: TemplateRunDays,
+  slotsForWeek: readonly WeekSlotTemplate[],
+): SparseTemplate {
+  return {
+    raceType,
+    phase,
+    readinessLevel,
+    runDays,
+    slots: slotsForWeek,
+  };
+}
+
+function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
+  const templates: SparseTemplate[] = [];
+
+  for (
+    const phase of [
+      "base",
+      "build",
+      "specific",
+      "peak",
+      "taperRace",
+    ] as const
+  ) {
+    const qualityIntent = phaseQualityIntent[phase];
+    templates.push(
+      template(raceType, phase, "underprepared", 2, twoDay()),
+      template(raceType, phase, "developing", 3, threeDay(qualityIntent)),
+      template(
+        raceType,
+        phase,
+        "prepared",
+        4,
+        fourDay(qualityIntent, phase === "peak" ? "easy" : "strides"),
+      ),
+      template(
+        raceType,
+        phase,
+        "raceReady",
+        5,
+        fiveDay(qualityIntent ?? "steady"),
+      ),
+    );
+  }
+
+  return templates;
+}
+
+/**
+ * Canonical sparse template catalog. Every standard race and session phase is
+ * represented; availability is deliberately one run-day count per readiness
+ * tier to exercise the selector's transparent fallback behavior.
+ *
+ * Half-marathon four-day patterns are intentionally fixed as follows:
+ * - base: Tue easy, Thu strides, Sat easy, Sun long run
+ * - build: Tue threshold, Thu easy, Sat strides, Sun long run
+ * - specific: Tue race pace, Thu easy, Sat strides, Sun long run
+ * - peak: Tue threshold, Thu easy, Sat easy, Sun long run
+ * - taperRace: Tue sharpener, Thu easy, Sat strides, Sun long run
+ */
+export const WEEK_SLOT_TEMPLATES: readonly WeekTemplateCatalogEntry[] = Object
+  .freeze(
+    [
+      ...raceTemplates("fiveK"),
+      ...raceTemplates("tenK"),
+      ...raceTemplates("halfMarathon"),
+      ...raceTemplates("marathon"),
+    ].map((entry) =>
+      Object.freeze({
+        ...entry,
+        slots: Object.freeze(
+          entry.slots.map((slot) => Object.freeze({ ...slot })),
+        ),
+      })
+    ),
+  );
+
+function normalizedRunDays(runDays: number): TemplateRunDays {
+  if (!Number.isFinite(runDays)) return 1;
+  return Math.max(1, Math.min(7, Math.round(runDays))) as TemplateRunDays;
+}
+
+function bestRunDayMatch(
+  candidates: readonly SparseTemplate[],
+  requestedRunDays: number,
+): SparseTemplate {
+  return [...candidates].sort((left, right) => {
+    const leftDistance = Math.abs(left.runDays - requestedRunDays);
+    const rightDistance = Math.abs(right.runDays - requestedRunDays);
+    if (leftDistance !== rightDistance) return leftDistance - rightDistance;
+
+    // A lower volume pattern is the deterministic, conservative tie-breaker.
+    return left.runDays - right.runDays;
+  })[0];
+}
+
+/**
+ * Selects a seven-day schedule skeleton. It first looks through a fixed
+ * readiness fallback chain, then picks the nearest available run-day count.
+ * No randomization or mutable catalog state is involved.
+ */
+export function selectWeekTemplate(
+  input: WeekTemplateInput,
+): SelectedWeekTemplate {
+  const requestedRunDays = normalizedRunDays(input.runDays);
+  const sameRaceAndPhase = WEEK_SLOT_TEMPLATES.filter((candidate) =>
+    candidate.raceType === input.raceType && candidate.phase === input.phase
+  );
+
+  for (const readinessLevel of readinessFallbackOrder[input.readinessLevel]) {
+    const readinessCandidates = sameRaceAndPhase.filter((candidate) =>
+      candidate.readinessLevel === readinessLevel
+    );
+    if (readinessCandidates.length === 0) continue;
+
+    const matched = bestRunDayMatch(readinessCandidates, requestedRunDays);
+    return {
+      slots: matched.slots.map((slot) => ({ ...slot })),
+      matchedRaceType: matched.raceType,
+      matchedPhase: matched.phase,
+      matchedReadinessLevel: matched.readinessLevel,
+      matchedRunDays: matched.runDays,
+      fallback: {
+        readiness: matched.readinessLevel !== input.readinessLevel,
+        runDays: matched.runDays !== requestedRunDays,
+      },
+    };
+  }
+
+  throw new Error(
+    `Missing week template for ${input.raceType}/${input.phase}.`,
+  );
+}
+
+/** Returns a defensive copy of the daily slots selected by `selectWeekTemplate`. */
+export function selectWeekSlotTemplates(
+  input: WeekTemplateInput,
+): WeekSlotTemplate[] {
+  return selectWeekTemplate(input).slots;
+}
