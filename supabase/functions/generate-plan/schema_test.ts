@@ -610,6 +610,39 @@ Deno.test("GeneratedPlanSchema rejects pace zones with prose-only pace values", 
   }, /invalid_type/);
 });
 
+Deno.test("GeneratedPlanSchema accepts all-null pace zones for effort-only plans", () => {
+  const effortOnly = JSON.parse(JSON.stringify(generatedPlan));
+  for (const zone of Object.values(effortOnly.paceZones) as Array<
+    Record<string, unknown>
+  >) {
+    zone.paceMinSecPerKm = null;
+    zone.paceMaxSecPerKm = null;
+  }
+
+  const parsed = GeneratedPlanSchema.parse(effortOnly);
+  assert.equal(parsed.paceZones.easy.paceMinSecPerKm, null);
+  assert.equal(parsed.paceZones.easy.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace zones with only one nullable endpoint", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.paceZones.easy.paceMinSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Pace zones require both pace values or both null/);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace zones with an inverted numeric range", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.paceZones.easy.paceMinSecPerKm = 500;
+  invalid.paceZones.easy.paceMaxSecPerKm = 300;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /paceMinSecPerKm must be <=/);
+});
+
 Deno.test("GeneratedPlanSchema rejects workoutTarget prose-only pace values", () => {
   const invalid = JSON.parse(JSON.stringify(generatedPlan));
   invalid.sessions[0].workoutTarget.paceMinSecPerKm = "easy pace";
@@ -629,6 +662,16 @@ Deno.test("GeneratedPlanSchema permits effort targets without pace values", () =
   assert.equal(parsed.sessions[0].workoutTarget?.type, "effort");
   assert.equal(parsed.sessions[0].workoutTarget?.paceMinSecPerKm, null);
   assert.equal(parsed.sessions[0].workoutTarget?.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects workout targets with only one nullable endpoint", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.sessions[0].workoutTarget.type = "effort";
+  invalid.sessions[0].workoutTarget.paceMinSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Workout targets require both pace values or both null/);
 });
 
 Deno.test("GeneratedPlanSchema rejects pace targets without both pace values", () => {

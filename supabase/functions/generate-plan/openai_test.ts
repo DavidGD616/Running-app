@@ -6,6 +6,7 @@ import {
   buildTargetedSessionRepairPatchCompletionOptions,
   buildTargetedSessionRepairPatchMessages,
   deriveBackendEvidenceFromStravaSummaries,
+  parseGeneratedPlanDraftContent,
   parseGeneratedPlanContent,
   parseTargetedSessionRepairContent,
   parseTargetedSessionRepairPatchContent,
@@ -116,44 +117,6 @@ const parseProfile = {
       workoutTarget: null,
     },
   ],
-  paceZones: {
-    recovery: {
-      paceMinSecPerKm: 420,
-      paceMaxSecPerKm: 520,
-    },
-    easy: {
-      paceMinSecPerKm: 360,
-      paceMaxSecPerKm: 460,
-    },
-    longRun: {
-      paceMinSecPerKm: 380,
-      paceMaxSecPerKm: 470,
-    },
-    steady: {
-      paceMinSecPerKm: 350,
-      paceMaxSecPerKm: 430,
-    },
-    tempo: {
-      paceMinSecPerKm: 330,
-      paceMaxSecPerKm: 350,
-    },
-    threshold: {
-      paceMinSecPerKm: 320,
-      paceMaxSecPerKm: 340,
-    },
-    racePace: {
-      paceMinSecPerKm: 300,
-      paceMaxSecPerKm: 325,
-    },
-    intervals: {
-      paceMinSecPerKm: 280,
-      paceMaxSecPerKm: 320,
-    },
-    strides: {
-      paceMinSecPerKm: 240,
-      paceMaxSecPerKm: 290,
-    },
-  },
   raceGuidance: {
     schemaVersion: 1,
     raceDayExecution: "Warm up with easy jog.",
@@ -668,6 +631,13 @@ Deno.test("buildGeneratePlanMessages includes coaching brief without raw Strava 
   assert.equal(promptText.includes("secret-refresh-token"), false);
 });
 
+Deno.test("parseGeneratedPlanDraftContent accepts an LLM draft without pace zones", () => {
+  const parsed = parseGeneratedPlanDraftContent(JSON.stringify(parseProfile));
+
+  assert.equal("paceZones" in parsed, false);
+  assert.equal(parsed.raceType, "halfMarathon");
+});
+
 Deno.test("parseGeneratedPlanContent accepts nullable optional race guidance fields", () => {
   const planWithNullGuidanceFields = {
     ...parseProfile,
@@ -748,8 +718,13 @@ Deno.test("parseGeneratedPlanContent rejects generated supportSessions output", 
 
 Deno.test("trainingPlanResponseJsonSchema requires new generated output fields", () => {
   const requiredFields = trainingPlanResponseJsonSchema.required as string[];
+  const properties = trainingPlanResponseJsonSchema.properties as Record<
+    string,
+    unknown
+  >;
   assert.ok(requiredFields.includes("generatedLocale"));
-  assert.ok(requiredFields.includes("paceZones"));
+  assert.equal(requiredFields.includes("paceZones"), false);
+  assert.equal("paceZones" in properties, false);
   assert.ok(requiredFields.includes("raceGuidance"));
   assert.ok(requiredFields.includes("stravaCoachingProfileSnapshot"));
 });
@@ -1249,6 +1224,26 @@ Deno.test("parseGeneratedPlanContent throws on prose-only pace values", () => {
   assert.throws(() => {
     parseGeneratedPlanContent(JSON.stringify(invalid));
   }, /Expected number, received string|invalid_type|Expected number/);
+});
+
+Deno.test("parseGeneratedPlanContent rejects a workout target with one null pace endpoint", () => {
+  const invalid = {
+    ...parseProfile,
+    sessions: parseProfile.sessions.map((session, index) => index === 0
+      ? {
+        ...session,
+        workoutTarget: {
+          ...session.workoutTarget,
+          type: "effort",
+          paceMinSecPerKm: null,
+        },
+      }
+      : session),
+  };
+
+  assert.throws(() => {
+    parseGeneratedPlanContent(JSON.stringify(invalid));
+  }, /Workout targets require both pace values or both null/);
 });
 
 Deno.test(

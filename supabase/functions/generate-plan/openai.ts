@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import {
-  type GeneratedPlan,
-  GeneratedPlanSchema,
+  type GeneratedPlanDraft,
+  GeneratedPlanDraftSchema,
   type GeneratedSession,
   StravaCoachingProfileInputSchema,
   type TargetedSessionRepairPatchResponse,
@@ -861,7 +861,6 @@ ${coachLanguageInstruction(locale)}
 
 Return one complete training plan object matching the JSON schema exactly. Include:
 - sessions (run and rest sessions only).
-- paceZones with all required zone keys.
 - raceGuidance with race day execution guidance.
 - stravaCoachingProfileSnapshot as a curated Strava coaching summary, including hasUsableRunHistory, hasPaceEvidence, currentBase, recentState, and experience.
 - coachingBriefSnapshot copied from the backend coaching brief when provided.
@@ -1299,9 +1298,9 @@ export function buildGeneratePlanMessages(
   ];
 }
 
-export function parseGeneratedPlanContent(
+export function parseGeneratedPlanDraftContent(
   content: string | null | undefined,
-): GeneratedPlan {
+): GeneratedPlanDraft {
   if (!content) {
     throw new Error("OpenAI returned no content");
   }
@@ -1313,7 +1312,18 @@ export function parseGeneratedPlanContent(
     throw new Error(`Failed to parse OpenAI response JSON: ${String(error)}`);
   }
 
-  return GeneratedPlanSchema.parse(raw);
+  return GeneratedPlanDraftSchema.parse(raw);
+}
+
+/**
+ * Backward-compatible parser name for callers that consume an LLM plan draft.
+ * Final plans must be parsed with GeneratedPlanSchema after deterministic pace
+ * zones have been added.
+ */
+export function parseGeneratedPlanContent(
+  content: string | null | undefined,
+): GeneratedPlanDraft {
+  return parseGeneratedPlanDraftContent(content);
 }
 
 export async function generatePlanFromProfile(
@@ -1321,7 +1331,7 @@ export async function generatePlanFromProfile(
   locale: SupportedLocale = "en",
   expectedTotalWeeks: number | null = null,
   coachingBrief: CoachingBriefForPrompt | null = null,
-): Promise<GeneratedPlan> {
+): Promise<GeneratedPlanDraft> {
   const client = new OpenAI({ apiKey: requireEnv("OPENAI_API_KEY") });
   const model = resolveOpenAiModel(Deno.env.get("OPENAI_MODEL") ?? undefined);
   const messages = buildGeneratePlanMessages(
@@ -1345,7 +1355,7 @@ export async function generatePlanFromProfile(
   });
 
   const content = completion.choices[0]?.message?.content;
-  return parseGeneratedPlanContent(content);
+  return parseGeneratedPlanDraftContent(content);
 }
 
 export {

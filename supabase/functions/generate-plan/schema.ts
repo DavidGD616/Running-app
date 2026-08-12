@@ -478,10 +478,26 @@ export const TargetZoneSchema = z.enum([
 const PaceValueSchema = z.number().int().positive();
 
 const PaceZoneSchema = z.object({
-  paceMinSecPerKm: PaceValueSchema,
-  paceMaxSecPerKm: PaceValueSchema,
+  paceMinSecPerKm: PaceValueSchema.nullable(),
+  paceMaxSecPerKm: PaceValueSchema.nullable(),
 }).strict().superRefine((zone, ctx) => {
-  if (zone.paceMinSecPerKm > zone.paceMaxSecPerKm) {
+  const hasPaceMin = zone.paceMinSecPerKm != null;
+  const hasPaceMax = zone.paceMaxSecPerKm != null;
+
+  if (hasPaceMin !== hasPaceMax) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pace zones require both pace values or both null.",
+      path: [hasPaceMin ? "paceMaxSecPerKm" : "paceMinSecPerKm"],
+    });
+    return;
+  }
+
+  if (
+    zone.paceMinSecPerKm != null &&
+    zone.paceMaxSecPerKm != null &&
+    zone.paceMinSecPerKm > zone.paceMaxSecPerKm
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "paceMinSecPerKm must be <= paceMaxSecPerKm.",
@@ -498,9 +514,20 @@ export const WorkoutTargetSchema = z.object({
   paceMaxSecPerKm: PaceValueSchema.nullable(),
   effortCue: z.string().optional(),
 }).superRefine((target, ctx) => {
+  const hasPaceMin = target.paceMinSecPerKm != null;
+  const hasPaceMax = target.paceMaxSecPerKm != null;
+
+  if (hasPaceMin !== hasPaceMax) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Workout targets require both pace values or both null.",
+      path: [hasPaceMin ? "paceMaxSecPerKm" : "paceMinSecPerKm"],
+    });
+  }
+
   if (
     target.type === "pace" &&
-    (target.paceMinSecPerKm == null || target.paceMaxSecPerKm == null)
+    (!hasPaceMin || !hasPaceMax)
   ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -801,6 +828,14 @@ export const GeneratedPlanSchema = z.object({
   phaseStrategy: z.array(PhaseStrategySchema).optional(),
 }).strict();
 
+/**
+ * The OpenAI response is intentionally a draft: deterministic fitness code
+ * owns final pace zones and adds them before a plan is persisted.
+ */
+export const GeneratedPlanDraftSchema = GeneratedPlanSchema.omit({
+  paceZones: true,
+});
+
 const coachingTargetJsonSchema = {
   type: "object",
   properties: {
@@ -1096,104 +1131,6 @@ export const trainingPlanResponseJsonSchema = {
         ],
         additionalProperties: false,
       },
-    },
-    paceZones: {
-      type: "object",
-      properties: {
-        recovery: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        easy: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        longRun: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        steady: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        tempo: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        threshold: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        racePace: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        intervals: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        strides: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-      },
-      required: [
-        "recovery",
-        "easy",
-        "longRun",
-        "steady",
-        "tempo",
-        "threshold",
-        "racePace",
-        "intervals",
-        "strides",
-      ],
-      additionalProperties: false,
     },
     raceGuidance: {
       type: "object",
@@ -1550,7 +1487,6 @@ export const trainingPlanResponseJsonSchema = {
     "raceType",
     "generatedLocale",
     "sessions",
-    "paceZones",
     "raceGuidance",
     "coachingBriefSnapshot",
     "planRationale",
@@ -1675,3 +1611,4 @@ export type GeneratePlanRequest = z.infer<typeof GeneratePlanRequestSchema>;
 export type ProfessionalPlanInput = z.infer<typeof ProfessionalPlanInputSchema>;
 export type GeneratedSession = z.infer<typeof GeneratedSessionSchema>;
 export type GeneratedPlan = z.infer<typeof GeneratedPlanSchema>;
+export type GeneratedPlanDraft = z.infer<typeof GeneratedPlanDraftSchema>;
