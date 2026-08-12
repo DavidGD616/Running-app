@@ -155,7 +155,7 @@ Deno.test("golden invariant helpers accept a safe deterministic arithmetic plan"
 
   const report = assertGoldenPlanInvariants(plan, thresholds);
   assert.deepEqual([...report.weeklyVolumesKm.values()], [30, 30, 30, 30, 30]);
-  assert.equal(report.easyDistanceShare.share, 0.8);
+  assert.equal(report.easyDistanceShare.share, 1);
   assert.equal(report.longRunDistanceShare.share, 0.2);
   assert.ok(report.hardTrainingDates.length >= 2);
   assert.ok(
@@ -168,11 +168,11 @@ Deno.test("golden invariant helpers reject excessive load and unsafe spacing", (
     totalWeeks: 2,
     sessions: [
       session("w1-easy", "2026-09-07", 1, "easyRun", 5),
-      session("w1-long", "2026-09-08", 1, "longRun", 20),
-      session("w1-tempo", "2026-09-09", 1, "tempoRun", 10),
+      session("w1-long", "2026-09-08", 1, "longRun", 25),
+      session("w1-tempo", "2026-09-09", 1, "tempoRun", 20),
       session("w1-intervals", "2026-09-10", 1, "intervals", 0),
       session("w2-easy", "2026-09-14", 2, "easyRun", 5),
-      session("w2-long", "2026-09-15", 2, "longRun", 20),
+      session("w2-long", "2026-09-15", 2, "longRun", 25),
     ],
   };
 
@@ -201,7 +201,7 @@ Deno.test("golden invariant helpers reject excessive load and unsafe spacing", (
   const ratios = acuteChronicWorkloadRatios(plan, {
     baselineWeeklyVolumeKm: 10,
   });
-  assert.equal(ratios[0].ratio, 3.5);
+  assert.equal(ratios[0].ratio, 5);
 });
 
 function safeArithmeticPlan(): GoldenPlanLike {

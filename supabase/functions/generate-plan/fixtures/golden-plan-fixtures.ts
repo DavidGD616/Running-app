@@ -177,6 +177,10 @@ export type GoldenPlanInvariantReport = {
 export const EASY_SESSION_TYPES: ReadonlySet<string> = new Set([
   "easyRun",
   "recoveryRun",
+  // Long runs are normally prescribed at aerobic/easy effort. They are
+  // tracked separately by the long-run share assertion, but must still count
+  // toward the 80% easy-volume policy rather than being treated as hard work.
+  "longRun",
 ]);
 
 export const HARD_SESSION_TYPES: ReadonlySet<string> = new Set([
