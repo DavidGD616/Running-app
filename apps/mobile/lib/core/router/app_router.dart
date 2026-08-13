@@ -190,10 +190,7 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier();
 
-  ref.listen<AsyncValue<dynamic>>(authStateProvider, (_, _) {
-    refreshNotifier.refresh();
-  });
-  ref.listen(runnerProfileProvider, (_, _) {
+  ref.listen<AppBootstrapState>(appBootstrapStateProvider, (_, _) {
     refreshNotifier.refresh();
   });
   ref.listen<AsyncValue<bool>>(passwordRecoveryProvider, (_, _) {

@@ -41,6 +41,18 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
   Future<RunnerProfileDraft> build() async => const RunnerProfileDraft();
 }
 
+class _TestBootstrapNotifier extends Notifier<AppBootstrapState> {
+  @override
+  AppBootstrapState build() => AppBootstrapState.loading;
+
+  void transitionTo(AppBootstrapState next) => state = next;
+}
+
+final _testBootstrapProvider =
+    NotifierProvider<_TestBootstrapNotifier, AppBootstrapState>(
+      _TestBootstrapNotifier.new,
+    );
+
 class _StaticNewGoalNotifier extends NewGoalNotifier {
   _StaticNewGoalNotifier(this._state);
 
@@ -519,6 +531,58 @@ void main() {
 
     expect(redirect, isNull);
   });
+
+  testWidgets(
+    'router leaves splash when bootstrap finishes after initial render',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            userPreferencesRepositoryProvider.overrideWithValue(
+              SharedPreferencesUserPreferencesRepository(prefs),
+            ),
+            appBootstrapStateProvider.overrideWith(
+              (ref) => ref.watch(_testBootstrapProvider),
+            ),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              return MaterialApp.router(
+                locale: const Locale('en'),
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                supportedLocales: const [Locale('en'), Locale('es')],
+                routerConfig: ref.watch(appRouterProvider),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Train smarter. Run stronger.'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      container
+          .read(_testBootstrapProvider.notifier)
+          .transitionTo(AppBootstrapState.authenticatedNeedsProfile);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Account Setup'), findsOneWidget);
+      expect(find.text('Train smarter. Run stronger.'), findsNothing);
+    },
+  );
 
   testWidgets('/onboarding/strength renders strength screen', (tester) async {
     SharedPreferences.setMockInitialValues({});
