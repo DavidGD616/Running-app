@@ -412,6 +412,59 @@ void main() {
       expect(repository.loadProfile(), isNull);
     },
   );
+
+  test('profile cache is user-scoped for authenticated users only', () async {
+    final legacyProfile = buildRunnerProfile(clock: DateTime(2026, 4, 7, 8, 0));
+    final legacyDraft = buildRunnerProfileDraft();
+    final userAProfile = buildRunnerProfile(
+      clock: DateTime(2026, 4, 7, 9, 0),
+    ).copyWith(completedOnboardingAt: DateTime(2026, 4, 7, 10, 0));
+    final userAProfileDraft = buildRunnerProfileDraft().copyWith(
+      schedule: legacyDraft.schedule,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      SharedPreferencesRunnerProfileRepository.profileStorageKey: jsonEncode(
+        legacyProfile.toJson(),
+      ),
+      SharedPreferencesRunnerProfileRepository.draftStorageKey: jsonEncode(
+        legacyDraft.toJson(),
+      ),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final unauthenticated = SharedPreferencesRunnerProfileRepository(prefs);
+    final userA = SharedPreferencesRunnerProfileRepository(
+      prefs,
+      userId: 'user-a',
+    );
+    final userB = SharedPreferencesRunnerProfileRepository(
+      prefs,
+      userId: 'user-b',
+    );
+
+    expect(unauthenticated.loadProfile()?.goal.race, legacyProfile.goal.race);
+    expect(userA.loadProfile(), isNull);
+
+    await userA.saveProfile(userAProfile);
+    await userA.saveDraft(userAProfileDraft);
+    expect(userA.loadProfile()?.goal.race, userAProfile.goal.race);
+    expect(
+      userA.loadDraft()?.fitness.experience,
+      userAProfileDraft.fitness.experience,
+    );
+    expect(userA.loadDraft()?.goal.race, userAProfileDraft.goal.race);
+    expect(userB.loadProfile(), isNull);
+    expect(userB.loadDraft(), isNull);
+
+    await userB.saveProfile(userAProfile.copyWith(completedOnboardingAt: null));
+    expect(
+      userA.loadProfile()?.completedOnboardingAt,
+      equals(DateTime(2026, 4, 7, 10, 0)),
+    );
+    expect(userB.loadProfile(), isNotNull);
+
+    expect(unauthenticated.loadProfile()?.goal.race, legacyProfile.goal.race);
+  });
 }
 
 StravaCoachingProfile _buildStravaCoachingProfile() {

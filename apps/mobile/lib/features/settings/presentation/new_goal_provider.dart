@@ -248,6 +248,7 @@ final newGoalCacheReconcilerProvider = Provider<NewGoalCacheReconciler>((ref) {
     Object? failure;
     final profileCache = SharedPreferencesRunnerProfileRepository(
       ref.read(sharedPreferencesProvider),
+      userId: ref.read(currentUserProvider)?.id,
     );
     final planCache = ref.read(sharedPreferencesPlanVersionRepositoryProvider);
 
@@ -271,13 +272,12 @@ final newGoalCacheReconcilerProvider = Provider<NewGoalCacheReconciler>((ref) {
       failure ??= error;
     }
 
-    ref.invalidate(runnerProfileProvider);
-    ref.invalidate(trainingPlanProvider);
     try {
-      await ref.read(runnerProfileProvider.future);
+      await ref.read(runnerProfileProvider.notifier).reloadFromStorage();
     } catch (error) {
       failure ??= error;
     }
+    ref.invalidate(trainingPlanProvider);
     try {
       await ref.read(trainingPlanProvider.future);
     } catch (error) {

@@ -69,7 +69,7 @@ import '../../features/active_run/presentation/active_run_progress_provider.dart
 import '../persistence/shared_preferences_provider.dart';
 
 enum AppBootstrapState {
-  loading,
+  coldStartAuthChecking,
   unauthenticated,
   authenticatedNeedsProfile,
   authenticatedReady,
@@ -107,7 +107,7 @@ const _profileSetupRoutes = <String>{
 final appBootstrapStateProvider = Provider<AppBootstrapState>((ref) {
   final authState = ref.watch(authStateProvider);
   if (authState.isLoading) {
-    return AppBootstrapState.loading;
+    return AppBootstrapState.coldStartAuthChecking;
   }
 
   final user = ref.watch(currentUserProvider);
@@ -117,7 +117,7 @@ final appBootstrapStateProvider = Provider<AppBootstrapState>((ref) {
 
   final profileState = ref.watch(runnerProfileProvider);
   if (profileState.isLoading) {
-    return AppBootstrapState.loading;
+    return AppBootstrapState.coldStartAuthChecking;
   }
 
   if (profileState.hasError) {
@@ -167,7 +167,7 @@ String? resolveAppRedirect({
   final isProfileSetupRoute = _profileSetupRoutes.contains(matchedLocation);
 
   switch (bootstrapState) {
-    case AppBootstrapState.loading:
+    case AppBootstrapState.coldStartAuthChecking:
       return isSplashRoute ? null : RouteNames.splash;
     case AppBootstrapState.unauthenticated:
       if (isSplashRoute) return RouteNames.welcome;

@@ -13,18 +13,21 @@ class RunnerProfileNotifier extends AsyncNotifier<RunnerProfile?> {
   }
 
   Future<void> setProfile(RunnerProfile profile) async {
-    state = const AsyncLoading();
     try {
       await _repository.saveProfile(profile);
+      if (!ref.mounted) return;
       state = AsyncData(profile);
     } catch (error, stackTrace) {
-      state = AsyncError(error, stackTrace);
+      if (ref.mounted) {
+        state = AsyncError(error, stackTrace);
+      }
       rethrow;
     }
   }
 
   Future<void> clearProfile() async {
     state = const AsyncLoading();
+    if (!ref.mounted) return;
     state = await AsyncValue.guard(() async {
       await _repository.clearProfile();
       return null;
@@ -32,8 +35,15 @@ class RunnerProfileNotifier extends AsyncNotifier<RunnerProfile?> {
   }
 
   Future<void> reloadFromStorage() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(_repository.loadProfileAsync);
+    try {
+      final profile = await _repository.loadProfileAsync();
+      if (!ref.mounted) return;
+      state = AsyncData(profile);
+    } catch (error, stackTrace) {
+      if (!ref.mounted) return;
+      state = AsyncError(error, stackTrace);
+      rethrow;
+    }
   }
 }
 

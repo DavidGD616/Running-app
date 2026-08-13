@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:running_app/core/persistence/shared_preferences_provider.dart';
 import 'package:running_app/core/widgets/app_button.dart';
 import 'package:running_app/features/onboarding/presentation/onboarding_provider.dart';
+import 'package:running_app/features/onboarding/presentation/plan_generation_provider.dart';
+import 'package:running_app/features/onboarding/domain/models/professional_plan_input.dart';
 import 'package:running_app/features/profile/domain/models/runner_profile.dart';
 import 'package:running_app/features/settings/presentation/edit_goal_provider.dart';
 import 'package:running_app/features/settings/presentation/screens/edit_goal_form_screen.dart';
@@ -43,7 +45,7 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
 
 class _TestBootstrapNotifier extends Notifier<AppBootstrapState> {
   @override
-  AppBootstrapState build() => AppBootstrapState.loading;
+  AppBootstrapState build() => AppBootstrapState.coldStartAuthChecking;
 
   void transitionTo(AppBootstrapState next) => state = next;
 }
@@ -219,6 +221,17 @@ class _ApplyTrackingProposalNotifier extends NewGoalNotifier {
     }
     return false;
   }
+}
+
+class _IdlePlanGenerationNotifier extends PlanGenerationNotifier {
+  @override
+  PlanGenerationState build() => const PlanGenerationIdle();
+
+  @override
+  Future<void> generate({
+    required String requestedBy,
+    ProfessionalPlanInput? professionalPlanInput,
+  }) async {}
 }
 
 RunnerProfile _newGoalProfileWithPlanStart({required DateTime date}) {
@@ -401,13 +414,31 @@ void main() {
     await initializeDateFormatting('es');
   });
 
-  test('loading bootstrap keeps the splash route active', () {
+  test('cold-start bootstrap keeps the splash route active', () {
     final redirect = resolveAppRedirect(
       matchedLocation: RouteNames.splash,
-      bootstrapState: AppBootstrapState.loading,
+      bootstrapState: AppBootstrapState.coldStartAuthChecking,
     );
 
     expect(redirect, isNull);
+  });
+
+  test('cold-start bootstrap redirects plan-generation attempts to splash', () {
+    final redirect = resolveAppRedirect(
+      matchedLocation: RouteNames.generatePlan,
+      bootstrapState: AppBootstrapState.coldStartAuthChecking,
+    );
+
+    expect(redirect, RouteNames.splash);
+  });
+
+  test('cold-start bootstrap blocks onboarding plan-generation entry', () {
+    final redirect = resolveAppRedirect(
+      matchedLocation: RouteNames.generatePlan,
+      bootstrapState: AppBootstrapState.coldStartAuthChecking,
+    );
+
+    expect(redirect, RouteNames.splash);
   });
 
   test('unauthenticated bootstrap sends splash traffic to welcome', () {
@@ -581,6 +612,129 @@ void main() {
 
       expect(find.text('Account Setup'), findsOneWidget);
       expect(find.text('Train smarter. Run stronger.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'plan-generation route is blocked while bootstrap remains cold-loading',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            userPreferencesRepositoryProvider.overrideWithValue(
+              SharedPreferencesUserPreferencesRepository(prefs),
+            ),
+            appBootstrapStateProvider.overrideWith(
+              (ref) => ref.watch(_testBootstrapProvider),
+            ),
+            onboardingProvider.overrideWith(_TestOnboardingNotifier.new),
+            planGenerationProvider.overrideWith(
+              _IdlePlanGenerationNotifier.new,
+            ),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              final appRouter = ref.watch(appRouterProvider);
+              return MaterialApp.router(
+                locale: const Locale('en'),
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                supportedLocales: const [Locale('en'), Locale('es')],
+                routerConfig: appRouter,
+              );
+            },
+          ),
+        ),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      container
+          .read(_testBootstrapProvider.notifier)
+          .transitionTo(AppBootstrapState.authenticatedNeedsProfile);
+      await tester.pump();
+      await tester.pump();
+
+      final appRouter = container.read(appRouterProvider);
+      appRouter.go(RouteNames.generatePlan);
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        appRouter.routerDelegate.currentConfiguration.uri.path,
+        RouteNames.generatePlan,
+      );
+
+      container
+          .read(_testBootstrapProvider.notifier)
+          .transitionTo(AppBootstrapState.coldStartAuthChecking);
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        appRouter.routerDelegate.currentConfiguration.uri.path,
+        RouteNames.splash,
+      );
+    },
+  );
+
+  testWidgets(
+    'cold-start bootstrap blocks pre-auth deep-link access to plan generation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            userPreferencesRepositoryProvider.overrideWithValue(
+              SharedPreferencesUserPreferencesRepository(prefs),
+            ),
+            appBootstrapStateProvider.overrideWithValue(
+              AppBootstrapState.coldStartAuthChecking,
+            ),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              final appRouter = ref.watch(appRouterProvider);
+              return MaterialApp.router(
+                locale: const Locale('en'),
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                supportedLocales: const [Locale('en'), Locale('es')],
+                routerConfig: appRouter,
+              );
+            },
+          ),
+        ),
+      );
+
+      final appRouter = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      ).read(appRouterProvider);
+      appRouter.go(RouteNames.generatePlan);
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        appRouter.routerDelegate.currentConfiguration.uri.path,
+        RouteNames.splash,
+      );
+      expect(find.text('Account Setup'), findsNothing);
     },
   );
 
