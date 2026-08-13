@@ -61,14 +61,22 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
 
       await _localCache.cacheProfile(profile);
       return profile;
-    } catch (_) {
-      return _localCache.loadProfile();
+    } catch (error) {
+      final cachedProfile = _localCache.loadProfile();
+      if (cachedProfile == null) {
+        throw RunnerProfileRemoteUnavailable(error);
+      }
+      return cachedProfile;
     }
   }
 
   @override
   Future<bool> hasPersistedProfileAsync({bool refresh = true}) async {
-    return (await loadProfileAsync(refresh: refresh)) != null;
+    try {
+      return (await loadProfileAsync(refresh: refresh)) != null;
+    } on RunnerProfileRemoteUnavailable {
+      return false;
+    }
   }
 
   @override

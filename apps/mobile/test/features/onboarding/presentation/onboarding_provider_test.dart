@@ -683,6 +683,70 @@ void main() {
   );
 
   test(
+    'markCompleted does not write the legacy onboarding-complete flag',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final container = _testContainer(prefs);
+      addTearDown(container.dispose);
+      await container.read(onboardingProvider.future);
+      await container.read(runnerProfileProvider.future);
+
+      await container.read(userPreferencesProvider.future);
+      await container
+          .read(userPreferencesProvider.notifier)
+          .setGender(ProfileGender.female);
+      await container
+          .read(userPreferencesProvider.notifier)
+          .setDateOfBirth(DateTime(1994, 6, 20));
+
+      final notifier = container.read(onboardingProvider.notifier);
+      notifier.setGoal(
+        race: RunnerGoalRace.halfMarathon.key,
+        hasRaceDate: true,
+        raceDate: DateTime(2026, 10, 18),
+      );
+      notifier.setFitness(
+        experience: RunnerExperience.intermediate.key,
+        runningDays: '4',
+        weeklyVolume: WeeklyVolumeRange.volume3.key,
+        longestRun: LongestRunRange.run3.key,
+        canCompleteGoalDist: TernaryChoice.yes.key,
+        raceDistanceBefore: RaceDistanceExperience.once.key,
+        benchmark: BenchmarkType.skip.key,
+      );
+      notifier.setSchedule(
+        trainingDays: '4',
+        longRunDay: WeekdayChoice.sunday.key,
+        weekdayTime: TimeSlot.min45.key,
+        weekendTime: TimeSlot.min90.key,
+      );
+      notifier.setHealth(
+        painLevel: PainLevelChoice.none.key,
+        injuryHistory: InjuryHistoryChoice.none.key,
+        healthConditions: BinaryChoice.no.key,
+      );
+      notifier.setStrength(lifts: false);
+      notifier.setTraining(planPreference: PlanPreferenceChoice.balanced.key);
+      notifier.setDevice(
+        hasWatch: BinaryChoice.yes.key,
+        device: WatchDeviceType.garmin.key,
+        dataUsage: DataUsagePreference.all.key,
+        watchMetrics: WatchMetricsPreference.ifSupported.key,
+        metrics: [WatchMetric.heartRate.key, WatchMetric.distance.key],
+        hrZones: BinaryChoice.yes.key,
+        paceRecs: BinaryChoice.yes.key,
+      );
+
+      final saved = await notifier.markCompleted(
+        clock: DateTime(2026, 4, 7, 10, 15),
+      );
+
+      expect(saved, isTrue);
+      expect(prefs.getBool('onboarding_completed'), isNull);
+    },
+  );
+
+  test(
     'recreates persisted draft and final profile across provider containers',
     () async {
       final prefs = await SharedPreferences.getInstance();
@@ -743,6 +807,7 @@ void main() {
         clock: DateTime(2026, 4, 7, 10, 15),
       );
       expect(saved, isTrue);
+      expect(prefs.getBool('onboarding_completed'), isNull);
       await container.read(runnerProfileProvider.future);
       expect(container.read(runnerProfileProvider).value, isNotNull);
 

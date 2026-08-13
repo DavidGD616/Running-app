@@ -66,7 +66,6 @@ import '../../features/profile/data/runner_profile_repository.dart';
 import '../../features/profile/domain/models/runner_profile.dart';
 import '../../features/profile/presentation/runner_profile_provider.dart';
 import '../../features/active_run/presentation/active_run_progress_provider.dart';
-import '../persistence/shared_preferences_provider.dart';
 
 enum AppBootstrapState {
   coldStartAuthChecking,
@@ -121,25 +120,29 @@ final appBootstrapStateProvider = Provider<AppBootstrapState>((ref) {
   }
 
   if (profileState.hasError) {
+    final error = profileState.error;
+    if (error is RunnerProfileRemoteUnavailable) {
+      return AppBootstrapState.coldStartAuthChecking;
+    }
+
     final repository = ref.watch(runnerProfileRepositoryProvider);
     final profile = repository.loadProfile();
     if (profile == null) return AppBootstrapState.authenticatedNeedsProfile;
-    return _isOnboardingComplete(ref, profile)
+    return _isOnboardingComplete(profile)
         ? AppBootstrapState.authenticatedReady
         : AppBootstrapState.authenticatedNeedsProfile;
   }
 
   final profile = profileState.value;
   if (profile == null) return AppBootstrapState.authenticatedNeedsProfile;
-  return _isOnboardingComplete(ref, profile)
+  return _isOnboardingComplete(profile)
       ? AppBootstrapState.authenticatedReady
       : AppBootstrapState.authenticatedNeedsProfile;
 });
 
-bool _isOnboardingComplete(Ref ref, RunnerProfile profile) {
+bool _isOnboardingComplete(RunnerProfile profile) {
   if (profile.isOnboardingComplete) return true;
-  return ref.watch(sharedPreferencesProvider).getBool('onboarding_completed') ??
-      false;
+  return false;
 }
 
 String? resolveLegacyOnboardingRedirect(String matchedLocation) {

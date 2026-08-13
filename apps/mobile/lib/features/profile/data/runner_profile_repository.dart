@@ -24,6 +24,17 @@ abstract interface class RunnerProfileRepository {
   Future<void> clearProfile();
 }
 
+class RunnerProfileRemoteUnavailable implements Exception {
+  const RunnerProfileRemoteUnavailable([this.cause]);
+
+  final Object? cause;
+
+  @override
+  String toString() => cause == null
+      ? 'RunnerProfileRemoteUnavailable()'
+      : 'RunnerProfileRemoteUnavailable(cause: $cause)';
+}
+
 /// Local cache implementation backed by [SharedPreferences].
 ///
 /// SharedPreferences is retained as the explicit local cache layer for the

@@ -6,10 +6,13 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:go_router/go_router.dart';
 import 'package:running_app/core/persistence/shared_preferences_provider.dart';
 import 'package:running_app/core/widgets/app_button.dart';
+import 'package:running_app/features/auth/presentation/auth_state_provider.dart';
 import 'package:running_app/features/onboarding/presentation/onboarding_provider.dart';
 import 'package:running_app/features/onboarding/presentation/plan_generation_provider.dart';
 import 'package:running_app/features/onboarding/domain/models/professional_plan_input.dart';
+import 'package:running_app/features/profile/data/runner_profile_repository.dart';
 import 'package:running_app/features/profile/domain/models/runner_profile.dart';
+import 'package:running_app/features/profile/presentation/runner_profile_provider.dart';
 import 'package:running_app/features/settings/presentation/edit_goal_provider.dart';
 import 'package:running_app/features/settings/presentation/screens/edit_goal_form_screen.dart';
 import 'package:running_app/features/settings/presentation/screens/new_goal_manual_result_screen.dart';
@@ -35,12 +38,41 @@ import 'package:running_app/core/router/app_router.dart';
 import 'package:running_app/core/router/route_names.dart';
 import 'package:running_app/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/runner_profile_fixtures.dart';
 
 class _TestOnboardingNotifier extends OnboardingNotifier {
   @override
   Future<RunnerProfileDraft> build() async => const RunnerProfileDraft();
+}
+
+class _TestRunnerProfileNotifier extends RunnerProfileNotifier {
+  _TestRunnerProfileNotifier({this.error, this.profile});
+
+  final Object? error;
+  final RunnerProfile? profile;
+
+  @override
+  Future<RunnerProfile?> build() async {
+    if (error != null) {
+      throw error!;
+    }
+    return profile;
+  }
+}
+
+RunnerProfile _incompleteRunnerProfileForTest({DateTime? clock}) {
+  return buildRunnerProfile(clock: clock).copyWith(completedOnboardingAt: null);
+}
+
+User _signedInAuthUserForTest() {
+  return User.fromJson({
+    'id': 'test-user-id',
+    'app_metadata': <String, dynamic>{},
+    'aud': 'authenticated',
+    'created_at': '2026-01-01T00:00:00.000Z',
+  })!;
 }
 
 class _TestBootstrapNotifier extends Notifier<AppBootstrapState> {
@@ -485,6 +517,73 @@ void main() {
 
     expect(redirect, isNull);
   });
+
+  test(
+    'legacy onboarding-complete SharedPreferences flag does not affect bootstrap routing',
+    () async {
+      SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+      final prefs = await SharedPreferences.getInstance();
+      final user = _signedInAuthUserForTest();
+      final container = ProviderContainer.test(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authStateProvider.overrideWithValue(AsyncData(user)),
+          currentUserProvider.overrideWith((ref) => user),
+          runnerProfileProvider.overrideWith(
+            () => _TestRunnerProfileNotifier(
+              profile: _incompleteRunnerProfileForTest(
+                clock: DateTime(2026, 4, 7, 10, 15),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(runnerProfileProvider.future);
+
+      expect(
+        container.read(appBootstrapStateProvider),
+        AppBootstrapState.authenticatedNeedsProfile,
+      );
+      expect(
+        prefs.getBool('onboarding_completed'),
+        isTrue,
+        reason:
+            'legacy flag may exist, but should not drive authenticated routing.',
+      );
+    },
+  );
+
+  test(
+    'authenticated remote profile outage with no scoped cache keeps bootstrap on splash',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final user = _signedInAuthUserForTest();
+      final container = ProviderContainer.test(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authStateProvider.overrideWithValue(AsyncData(user)),
+          currentUserProvider.overrideWith((ref) => user),
+          runnerProfileProvider.overrideWith(
+            () => _TestRunnerProfileNotifier(
+              error: const RunnerProfileRemoteUnavailable(),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        container.read(appBootstrapStateProvider),
+        AppBootstrapState.coldStartAuthChecking,
+      );
+    },
+  );
 
   test('new onboarding routes stay open while profile is missing', () {
     for (final route in [
