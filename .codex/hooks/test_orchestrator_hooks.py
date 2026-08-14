@@ -4609,6 +4609,50 @@ class OrchestratorHookTests(unittest.TestCase):
         )
         self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
 
+    def test_strict_adapter_identity_rejects_mismatched_collaboration_task_role(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-role-mismatch-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: reviewer__{task_id}__sync\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: reviewer__{task_id}__sync\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertFalse(state["turn"]["agents"]["coder_started"])
+        self.assertTrue(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
     def test_strict_adapter_identity_rejects_multiple_collaboration_task_lines(self) -> None:
         task_id = "adapter_task"
         task_name = f"coder__{task_id}__sync"
