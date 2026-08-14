@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/models/professional_plan_metadata.dart';
 import '../domain/models/training_plan.dart';
+import 'training_plan_localization.dart';
 
 class ProfessionalPlanMetadataRow {
   const ProfessionalPlanMetadataRow({required this.label, required this.value});
@@ -88,7 +89,7 @@ List<ProfessionalPlanMetadataRow> professionalPlanMetadataRows({
             .take(4)
             .map(
               (phase) => l10n.planMetadataPhaseWeeks(
-                _phaseLabel(phase.phase, l10n),
+                coachingPhaseLabel(phase.phase, l10n),
                 phase.weeks,
               ),
             )
@@ -209,18 +210,5 @@ String _sourceLabel(CoachingSource value, AppLocalizations l10n) {
     CoachingSource.manual => l10n.planMetadataSourceManual,
     CoachingSource.mixed => l10n.planMetadataSourceMixed,
     CoachingSource.unknown => l10n.planMetadataSourceUnknown,
-  };
-}
-
-String _phaseLabel(CoachingPhase value, AppLocalizations l10n) {
-  return switch (value) {
-    CoachingPhase.base => l10n.planMetadataPhaseBase,
-    CoachingPhase.build => l10n.planMetadataPhaseBuild,
-    CoachingPhase.specific => l10n.planMetadataPhaseSpecific,
-    CoachingPhase.peak => l10n.planMetadataPhasePeak,
-    CoachingPhase.taperRace => l10n.planMetadataPhaseTaperRace,
-    CoachingPhase.safeBuild => l10n.planMetadataPhaseSafeBuild,
-    CoachingPhase.unsupportedFallback =>
-      l10n.planMetadataPhaseUnsupportedFallback,
   };
 }

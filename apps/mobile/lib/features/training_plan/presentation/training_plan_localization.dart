@@ -1,12 +1,10 @@
 import '../../../l10n/app_localizations.dart';
+import '../domain/models/professional_plan_metadata.dart';
 import '../domain/models/training_plan.dart';
 import '../domain/models/training_session.dart';
 import '../domain/models/support_session.dart';
 
-String localizedPhaseLabel(
-  String? phase,
-  AppLocalizations l10n,
-) {
+String localizedPhaseLabel(String? phase, AppLocalizations l10n) {
   switch (phase) {
     case 'base':
       return l10n.phaseBase;
@@ -21,6 +19,19 @@ String localizedPhaseLabel(
     default:
       return '';
   }
+}
+
+String coachingPhaseLabel(CoachingPhase phase, AppLocalizations l10n) {
+  return switch (phase) {
+    CoachingPhase.base => l10n.planMetadataPhaseBase,
+    CoachingPhase.build => l10n.planMetadataPhaseBuild,
+    CoachingPhase.specific => l10n.planMetadataPhaseSpecific,
+    CoachingPhase.peak => l10n.planMetadataPhasePeak,
+    CoachingPhase.taperRace => l10n.planMetadataPhaseTaperRace,
+    CoachingPhase.safeBuild => l10n.planMetadataPhaseSafeBuild,
+    CoachingPhase.unsupportedFallback =>
+      l10n.planMetadataPhaseUnsupportedFallback,
+  };
 }
 
 String localizedTrainingPlanRace(
@@ -106,9 +117,10 @@ List<String> localizedSupportSessionSubtitles(
     label: l10n.planSupportSessionInterferenceLabel,
     value: session.interferenceRule,
     valueMap: {
-      'avoid_day_before_long_run': l10n
-          .supportSessionInterferenceAvoidDayBeforeLongRun,
-      'avoid_day_before_race': l10n.supportSessionInterferenceAvoidDayBeforeRace,
+      'avoid_day_before_long_run':
+          l10n.supportSessionInterferenceAvoidDayBeforeLongRun,
+      'avoid_day_before_race':
+          l10n.supportSessionInterferenceAvoidDayBeforeRace,
       'avoid_day_before_key_workout':
           l10n.supportSessionInterferenceAvoidDayBeforeKeyWorkout,
     },
@@ -122,8 +134,7 @@ List<String> localizedSupportSessionSubtitles(
     valueMap: {
       'reduce_load_week_before_race':
           l10n.supportSessionTaperReduceLoadWeekBeforeRace,
-      'reduce_load':
-          l10n.supportSessionTaperReduceLoad,
+      'reduce_load': l10n.supportSessionTaperReduceLoad,
     },
     l10n: l10n,
   );
