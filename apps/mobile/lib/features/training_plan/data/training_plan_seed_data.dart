@@ -1,4 +1,5 @@
 import '../domain/models/session_type.dart';
+import '../domain/models/professional_plan_metadata.dart';
 import '../domain/models/training_plan.dart';
 import '../domain/models/training_session.dart';
 import '../domain/models/workout_step.dart';
@@ -846,13 +847,28 @@ TrainingPlan buildSeedTrainingPlan() {
     ),
   ];
 
+  final phasedSessions = sessions
+      .map(
+        (session) =>
+            session.copyWith(phase: _seedPhaseForWeek(session.weekNumber).key),
+      )
+      .toList(growable: false);
+
   return TrainingPlan(
     id: 'seed-plan',
     raceType: TrainingPlanRaceType.halfMarathon,
     totalWeeks: 12,
     currentWeekNumber: 4,
-    sessions: sessions,
+    sessions: phasedSessions,
   );
+}
+
+CoachingPhase _seedPhaseForWeek(int weekNumber) {
+  if (weekNumber <= 2) return CoachingPhase.base;
+  if (weekNumber <= 4) return CoachingPhase.build;
+  if (weekNumber <= 7) return CoachingPhase.specific;
+  if (weekNumber <= 10) return CoachingPhase.peak;
+  return CoachingPhase.taperRace;
 }
 
 DateTime _mondayOf(DateTime date) {

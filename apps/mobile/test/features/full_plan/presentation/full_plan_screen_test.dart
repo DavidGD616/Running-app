@@ -9,6 +9,7 @@ import 'package:running_app/core/widgets/session_row.dart';
 import 'package:running_app/features/full_plan/presentation/screens/full_plan_screen.dart';
 import 'package:running_app/features/session_detail/presentation/screens/session_detail_screen.dart';
 import 'package:running_app/features/training_plan/domain/models/race_guidance.dart';
+import 'package:running_app/features/training_plan/domain/models/professional_plan_metadata.dart';
 import 'package:running_app/features/training_plan/domain/models/session_type.dart';
 import 'package:running_app/features/training_plan/domain/models/support_session.dart';
 import 'package:running_app/features/training_plan/domain/models/training_plan.dart';
@@ -394,5 +395,96 @@ void main() {
 
     expect(find.text(l10n.raceDayInfoTitle), findsOneWidget);
     expect(find.text(l10n.raceDayInfoSubtitle), findsOneWidget);
+  });
+
+  testWidgets(
+    'full plan renders a phase chip when week sessions have a phase',
+    (tester) async {
+      final plan = TrainingPlan(
+        id: 'full-plan-phase-present',
+        raceType: TrainingPlanRaceType.halfMarathon,
+        totalWeeks: 12,
+        currentWeekNumber: 1,
+        sessions: [
+          TrainingSession(
+            id: 'phase-peak-run',
+            date: DateTime(2026, 6, 1),
+            type: SessionType.easyRun,
+            status: SessionStatus.upcoming,
+            weekNumber: 1,
+            phase: CoachingPhase.peak.key,
+            distanceKm: 6,
+            durationMinutes: 35,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(wrapWithPlan(plan, const FullPlanScreen()));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(FullPlanScreen));
+      final l10n = AppLocalizations.of(context)!;
+      expect(find.text(l10n.planMetadataPhasePeak), findsOneWidget);
+    },
+  );
+
+  testWidgets('full plan hides the phase chip for legacy weeks', (
+    tester,
+  ) async {
+    final plan = TrainingPlan(
+      id: 'full-plan-phase-legacy',
+      raceType: TrainingPlanRaceType.halfMarathon,
+      totalWeeks: 12,
+      currentWeekNumber: 1,
+      sessions: [
+        TrainingSession(
+          id: 'legacy-run',
+          date: DateTime(2026, 6, 1),
+          type: SessionType.easyRun,
+          status: SessionStatus.upcoming,
+          weekNumber: 1,
+          distanceKm: 6,
+          durationMinutes: 35,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(wrapWithPlan(plan, const FullPlanScreen()));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(FullPlanScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.text(l10n.planMetadataPhaseBase), findsNothing);
+    expect(find.text(l10n.planMetadataPhasePeak), findsNothing);
+  });
+
+  testWidgets('full plan phase chip localizes in Spanish', (tester) async {
+    final plan = TrainingPlan(
+      id: 'full-plan-phase-es',
+      raceType: TrainingPlanRaceType.halfMarathon,
+      totalWeeks: 12,
+      currentWeekNumber: 1,
+      sessions: [
+        TrainingSession(
+          id: 'phase-taper-run',
+          date: DateTime(2026, 6, 1),
+          type: SessionType.easyRun,
+          status: SessionStatus.upcoming,
+          weekNumber: 1,
+          phase: CoachingPhase.taperRace.key,
+          distanceKm: 4,
+          durationMinutes: 25,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      wrapWithPlan(plan, const FullPlanScreen(), locale: const Locale('es')),
+    );
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(FullPlanScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.text(l10n.planMetadataPhaseTaperRace), findsOneWidget);
   });
 }

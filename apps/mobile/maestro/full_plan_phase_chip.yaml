@@ -1,0 +1,46 @@
+appId: com.davidgd616.striviq
+name: Full Plan Phase Chip Smoke
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      text: "Welcome to StrivIQ|Bienvenido a StrivIQ"
+    timeout: 30000
+- tapOn:
+    text: "Log In|Iniciar sesión"
+- extendedWaitUntil:
+    visible:
+      text: "Welcome back|Bienvenido de nuevo"
+    timeout: 10000
+- tapOn:
+    text: "you@example.com|tu@ejemplo.com"
+- inputText: "adaptive.runner@example.test"
+- tapOn:
+    text: "Enter your password|Ingresa tu contraseña"
+- inputText: "AdaptiveTest123!"
+- hideKeyboard:
+    optional: true
+- tapOn:
+    text: "Log In|Iniciar sesión"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "Today|Hoy"
+    timeout: 30000
+- tapOn:
+    text: "Plan"
+- extendedWaitUntil:
+    visible:
+      text: "View Full Plan|Ver Plan Completo"
+    timeout: 10000
+- tapOn:
+    text: "View Full Plan|Ver Plan Completo"
+- extendedWaitUntil:
+    visible:
+      text: "Full Plan|Plan Completo"
+    timeout: 10000
+- assertVisible:
+    text: "Base|Construcción|Específica|Pico|Descarga"
