@@ -334,7 +334,7 @@ const EXPECTED_SUMMARIES = {
       [1, "base", 3, 28.5, 9.5, 0.333, 0, 0, SESSION_TYPES[18]],
       [2, "base", 3, 30, 10, 0.333, 0, 0, SESSION_TYPES[18]],
       [3, "base", 3, 31.5, 10.5, 0.333, 0, 0, SESSION_TYPES[18]],
-      [4, "build", 3, 19.5, 7.5, 0.385, 0, 0, SESSION_TYPES[18]],
+      [4, "build", 3, 19, 7.5, 0.395, 0, 0, SESSION_TYPES[18]],
       [5, "build", 3, 22, 8, 0.364, 0, 0, SESSION_TYPES[18]],
       [6, "build", 3, 23.5, 8.5, 0.362, 0, 0, SESSION_TYPES[18]],
       [7, "specific", 3, 25, 9, 0.36, 0, 0, SESSION_TYPES[18]],
@@ -364,7 +364,7 @@ const EXPECTED_SUMMARIES = {
       [1, "base", 4, 32, 9.5, 0.297, 0, 0, SESSION_TYPES[20]],
       [2, "base", 4, 34.5, 10, 0.29, 0, 0, SESSION_TYPES[20]],
       [3, "base", 4, 37, 10.5, 0.284, 0, 0, SESSION_TYPES[20]],
-      [4, "build", 4, 27, 7.5, 0.278, 0, 0, SESSION_TYPES[20]],
+      [4, "build", 4, 26.5, 7.5, 0.283, 0, 0, SESSION_TYPES[20]],
       [5, "build", 4, 30, 8, 0.267, 0, 0, SESSION_TYPES[20]],
       [6, "build", 4, 32, 8.5, 0.266, 0, 0, SESSION_TYPES[20]],
       [7, "specific", 4, 34, 9, 0.265, 0, 0, SESSION_TYPES[20]],
@@ -394,7 +394,7 @@ const EXPECTED_SUMMARIES = {
       [1, "base", 5, 32, 9.5, 0.297, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 34.5, 10, 0.29, 0, 0, SESSION_TYPES[22]],
       [3, "base", 5, 37, 10.5, 0.284, 0, 0, SESSION_TYPES[22]],
-      [4, "build", 5, 27.5, 7.5, 0.273, 0, 0, SESSION_TYPES[22]],
+      [4, "build", 5, 27.5, 7.5, 0.273, 4, 1, SESSION_TYPES[23]],
       [5, "build", 5, 38, 8, 0.211, 6, 1, SESSION_TYPES[23]],
       [6, "build", 5, 40.5, 8.5, 0.21, 6.5, 1, SESSION_TYPES[23]],
       [7, "specific", 5, 43, 9, 0.209, 7, 1, SESSION_TYPES[24]],
@@ -458,9 +458,9 @@ const EXPECTED_SUMMARIES = {
       [9, "peak", 4, 25.5, 6.5, 0.255, 0, 0, SESSION_TYPES[20]],
       // Sprint 2 allocation side effect: this taper session shape follows the
       // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [10, "taperRace", 4, 28, 0, 0, 0, 0, [
+      [10, "taperRace", 4, 28, 0, 0, 4, 1, [
         "easyRun",
-        "easyRun",
+        "progressionRun",
         "restDay",
         "easyRun",
         "restDay",
@@ -476,7 +476,7 @@ const EXPECTED_SUMMARIES = {
       [1, "base", 5, 26.5, 7.5, 0.283, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 28.5, 8, 0.281, 0, 0, SESSION_TYPES[22]],
       [3, "build", 5, 30.5, 8.5, 0.279, 4.5, 1, SESSION_TYPES[23]],
-      [4, "build", 5, 23, 6.5, 0.283, 0, 0, SESSION_TYPES[22]],
+      [4, "build", 5, 23, 6.5, 0.283, 3.5, 1, SESSION_TYPES[23]],
       [5, "specific", 5, 33, 7, 0.212, 5, 1, SESSION_TYPES[24]],
       [6, "specific", 5, 35.5, 7.5, 0.211, 5.5, 1, SESSION_TYPES[24]],
       [7, "specific", 5, 38, 8, 0.211, 6, 1, SESSION_TYPES[24]],
@@ -484,9 +484,9 @@ const EXPECTED_SUMMARIES = {
       [9, "peak", 5, 32, 6.5, 0.203, 6, 1, SESSION_TYPES[23]],
       // Sprint 2 allocation side effect: this taper session shape follows the
       // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [10, "taperRace", 5, 28, 0, 0, 0, 0, [
+      [10, "taperRace", 5, 28, 0, 0, 4, 1, [
         "easyRun",
-        "easyRun",
+        "progressionRun",
         "easyRun",
         "easyRun",
         "restDay",
@@ -503,9 +503,9 @@ const EXPECTED_SUMMARIES = {
       [2, "base", 3, 15, 5, 0.333, 0, 0, SESSION_TYPES[18]],
       [3, "build", 3, 14, 5.5, 0.393, 0, 0, SESSION_TYPES[18]],
       [4, "build", 3, 10.5, 4, 0.381, 0, 0, SESSION_TYPES[18]],
-      [5, "specific", 3, 11.5, 4, 0.348, 0, 0, SESSION_TYPES[18]],
+      [5, "specific", 3, 11, 4, 0.364, 0, 0, SESSION_TYPES[18]],
       [6, "specific", 3, 11.5, 4, 0.348, 0, 0, SESSION_TYPES[18]],
-      [7, "specific", 3, 12, 4, 0.333, 0, 0, SESSION_TYPES[18]],
+      [7, "specific", 3, 11.5, 4, 0.348, 0, 0, SESSION_TYPES[18]],
       // Sprint 2 allocation side effect: this taper session shape follows the
       // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
       [8, "taperRace", 3, 17.5, 0, 0, 0, 0, [
@@ -527,9 +527,9 @@ const EXPECTED_SUMMARIES = {
       [2, "base", 4, 18, 5, 0.278, 0, 0, SESSION_TYPES[20]],
       [3, "build", 4, 19.5, 5.5, 0.282, 0, 0, SESSION_TYPES[20]],
       [4, "build", 4, 14.5, 4, 0.276, 0, 0, SESSION_TYPES[20]],
-      [5, "specific", 4, 15.5, 4, 0.258, 0, 0, SESSION_TYPES[20]],
+      [5, "specific", 4, 15, 4, 0.267, 0, 0, SESSION_TYPES[20]],
       [6, "specific", 4, 15.5, 4, 0.258, 0, 0, SESSION_TYPES[20]],
-      [7, "specific", 4, 16, 4, 0.25, 0, 0, SESSION_TYPES[20]],
+      [7, "specific", 4, 15.5, 4, 0.258, 0, 0, SESSION_TYPES[20]],
       // Sprint 2 allocation side effect: this taper session shape follows the
       // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
       [8, "taperRace", 4, 17.5, 0, 0, 0, 0, [
@@ -549,11 +549,11 @@ const EXPECTED_SUMMARIES = {
     weeks: [
       [1, "base", 5, 17, 5, 0.294, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 18, 5, 0.278, 0, 0, SESSION_TYPES[22]],
-      [3, "build", 5, 19.5, 5.5, 0.282, 0, 0, SESSION_TYPES[22]],
+      [3, "build", 5, 19.5, 5.5, 0.282, 3, 1, SESSION_TYPES[23]],
       [4, "build", 5, 14.5, 4, 0.276, 0, 0, SESSION_TYPES[22]],
-      [5, "specific", 5, 19.5, 4, 0.205, 0, 0, SESSION_TYPES[22]],
-      [6, "specific", 5, 19.5, 4, 0.205, 0, 0, SESSION_TYPES[22]],
-      [7, "specific", 5, 20, 4, 0.2, 0, 0, SESSION_TYPES[22]],
+      [5, "specific", 5, 19, 4, 0.211, 3, 1, SESSION_TYPES[24]],
+      [6, "specific", 5, 19.5, 4, 0.205, 3.5, 1, SESSION_TYPES[24]],
+      [7, "specific", 5, 19.5, 4, 0.205, 3.5, 1, SESSION_TYPES[24]],
       // Sprint 2 allocation side effect: this taper session shape follows the
       // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
       [8, "taperRace", 5, 17.5, 0, 0, 0, 0, [
@@ -566,7 +566,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
-    rollups: [20, 7, 5.5, 3],
+    rollups: [19.5, 3, 5.5, 3],
   },
 } as const satisfies Record<string, ExpectedSummary>;
 

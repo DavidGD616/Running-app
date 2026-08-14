@@ -415,9 +415,9 @@ Deno.test(
     assert.equal(fixture.input.manualFitness?.weeklyVolume, "weekly_volume_3");
     assert.equal(coachingBrief.currentVolumeKmPerWeek, 20.5);
     assert.equal(coachingBrief.volumeCurve[0], 22);
-    assert.equal(weeklyTotals[0], 15.5);
+    assert.equal(weeklyTotals[0], 15);
     assert.ok(weeklyTotals[0] <= 16 * 1.3);
-    assert.deepEqual(weeklyTotals, [15.5, 16.5, 18]);
+    assert.deepEqual(weeklyTotals, [15, 16.5, 17.5]);
   },
 );
 

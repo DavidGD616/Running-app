@@ -74,8 +74,8 @@ Deno.test("quality parameters use concrete structure and remain schema-valid", (
   assert.equal(session.type, "intervals");
   assert.equal(session.targetZone, "interval");
   assert.equal(session.distanceKm, 8);
-  assert.equal(session.warmUpMinutes, 15);
-  assert.equal(session.coolDownMinutes, 10);
+  assert.equal(session.warmUpMinutes, 12);
+  assert.equal(session.coolDownMinutes, 8);
   assert.ok((session.intervalReps ?? 0) >= 2);
   assert.ok((session.intervalRepDistanceMeters ?? 0) >= 100);
   assert.equal(session.intervalRecoverySeconds, 90);
@@ -106,7 +106,7 @@ Deno.test("quality budget is cumulative and the final unsafe slot becomes easy",
   const downgraded = buildSessionParameters(baseInput({
     slot: "tempo",
     allocatedDistanceKm: 8,
-    qualityVolumeUsedKm: 6,
+    qualityVolumeUsedKm: 9,
   }));
   assert.equal(downgraded.type, "easyRun");
   assert.equal(downgraded.targetZone, "easy");
@@ -122,6 +122,62 @@ Deno.test("quality budget is cumulative and the final unsafe slot becomes easy",
     qualitySessionsUsed: 2,
   }));
   assert.equal(countDowngraded.type, "easyRun");
+});
+
+Deno.test("quality shells scale with allocated distance", () => {
+  const cases = [
+    {
+      distanceKm: 6,
+      weeklyTargetKm: 50,
+      warmUpMinutes: 10,
+      coolDownMinutes: 5,
+    },
+    {
+      distanceKm: 8,
+      weeklyTargetKm: 50,
+      warmUpMinutes: 12,
+      coolDownMinutes: 8,
+    },
+    {
+      distanceKm: 10,
+      weeklyTargetKm: 50,
+      warmUpMinutes: 12,
+      coolDownMinutes: 8,
+    },
+    {
+      distanceKm: 12,
+      weeklyTargetKm: 60,
+      warmUpMinutes: 15,
+      coolDownMinutes: 10,
+    },
+  ];
+
+  for (const expected of cases) {
+    const session = buildSessionParameters(baseInput({
+      slot: "tempo",
+      weeklyTargetKm: expected.weeklyTargetKm,
+      allocatedDistanceKm: expected.distanceKm,
+    }));
+    assert.equal(session.type, "tempoRun");
+    assert.equal(session.warmUpMinutes, expected.warmUpMinutes);
+    assert.equal(session.coolDownMinutes, expected.coolDownMinutes);
+    assert.ok(
+      (session.durationMinutes ?? 0) >=
+        expected.warmUpMinutes + expected.coolDownMinutes + 1,
+    );
+  }
+});
+
+Deno.test("small quality allocations remain real workouts at low weekly volume", () => {
+  const session = buildSessionParameters(baseInput({
+    weeklyTargetKm: 20,
+    slot: "tempo",
+    allocatedDistanceKm: 3.2,
+  }));
+
+  assert.equal(session.type, "tempoRun");
+  assert.ok((session.distanceKm ?? 0) > 0);
+  assert.ok((session.distanceKm ?? 0) <= 20 * 0.16);
 });
 
 Deno.test("effort fallback keeps both workout-target pace endpoints null", () => {

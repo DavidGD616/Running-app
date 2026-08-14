@@ -130,9 +130,7 @@ type SessionDefinition = {
 const MAX_QUALITY_VOLUME_SHARE = 0.2;
 const DEFAULT_RUN_DAYS = 4;
 const MIN_RUNNING_DISTANCE_KM = 0.5;
-const MIN_QUALITY_WORK_KM = 0.6;
-const WARM_UP_MINUTES = 15;
-const COOL_DOWN_MINUTES = 10;
+const MIN_QUALITY_WORK_KM = 0.4;
 const STRIDE_REPS = 4;
 const STRIDE_SECONDS = 20;
 const STRIDE_RECOVERY_SECONDS = 90;
@@ -388,9 +386,12 @@ function runningSession(
 ): SessionParameterFields {
   const targetZone = definition.targetZone!;
   const hasQualityStructure = definition.isQuality;
+  const warmCool = hasQualityStructure
+    ? warmCoolMinutesForDistance(distanceKm)
+    : null;
   const interval = intervalStructureFor(input, definition, distanceKm);
-  const warmUpMinutes = hasQualityStructure ? WARM_UP_MINUTES : null;
-  const coolDownMinutes = hasQualityStructure ? COOL_DOWN_MINUTES : null;
+  const warmUpMinutes = warmCool?.warmUpMinutes ?? null;
+  const coolDownMinutes = warmCool?.coolDownMinutes ?? null;
   const strideReps = definition.hasStrides ? STRIDE_REPS : null;
   const strideSeconds = definition.hasStrides ? STRIDE_SECONDS : null;
   const strideRecoverySeconds = definition.hasStrides
@@ -473,9 +474,23 @@ function remainingQualityBudgetKm(input: BuildSessionParametersInput): number {
 }
 
 function minimumQualityDistanceKm(input: BuildSessionParametersInput): number {
-  const warmCoolKm = (WARM_UP_MINUTES + COOL_DOWN_MINUTES) * 60 /
+  const allocatedDistanceKm = input.allocatedDistanceKm ??
+    input.weeklyTargetKm * qualityShareForSlot(input.slot);
+  const { warmUpMinutes, coolDownMinutes } = warmCoolMinutesForDistance(
+    Math.max(0, allocatedDistanceKm),
+  );
+  const warmCoolKm = (warmUpMinutes + coolDownMinutes) * 60 /
     estimatedPaceSecPerKm(input, "easy");
   return roundUpToHalf(warmCoolKm + MIN_QUALITY_WORK_KM);
+}
+
+function warmCoolMinutesForDistance(distanceKm: number): {
+  warmUpMinutes: number;
+  coolDownMinutes: number;
+} {
+  if (distanceKm <= 6) return { warmUpMinutes: 10, coolDownMinutes: 5 };
+  if (distanceKm <= 10) return { warmUpMinutes: 12, coolDownMinutes: 8 };
+  return { warmUpMinutes: 15, coolDownMinutes: 10 };
 }
 
 function qualityShareForSlot(slot: SessionSlotKind): number {
@@ -513,8 +528,11 @@ function intervalStructureFor(
     : input.slot === "sharpener"
     ? 200
     : intervalRepDistanceForRace(input.raceType);
+  const { warmUpMinutes, coolDownMinutes } = warmCoolMinutesForDistance(
+    distanceKm,
+  );
   const easyWarmCoolMeters = Math.round(
-    (WARM_UP_MINUTES + COOL_DOWN_MINUTES) * 60 /
+    (warmUpMinutes + coolDownMinutes) * 60 /
       estimatedPaceSecPerKm(input, "easy") * 1_000,
   );
   const availableWorkMeters = Math.max(
