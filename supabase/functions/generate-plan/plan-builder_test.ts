@@ -510,6 +510,76 @@ Deno.test("developing marathon runners keep taper long runs before race week", (
   );
 });
 
+Deno.test("race week keeps only short early runs and a quiet race eve", () => {
+  const fixture = SCENARIO_FIXTURES.find((candidate) =>
+    candidate.id === "marathon-50km-5d"
+  );
+  assert.ok(fixture != null);
+  const coachingBrief = buildCoachingBrief({
+    profileData: fixture.profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: fixture.request.professionalPlanInput.goal.race,
+  });
+  const plan = buildPlanFromBrief({
+    profileData: fixture.profile,
+    coachingBrief,
+    planStartDate: fixture.dimensions.planStartDate,
+  });
+  const raceWeekSessions = plan.sessions.filter((session) =>
+    session.weekNumber === plan.totalWeeks
+  );
+  const runningSessions = raceWeekSessions.filter((session) =>
+    session.type !== "restDay" && session.type !== "crossTraining"
+  );
+  const raceEve = raceWeekSessions.find((session) =>
+    session.date < fixture.dimensions.raceDate &&
+    (new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`).getTime() -
+        new Date(`${session.date}T00:00:00.000Z`).getTime()) ===
+      86_400_000
+  );
+  const preTaperVolumes = Array.from(
+    { length: plan.totalWeeks - coachingBrief.taper.weeks },
+    (_, index) =>
+      plan.sessions
+        .filter((session) => session.weekNumber === index + 1)
+        .reduce((sum, session) => sum + (session.distanceKm ?? 0), 0),
+  );
+  const peakVolume = Math.max(...preTaperVolumes);
+  const raceWeekVolume = runningSessions.reduce(
+    (sum, session) => sum + (session.distanceKm ?? 0),
+    0,
+  );
+
+  assert.ok(runningSessions.length >= 2 && runningSessions.length <= 3);
+  assert.equal(
+    raceWeekSessions.some((session) => session.type === "longRun"),
+    false,
+  );
+  const raceDateMs = new Date(
+    `${fixture.dimensions.raceDate}T00:00:00.000Z`,
+  ).getTime();
+  for (const session of plan.sessions) {
+    if (session.type !== "longRun" || session.isProtectedClubRun === true) {
+      continue;
+    }
+    const daysBeforeRace =
+      (raceDateMs - new Date(`${session.date}T00:00:00.000Z`).getTime()) /
+      86_400_000;
+    assert.ok(
+      daysBeforeRace >= 7,
+      `long run ${session.date} should be at least 7 days before race`,
+    );
+  }
+  assert.ok(raceEve != null);
+  assert.ok(
+    raceEve!.type === "restDay" ||
+      (raceEve!.type === "easyRun" && (raceEve!.distanceKm ?? 0) <= 4),
+  );
+  assert.ok(raceWeekVolume / peakVolume >= 0.25);
+  assert.ok(raceWeekVolume / peakVolume <= 0.3);
+});
+
 Deno.test("two authored quality slots respect the weekly quality-session policy", () => {
   const fixture = SCENARIO_FIXTURES.find((candidate) =>
     candidate.id === "5k-16km-5d"

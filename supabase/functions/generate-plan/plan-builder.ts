@@ -163,8 +163,10 @@ const RUNNING_TYPES = new Set<GeneratedSession["type"]>([
   "racePaceRun",
 ]);
 
+const RACE_WEEK_VOLUME_FRACTION = 0.28;
+
 /**
- * Build every week of a plan without I/O, locale-dependent prose, mutable
+ * Build every week of a plan without I/O, locale-dependent prose, external
  * state, or a repair pass. The result intentionally contains full seven-day
  * calendars (rest days included) so schedule assertions can be fail-fast.
  */
@@ -232,7 +234,9 @@ export function buildPlanFromBrief(
     })),
   );
 
-  const sessions = Array.from({ length: totalWeeks }, (_, weekOffset) => {
+  const sessions: GeneratedSession[] = [];
+  let peakPreRaceVolumeKm = 0;
+  for (let weekOffset = 0; weekOffset < totalWeeks; weekOffset += 1) {
     const weekNumber = weekOffset + 1;
     const weekDays = calendar.filter((day) => day.weekNumber === weekNumber);
     const scheduledWeekDays = facts.raceDate == null
@@ -248,17 +252,25 @@ export function buildPlanFromBrief(
       input.coachingBrief,
       weekNumber,
     );
+    const isRaceWeek = facts.raceDate != null &&
+      scheduledWeekDays.some((day) => day.date === facts.raceDate);
+    const raceWeekTargetKm = isRaceWeek && peakPreRaceVolumeKm > 0
+      ? Math.min(
+        weeklyTargetKm,
+        peakPreRaceVolumeKm * RACE_WEEK_VOLUME_FRACTION,
+      )
+      : weeklyTargetKm;
     const longRunDistanceKm = longRunCurve[weekOffset] ?? 0;
     const anchors = protectedAnchors.filter((anchor) =>
       anchor.weekNumber === weekNumber &&
       scheduledWeekDays.some((day) => day.date === anchor.date)
     );
 
-    return buildWeek({
+    const weekSessions = buildWeek({
       weekNumber,
       weekDays: scheduledWeekDays,
       phase,
-      weeklyTargetKm,
+      weeklyTargetKm: raceWeekTargetKm,
       longRunDistanceKm,
       raceType,
       profileData: input.profileData,
@@ -268,7 +280,17 @@ export function buildPlanFromBrief(
       anchors,
       clubRuns,
     });
-  }).flat();
+    sessions.push(...weekSessions);
+
+    if (!isRaceWeek) {
+      const weekVolumeKm = weekSessions.reduce(
+        (sum, session) =>
+          sum + (RUNNING_TYPES.has(session.type) ? session.distanceKm ?? 0 : 0),
+        0,
+      );
+      peakPreRaceVolumeKm = Math.max(peakPreRaceVolumeKm, weekVolumeKm);
+    }
+  }
 
   const canonicalGuidance = buildRaceGuidance({
     raceType,
@@ -404,6 +426,25 @@ function buildWeek(input: {
     0,
     facts.trainingDays - protectedDates.size,
   );
+  const isRaceWeek = facts.raceDate != null &&
+    weekDays.some((day) => day.date === facts.raceDate);
+  const raceEve = facts.raceDate != null
+    ? weekDays.find((day) =>
+      day.date < facts.raceDate! &&
+      dateDistanceDays(day.date, facts.raceDate!) === 1
+    )
+    : undefined;
+  const raceWeekPlanningDays = weekDays.filter((day) =>
+    raceEve == null || day.date !== raceEve.date || protectedDates.has(day.date)
+  );
+  const hasRaceWeekLongRunWindow = facts.raceDate != null &&
+    weekDays.some((day) =>
+      day.date < facts.raceDate! &&
+      dateDistanceDays(day.date, facts.raceDate!) < 7
+    );
+  const effectiveTargetRegularRunDays = isRaceWeek
+    ? Math.min(3, targetRegularRunDays)
+    : targetRegularRunDays;
   const remainingTargetKm = Math.max(0, weeklyTargetKm - reservedClubKm);
   const canAddRegularSessions = remainingTargetKm >= 0.5;
   const longAllowed = policy.allowedTypes.includes("longRun");
@@ -416,20 +457,21 @@ function buildWeek(input: {
     (day.date === facts.raceDate ||
       isWithinRaceSafetyWindow(day.date, facts.raceDate, raceType))
   );
-  const shouldPlaceLong = canAddRegularSessions && longMerge == null &&
-    targetRegularRunDays > 0 && longAllowed;
+  const shouldPlaceLong = !hasRaceWeekLongRunWindow && canAddRegularSessions &&
+    longMerge == null && targetRegularRunDays > 0 && longAllowed;
   const shouldPlaceRegularLong = shouldPlaceLong &&
     !preferredLongRunIsInRaceQuietWindow;
   const regularSlots = selectRegularSlots({
     templateSlots,
-    targetRegularRunDays: targetRegularRunDays -
+    targetRegularRunDays: effectiveTargetRegularRunDays -
       (shouldPlaceRegularLong ? 1 : 0),
-    allowQuality: targetRegularRunDays - (shouldPlaceRegularLong ? 1 : 0) >= 2,
+    allowQuality: !isRaceWeek &&
+      effectiveTargetRegularRunDays - (shouldPlaceRegularLong ? 1 : 0) >= 2,
     phase,
     policyAllowedTypes: new Set(policy.allowedTypes),
     occupiedDates,
     stressDates,
-    weekDays,
+    weekDays: raceWeekPlanningDays,
   });
 
   const regularPlans: RegularSessionPlan[] = [];
@@ -484,9 +526,9 @@ function buildWeek(input: {
   // after protected anchors and the long run have claimed their calendar days.
   applyFlexibleClubPreferences({
     clubRuns,
-    weekDays,
+    weekDays: raceWeekPlanningDays,
     occupiedDates,
-    targetRegularRunDays,
+    targetRegularRunDays: effectiveTargetRegularRunDays,
     plans: regularPlans,
     raceDate: facts.raceDate,
   });

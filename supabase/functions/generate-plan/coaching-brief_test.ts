@@ -862,6 +862,22 @@ Deno.test("volume curve carries mesocycle peaks into the marathon cap", () => {
   assertAcwrBounded(brief);
 });
 
+Deno.test("marathon taper steps reduce volume by evidence-based bands", () => {
+  const brief = briefForScenario("marathon-50km-5d");
+  const taperStartIndex = brief.volumeCurve.length - brief.taper.weeks;
+  const peakBeforeTaper = Math.max(
+    ...brief.volumeCurve.slice(0, taperStartIndex),
+  );
+  const reductions = brief.volumeCurve.slice(taperStartIndex).map((volume) =>
+    1 - volume / peakBeforeTaper
+  );
+
+  assert.equal(brief.taper.weeks, 3);
+  assert.ok(reductions[0] >= 0.2 && reductions[0] <= 0.25);
+  assert.ok(reductions[1] >= 0.4 && reductions[1] <= 0.5);
+  assert.ok(reductions[2] >= 0.6 && reductions[2] <= 0.7);
+});
+
 Deno.test("long-plan growth ceiling follows readiness and preserves ACWR safety", () => {
   const growthTable = [
     {

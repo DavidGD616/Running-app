@@ -216,7 +216,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [16, "taperRace", 3, 48, 17.5, 0.365, 13, 1, [
+      [16, "taperRace", 3, 46.5, 17.5, 0.376, 11.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -225,7 +225,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [17, "taperRace", 3, 36.5, 13, 0.356, 10.5, 1, [
+      [17, "taperRace", 3, 34, 13, 0.382, 8, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -234,11 +234,11 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [18, "taperRace", 3, 52.5, 0, 0, 8, 1, [
-        "restDay",
-        "fartlek",
-        "restDay",
+      [18, "taperRace", 3, 16.5, 0, 0, 0, 0, [
         "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
         "easyRun",
         "restDay",
         "restDay",
@@ -351,7 +351,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [16, "taperRace", 4, 65.5, 17.5, 0.267, 13, 1, [
+      [16, "taperRace", 4, 64, 17.5, 0.273, 11.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -360,7 +360,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [17, "taperRace", 4, 49.5, 13, 0.263, 10.5, 1, [
+      [17, "taperRace", 4, 47, 13, 0.277, 8, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -369,12 +369,12 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [18, "taperRace", 4, 52.5, 0, 0, 8, 1, [
-        "restDay",
-        "fartlek",
+      [18, "taperRace", 3, 22.5, 0, 0, 0, 0, [
         "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
         "restDay",
       ]],
@@ -518,7 +518,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [16, "taperRace", 5, 81.5, 17.5, 0.215, 13, 1, [
+      [16, "taperRace", 5, 73.5, 17.5, 0.238, 11.5, 1, [
         "restDay",
         "fartlek",
         "easyRun",
@@ -527,7 +527,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [17, "taperRace", 5, 62.5, 13, 0.208, 10.5, 1, [
+      [17, "taperRace", 5, 51, 13, 0.255, 8, 1, [
         "restDay",
         "fartlek",
         "easyRun",
@@ -536,13 +536,13 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [18, "taperRace", 5, 52.5, 0, 0, 8, 1, [
+      [18, "taperRace", 3, 25, 0, 0, 0, 0, [
         "restDay",
-        "fartlek",
         "easyRun",
         "easyRun",
         "easyRun",
-        "easyRun",
+        "restDay",
+        "restDay",
         "restDay",
       ]],
     ],
@@ -653,7 +653,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [16, "taperRace", 3, 38.5, 14.5, 0.377, 9.5, 1, [
+      [16, "taperRace", 3, 37.5, 14.5, 0.387, 8.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -662,7 +662,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [17, "taperRace", 3, 29.5, 11, 0.373, 7.5, 1, [
+      [17, "taperRace", 3, 27.5, 11, 0.4, 5.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -671,11 +671,11 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [18, "taperRace", 3, 38.5, 0, 0, 6, 1, [
-        "restDay",
-        "fartlek",
-        "restDay",
+      [18, "taperRace", 3, 13.5, 0, 0, 0, 0, [
         "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
         "easyRun",
         "restDay",
         "restDay",
@@ -788,7 +788,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [16, "taperRace", 4, 53, 14.5, 0.274, 9.5, 1, [
+      [16, "taperRace", 4, 52, 14.5, 0.279, 8.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -797,7 +797,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [17, "taperRace", 4, 40.5, 11, 0.272, 7.5, 1, [
+      [17, "taperRace", 4, 37, 11, 0.297, 5.5, 1, [
         "restDay",
         "fartlek",
         "restDay",
@@ -806,12 +806,12 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [18, "taperRace", 4, 38.5, 0, 0, 6, 1, [
-        "restDay",
-        "fartlek",
+      [18, "taperRace", 3, 18.5, 0, 0, 0, 0, [
         "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
         "restDay",
       ]],
@@ -955,7 +955,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [16, "taperRace", 5, 59.5, 14.5, 0.244, 9.5, 1, [
+      [16, "taperRace", 5, 53.5, 14.5, 0.271, 8.5, 1, [
         "restDay",
         "fartlek",
         "easyRun",
@@ -964,7 +964,7 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [17, "taperRace", 5, 49, 11, 0.224, 7.5, 1, [
+      [17, "taperRace", 5, 37, 11, 0.297, 5.5, 1, [
         "restDay",
         "fartlek",
         "easyRun",
@@ -973,13 +973,13 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [18, "taperRace", 5, 38.5, 0, 0, 6, 1, [
+      [18, "taperRace", 3, 19.5, 0, 0, 0, 0, [
         "restDay",
-        "fartlek",
         "easyRun",
         "easyRun",
         "easyRun",
-        "easyRun",
+        "restDay",
+        "restDay",
         "restDay",
       ]],
     ],
@@ -1011,7 +1011,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [17, "taperRace", 3, 13.5, 4.5, 0.333, 0, 0, [
+      [17, "taperRace", 3, 13, 4.5, 0.346, 0, 0, [
         "easyRun",
         "easyRun",
         "restDay",
@@ -1020,7 +1020,15 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [18, "taperRace", 3, 13.5, 0, 0, 0, 0, SESSION_TYPES[14]],
+      [18, "taperRace", 3, 6.5, 0, 0, 0, 0, [
+        "easyRun",
+        "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "restDay",
+        "restDay",
+      ]],
     ],
     rollups: [22.5, 2, 7.5, 1],
   },
@@ -1041,7 +1049,7 @@ const EXPECTED_SUMMARIES = {
       [13, "build", 4, 25, 6.5, 0.26, 0, 0, SESSION_TYPES[15]],
       [14, "build", 4, 25, 7, 0.28, 0, 0, SESSION_TYPES[15]],
       [15, "build", 4, 25, 7.5, 0.3, 0, 0, SESSION_TYPES[15]],
-      [16, "taperRace", 4, 21, 6, 0.286, 0, 0, [
+      [16, "taperRace", 4, 19, 6, 0.316, 0, 0, [
         "easyRun",
         "easyRun",
         "easyRun",
@@ -1050,7 +1058,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [17, "taperRace", 4, 17.5, 4.5, 0.257, 0, 0, [
+      [17, "taperRace", 4, 13, 4.5, 0.346, 0, 0, [
         "easyRun",
         "easyRun",
         "easyRun",
@@ -1059,7 +1067,15 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [18, "taperRace", 4, 13.5, 0, 0, 0, 0, SESSION_TYPES[16]],
+      [18, "taperRace", 3, 7, 0, 0, 0, 0, [
+        "easyRun",
+        "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "restDay",
+        "restDay",
+      ]],
     ],
     rollups: [25, 5, 7.5, 1],
   },
@@ -1080,7 +1096,7 @@ const EXPECTED_SUMMARIES = {
       [13, "build", 5, 25, 6.5, 0.26, 0, 0, SESSION_TYPES[17]],
       [14, "build", 5, 25, 7, 0.28, 0, 0, SESSION_TYPES[17]],
       [15, "build", 5, 25, 7.5, 0.3, 0, 0, SESSION_TYPES[17]],
-      [16, "taperRace", 5, 21, 6, 0.286, 0, 0, [
+      [16, "taperRace", 5, 19, 6, 0.316, 0, 0, [
         "easyRun",
         "easyRun",
         "easyRun",
@@ -1089,7 +1105,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [17, "taperRace", 5, 17.5, 4.5, 0.257, 0, 0, [
+      [17, "taperRace", 5, 13, 4.5, 0.346, 0, 0, [
         "easyRun",
         "easyRun",
         "easyRun",
@@ -1098,7 +1114,15 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [18, "taperRace", 5, 13.5, 0, 0, 0, 0, SESSION_TYPES[12]],
+      [18, "taperRace", 3, 7, 0, 0, 0, 0, [
+        "easyRun",
+        "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "restDay",
+        "restDay",
+      ]],
     ],
     rollups: [25, 5, 7.5, 1],
   },
@@ -1197,17 +1221,17 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [14, "taperRace", 3, 35.5, 0, 0, 5.5, 1, [
-        "restDay",
-        "progressionRun",
-        "restDay",
+      [14, "taperRace", 3, 9.5, 0, 0, 0, 0, [
         "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
         "easyRun",
         "restDay",
         "restDay",
       ]],
     ],
-    rollups: [35.5, 14, 13, 12],
+    rollups: [34.5, 12, 13, 12],
   },
   "half_marathon-30km-4d": {
     weeks: [
@@ -1304,12 +1328,12 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [14, "taperRace", 4, 35.5, 0, 0, 5.5, 1, [
-        "restDay",
-        "progressionRun",
+      [14, "taperRace", 3, 13.5, 0, 0, 0, 0, [
         "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
         "restDay",
       ]],
@@ -1435,13 +1459,13 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [14, "taperRace", 5, 35.5, 0, 0, 5.5, 1, [
+      [14, "taperRace", 3, 15, 0, 0, 0, 0, [
         "restDay",
-        "progressionRun",
         "easyRun",
         "easyRun",
         "easyRun",
-        "easyRun",
+        "restDay",
+        "restDay",
         "restDay",
       ]],
     ],
@@ -1514,17 +1538,17 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [10, "taperRace", 3, 28, 0, 0, 4, 1, [
-        "restDay",
-        "progressionRun",
-        "restDay",
+      [10, "taperRace", 3, 6.5, 0, 0, 0, 0, [
         "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
         "easyRun",
         "restDay",
         "restDay",
       ]],
     ],
-    rollups: [28, 10, 8.5, 3],
+    rollups: [24, 2, 8.5, 3],
   },
   "10k-25km-4d": {
     weeks: [
@@ -1593,12 +1617,12 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [10, "taperRace", 4, 28, 0, 0, 4, 1, [
-        "restDay",
-        "progressionRun",
+      [10, "taperRace", 3, 8.5, 0, 0, 0, 0, [
         "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
         "restDay",
       ]],
@@ -1688,13 +1712,13 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [10, "taperRace", 5, 28, 0, 0, 4, 1, [
+      [10, "taperRace", 3, 10, 0, 0, 0, 0, [
         "restDay",
-        "progressionRun",
         "easyRun",
         "easyRun",
         "easyRun",
-        "easyRun",
+        "restDay",
+        "restDay",
         "restDay",
       ]],
     ],
@@ -1749,17 +1773,17 @@ const EXPECTED_SUMMARIES = {
         "restDay",
         "longRun",
       ]],
-      [8, "taperRace", 3, 17.5, 0, 0, 3, 1, [
-        "restDay",
-        "progressionRun",
-        "restDay",
+      [8, "taperRace", 3, 4, 0, 0, 0, 0, [
         "easyRun",
+        "easyRun",
+        "restDay",
+        "restDay",
         "easyRun",
         "restDay",
         "restDay",
       ]],
     ],
-    rollups: [17.5, 8, 5.5, 3],
+    rollups: [15, 1, 5.5, 3],
   },
   "5k-16km-4d": {
     weeks: [
@@ -1810,12 +1834,12 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [8, "taperRace", 4, 17.5, 0, 0, 3, 1, [
-        "restDay",
-        "progressionRun",
+      [8, "taperRace", 3, 5.5, 0, 0, 0, 0, [
         "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
         "restDay",
       ]],
@@ -1887,13 +1911,13 @@ const EXPECTED_SUMMARIES = {
         "easyRun",
         "longRun",
       ]],
-      [8, "taperRace", 5, 17.5, 0, 0, 3, 1, [
+      [8, "taperRace", 3, 5.5, 0, 0, 0, 0, [
         "restDay",
-        "progressionRun",
         "easyRun",
         "easyRun",
         "easyRun",
-        "easyRun",
+        "restDay",
+        "restDay",
         "restDay",
       ]],
     ],

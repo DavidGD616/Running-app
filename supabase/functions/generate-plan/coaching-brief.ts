@@ -1238,7 +1238,7 @@ function taperFor(
     case "marathon":
       return {
         weeks: planLengthWeeks >= 12 ? 3 : planLengthWeeks >= 6 ? 2 : 1,
-        volumeReductionPercent: 45,
+        volumeReductionPercent: 70,
         finalWeekFocus: "Protect freshness, fueling, sleep, and easy movement.",
       };
   }
