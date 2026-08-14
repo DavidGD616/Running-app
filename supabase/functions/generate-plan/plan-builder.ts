@@ -1101,9 +1101,12 @@ function weeklyTargetFor(brief: CoachingBrief, weekNumber: number): number {
 }
 
 /**
- * The coaching brief owns the target curve; this final arithmetic guard keeps
- * the concrete output at or below 1.3 acute/chronic load when a sparse or
- * bucketed source volume would otherwise overshoot in week one.
+ * The coaching brief owns the progression curve. Keep this final arithmetic
+ * guard because manual fitness stores a volume bucket, not an exact value:
+ * `acwrBaselineKm` intentionally uses that bucket's conservative low-end
+ * anchor, which can be below the brief's inferred current volume. The builder
+ * must protect that distinct baseline after half-kilometer normalization
+ * without becoming a second owner of the progression curve.
  */
 function acwrBoundedVolumeTargets(
   brief: CoachingBrief,

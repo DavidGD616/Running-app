@@ -335,6 +335,43 @@ Deno.test("plan builder uses a compatible unprotected club run as a flexible pre
   }
 });
 
+Deno.test(
+  "plan builder retains the conservative ACWR guard for manual volume buckets",
+  () => {
+    const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+      candidate.id === "5k-manual-raceReady-3d-protected-20260907"
+    );
+    assert.ok(fixture != null);
+
+    const profile = structuredClone(fixture.profile);
+    profile.schedule.clubRuns = [];
+    const coachingBrief = buildCoachingBrief({
+      profileData: profile,
+      startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: fixture.input.goal.race,
+    });
+    const plan = buildPlanFromBrief({
+      profileData: profile,
+      coachingBrief,
+      planStartDate: fixture.dimensions.planStartDate,
+    });
+    const weeklyTotals = Array.from({ length: 3 }, (_, index) =>
+      plan.sessions
+        .filter((session) => session.weekNumber === index + 1)
+        .reduce((sum, session) => sum + (session.distanceKm ?? 0), 0));
+
+    // The brief's 22 km first target is safe against its 20.5 km midpoint,
+    // but not against the manual bucket's conservative 16 km lower anchor.
+    assert.equal(fixture.input.manualFitness?.weeklyVolume, "weekly_volume_3");
+    assert.equal(coachingBrief.currentVolumeKmPerWeek, 20.5);
+    assert.equal(coachingBrief.volumeCurve[0], 22);
+    assert.equal(weeklyTotals[0], 20.5);
+    assert.ok(weeklyTotals[0] <= 16 * 1.3);
+    assert.deepEqual(weeklyTotals, [20.5, 22, 24]);
+  },
+);
+
 Deno.test("a matching protected club run becomes the long run instead of adding one", () => {
   const fixture = GOLDEN_PLAN_FIXTURES[0];
   const profile = structuredClone(fixture.profile);
