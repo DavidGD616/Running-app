@@ -20,13 +20,10 @@ import type { GeneratedSession } from "./schema.ts";
  * longRunShare, qualityKm, qualitySessionCount, sessionTypes].
  *
  * Sprint 2 long-run progression/share and peak rollups are characterized below.
- * Sprint 3 quality-session selection and volume are now characterized below.
- * FIXME(sprint-4): requested run-day/template placement is wrong in affected rows.
- * FIXME(sprint-5): taper and race-week rows are wrong.
- * Sprint 2 owns the long-run distance/share columns and long-run rollups below;
- * taper and race-week session-shape changes remain explicitly deferred to Sprint 5.
- * Final-week quality km/count/session-type shifts remain downstream allocation
- * effects of the long-run wiring; Sprint 5 taper behavior is still deferred.
+ * Sprint 3 quality-session selection and volume, Sprint 4 run-day/template
+ * placement, and Sprint 5 taper/race-week shape are characterized below as
+ * well. The snapshots remain intentionally inline so every deterministic change
+ * is reviewable in the task-sized commit that caused it.
  */
 
 const SESSION_TYPES = [
