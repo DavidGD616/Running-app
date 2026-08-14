@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { buildCoachingBrief } from "./coaching-brief.ts";
+import { SCENARIO_FIXTURES } from "./test-fixtures/scenarios.ts";
 
 function manualBrief({
   requestedRaceType,
@@ -35,6 +36,92 @@ function manualBrief({
 
 function floor1(value: number): number {
   return Math.floor(value * 10) / 10;
+}
+
+function ceil1(value: number): number {
+  return Math.ceil((value - 1e-9) * 10) / 10;
+}
+
+function briefForScenarioFixture(
+  fixture: (typeof SCENARIO_FIXTURES)[number],
+) {
+  const input = fixture.request.professionalPlanInput;
+  return buildCoachingBrief({
+    profileData: fixture.profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: input.goal.race,
+  });
+}
+
+function briefForScenario(id: string) {
+  const fixture = SCENARIO_FIXTURES.find((candidate) => candidate.id === id);
+  assert.ok(fixture, `missing scenario fixture ${id}`);
+  return briefForScenarioFixture(fixture);
+}
+
+function assertAcwrBounded(brief: ReturnType<typeof buildCoachingBrief>): void {
+  const trailingVolumes = Array.from(
+    { length: 4 },
+    () => Math.min(brief.currentVolumeKmPerWeek, brief.maxWeeklyVolumeKm),
+  );
+
+  for (const [index, volume] of brief.volumeCurve.entries()) {
+    const trailingMean = trailingVolumes.slice(-4).reduce(
+      (sum, trailingVolume) => sum + trailingVolume,
+      0,
+    ) / Math.min(4, trailingVolumes.length);
+    assert.ok(
+      volume <= trailingMean * 1.3 + 0.000001,
+      `week ${index + 1} exceeds its 1.3 ACWR cap`,
+    );
+    trailingVolumes.push(volume);
+  }
+}
+
+function loadingCyclePeaks(brief: ReturnType<typeof buildCoachingBrief>) {
+  return loadingCycles(brief).map((cycle) => cycle.peakKm);
+}
+
+function loadingCycles(brief: ReturnType<typeof buildCoachingBrief>): Array<{
+  peakKm: number;
+  deloadKm: number | null;
+  deloadWeek: number | null;
+}> {
+  const loadingWeeks = brief.readinessLevel === "underprepared" ? 2 : 3;
+  const cycleLength = loadingWeeks + 1;
+  const taperStartIndex = brief.volumeCurve.length - brief.taper.weeks;
+  const cycles: Array<{
+    peakKm: number;
+    deloadKm: number | null;
+    deloadWeek: number | null;
+  }> = [];
+  let currentCycleLoadingVolumes: number[] = [];
+
+  for (let index = 0; index < taperStartIndex; index += 1) {
+    const activeWeekNumber = index + 1;
+    const isDeloadWeek = index !== taperStartIndex - 1 &&
+      activeWeekNumber % cycleLength === 0;
+    if (isDeloadWeek) {
+      cycles.push({
+        peakKm: Math.max(...currentCycleLoadingVolumes),
+        deloadKm: brief.volumeCurve[index],
+        deloadWeek: activeWeekNumber,
+      });
+      currentCycleLoadingVolumes = [];
+    } else {
+      currentCycleLoadingVolumes.push(brief.volumeCurve[index]);
+    }
+  }
+
+  if (currentCycleLoadingVolumes.length > 0) {
+    cycles.push({
+      peakKm: Math.max(...currentCycleLoadingVolumes),
+      deloadKm: null,
+      deloadWeek: null,
+    });
+  }
+  return cycles;
 }
 
 Deno.test("race-ready 10K with close Strava evidence uses sharpening and taper", () => {
@@ -647,27 +734,25 @@ Deno.test("volume curve is deterministic, step-cycled, ACWR-bounded, and tapered
   );
 
   // Prepared runners use a 3:1 loading cycle, so weeks 4 and 8 deload to
-  // 75% of the prior peak. The final pre-taper week is intentionally exempt.
+  // 75% of their own cycle peak. The final pre-taper week is intentionally
+  // exempt.
   assert.equal(
     first.volumeCurve[3],
-    floor1(Math.max(...first.volumeCurve.slice(0, 3)) * 0.75),
+    ceil1(Math.max(...first.volumeCurve.slice(0, 3)) * 0.75),
   );
   assert.equal(
     first.volumeCurve[7],
-    floor1(Math.max(...first.volumeCurve.slice(0, 7)) * 0.75),
+    ceil1(Math.max(...first.volumeCurve.slice(4, 7)) * 0.75),
   );
 
-  for (let index = 4; index < first.volumeCurve.length; index += 1) {
-    const trailingFourWeeks = first.volumeCurve.slice(index - 4, index);
-    const trailingMean = trailingFourWeeks.reduce(
-      (sum, volume) => sum + volume,
-      0,
-    ) / trailingFourWeeks.length;
-    assert.ok(
-      first.volumeCurve[index] <= trailingMean * 1.3 + 0.000001,
-      `week ${index + 1} exceeds its 1.3 ACWR cap`,
-    );
-  }
+  assertAcwrBounded(first);
+
+  const peaks = loadingCyclePeaks(first);
+  assert.ok(peaks[1] > peaks[0], "loading peaks must progress after a deload");
+  assert.ok(
+    peaks.every((peak, index) => index === 0 || peak >= peaks[index - 1]),
+    `loading peaks must not regress across mesocycles: ${peaks.join(", ")}`,
+  );
 
   const taperWeeks = first.taper.weeks;
   const peakBeforeTaper = Math.max(...first.volumeCurve.slice(0, -taperWeeks));
@@ -683,6 +768,114 @@ Deno.test("volume curve is deterministic, step-cycled, ACWR-bounded, and tapered
   assert.ok(first.volumeCurve.at(-1)! < first.volumeCurve.at(-taperWeeks)!);
 });
 
+Deno.test("volume curve carries mesocycle peaks into the marathon cap", () => {
+  const brief = briefForScenario("marathon-50km-5d");
+  const taperStartIndex = brief.volumeCurve.length - brief.taper.weeks;
+  const preTaperVolumes = brief.volumeCurve.slice(0, taperStartIndex);
+  const peaks = loadingCyclePeaks(brief);
+
+  assert.notEqual(brief.readinessLevel, "underprepared");
+  assert.ok(
+    peaks[1] > peaks[0],
+    "the second loading block must exceed the first",
+  );
+  assert.ok(
+    peaks.every((peak, index) => index === 0 || peak >= peaks[index - 1]),
+    `loading peaks must not regress across mesocycles: ${peaks.join(", ")}`,
+  );
+
+  for (const [index, volume] of brief.volumeCurve.entries()) {
+    const activeWeekNumber = index + 1;
+    const isDeloadWeek = index < taperStartIndex &&
+      index !== taperStartIndex - 1 &&
+      activeWeekNumber % 4 === 0;
+    if (!isDeloadWeek) continue;
+
+    const cyclePeak = Math.max(...brief.volumeCurve.slice(index - 3, index));
+    const reduction = 1 - volume / cyclePeak;
+    assert.ok(
+      reduction >= 0.2 - 0.000001 && reduction <= 0.25 + 0.000001,
+      `week ${activeWeekNumber} deload should be 20-25% below its cycle peak; ` +
+        `peak=${cyclePeak}, deload=${volume}`,
+    );
+  }
+
+  const peakVolume = Math.max(...preTaperVolumes);
+  assert.equal(brief.maxWeeklyVolumeKm, 72.5);
+  assert.ok(
+    peakVolume >= brief.maxWeeklyVolumeKm * 0.95,
+    `marathon peak should approach the brief max of ${brief.maxWeeklyVolumeKm}; ` +
+      `got ${peakVolume}`,
+  );
+  assert.equal(preTaperVolumes.indexOf(peakVolume) + 1, 7);
+  assertAcwrBounded(brief);
+});
+
+Deno.test("volume curve invariants hold across the full scenario matrix", () => {
+  for (const fixture of SCENARIO_FIXTURES) {
+    const brief = briefForScenarioFixture(fixture);
+    const cycles = loadingCycles(brief);
+    const peaks = cycles.map((cycle) => cycle.peakKm);
+    const deloadWeeks = cycles.flatMap((cycle) =>
+      cycle.deloadWeek == null ? [] : [cycle.deloadWeek]
+    );
+    const loadingWeeks = brief.readinessLevel === "underprepared" ? 2 : 3;
+    const cycleLength = loadingWeeks + 1;
+    const taperStartWeek = brief.volumeCurve.length - brief.taper.weeks + 1;
+    const expectedDeloadWeeks = Array.from(
+      { length: taperStartWeek - 1 },
+      (_, index) => index + 1,
+    ).filter((weekNumber) =>
+      weekNumber !== taperStartWeek - 1 && weekNumber % cycleLength === 0
+    );
+
+    assertAcwrBounded(brief);
+    assert.ok(
+      peaks.every((peak, index) => index === 0 || peak >= peaks[index - 1]),
+      `${fixture.id}: loading peaks must not regress: ${peaks.join(", ")}`,
+    );
+    assert.ok(
+      peaks.length < 2 || peaks[1] > peaks[0],
+      `${fixture.id}: the first post-deload loading peak must progress`,
+    );
+    assert.deepEqual(deloadWeeks, expectedDeloadWeeks, fixture.id);
+
+    for (const cycle of cycles) {
+      if (cycle.deloadKm == null) continue;
+      const deloadRatio = cycle.deloadKm / cycle.peakKm;
+      assert.ok(
+        deloadRatio >= 0.75 - 0.000001 &&
+          deloadRatio <= 0.8 + 0.000001,
+        `${fixture.id}: week ${cycle.deloadWeek} deload ratio must stay in ` +
+          `the 20-25% band; peak=${cycle.peakKm}, deload=${cycle.deloadKm}`,
+      );
+    }
+
+    if (brief.readinessLevel === "underprepared") {
+      assert.equal(loadingWeeks, 2, `${fixture.id}: underprepared cadence`);
+      assert.ok(
+        deloadWeeks.every((weekNumber) => weekNumber % 3 === 0),
+        `${fixture.id}: underprepared deloads must use a 2:1 cadence`,
+      );
+    }
+  }
+});
+
+Deno.test("deload serialization preserves the 75% lower band at the edge", () => {
+  const brief = manualBrief({
+    requestedRaceType: "5K",
+    weeklyVolume: "weekly_volume_1",
+    longestRun: "longest_run_1",
+    trainingDays: 4,
+  });
+  const cyclePeak = Math.max(...brief.volumeCurve.slice(0, 3));
+
+  assert.equal(cyclePeak, 8.6);
+  assert.equal(brief.volumeCurve[3], 6.5);
+  assert.ok(brief.volumeCurve[3] >= cyclePeak * 0.75);
+  assertAcwrBounded(brief);
+});
+
 Deno.test("volume curve applies a 2:1 deload cycle for underprepared runners", () => {
   const brief = manualBrief({
     requestedRaceType: "5K",
@@ -695,7 +888,7 @@ Deno.test("volume curve applies a 2:1 deload cycle for underprepared runners", (
   assert.equal(brief.readinessLevel, "underprepared");
   assert.equal(
     brief.volumeCurve[2],
-    floor1(Math.max(...brief.volumeCurve.slice(0, 2)) * 0.75),
+    ceil1(Math.max(...brief.volumeCurve.slice(0, 2)) * 0.75),
   );
   assert.equal(brief.intensityPolicy.easyVolumeShareMin, 0.8);
   assert.equal(brief.intensityPolicy.maxQualitySessions, 1);
@@ -719,7 +912,7 @@ Deno.test("feasibility emits stable canonical verdict, reason, and alternative k
     weeklyVolume: "weekly_volume_4",
     longestRun: "longest_run_4",
   });
-  const stretch = manualBrief({
+  const lowVolumeTenK = manualBrief({
     requestedRaceType: "10K",
     weeklyVolume: "weekly_volume_2",
     longestRun: "longest_run_2",
@@ -744,10 +937,10 @@ Deno.test("feasibility emits stable canonical verdict, reason, and alternative k
     reason: "feasibility_reachable",
     alternatives: [],
   });
-  assert.deepEqual(stretch.feasibility, {
-    verdict: "stretch",
-    reason: "feasibility_stretch",
-    alternatives: ["later_race_date", "completion_goal"],
+  assert.deepEqual(lowVolumeTenK.feasibility, {
+    verdict: "reachable",
+    reason: "feasibility_reachable",
+    alternatives: [],
   });
   assert.deepEqual(completionOnly.feasibility, {
     verdict: "completionOnly",

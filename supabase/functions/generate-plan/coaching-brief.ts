@@ -1275,7 +1275,8 @@ function volumeCurveFor(input: {
   const cycleLength = loadingWeeksBeforeDeload + 1;
 
   let previousVolumeKm = bootstrapAnchorKm;
-  let priorPeakKm = bootstrapAnchorKm;
+  let cyclePeakKm = bootstrapAnchorKm;
+  let previousWeekWasDeload = false;
   let taperAnchorKm: number | null = null;
 
   for (let weekIndex = 0; weekIndex < totalWeeks; weekIndex += 1) {
@@ -1290,7 +1291,7 @@ function volumeCurveFor(input: {
     let targetVolumeKm: number;
 
     if (isTaperWeek) {
-      taperAnchorKm ??= Math.max(priorPeakKm, previousVolumeKm);
+      taperAnchorKm ??= Math.max(cyclePeakKm, previousVolumeKm);
       const taperWeekNumber = weekIndex - taperStartIndex + 1;
       const steppedReduction = (input.taper.volumeReductionPercent / 100) *
         (taperWeekNumber / taperWeeks);
@@ -1299,7 +1300,9 @@ function volumeCurveFor(input: {
         taperAnchorKm * Math.max(0, 1 - steppedReduction),
       );
     } else if (isDeloadWeek) {
-      targetVolumeKm = priorPeakKm * 0.75;
+      targetVolumeKm = cyclePeakKm * 0.75;
+    } else if (previousWeekWasDeload) {
+      targetVolumeKm = cyclePeakKm * rampFactor;
     } else {
       targetVolumeKm = previousVolumeKm * rampFactor;
     }
@@ -1308,13 +1311,21 @@ function volumeCurveFor(input: {
       targetVolumeKm,
       maxWeeklyVolumeKm,
       trailingVolumes,
+      minimumVolumeKm: isDeloadWeek ? targetVolumeKm : null,
     });
     curve.push(acwrBoundedVolumeKm);
     trailingVolumes.push(acwrBoundedVolumeKm);
     previousVolumeKm = acwrBoundedVolumeKm;
 
-    if (!isTaperWeek && !isDeloadWeek) {
-      priorPeakKm = Math.max(priorPeakKm, acwrBoundedVolumeKm);
+    if (!isTaperWeek) {
+      if (isDeloadWeek) {
+        previousWeekWasDeload = true;
+      } else {
+        cyclePeakKm = previousWeekWasDeload
+          ? acwrBoundedVolumeKm
+          : Math.max(cyclePeakKm, acwrBoundedVolumeKm);
+        previousWeekWasDeload = false;
+      }
     }
   }
 
@@ -1337,10 +1348,12 @@ function acwrBoundedVolumeKmFor(input: {
   targetVolumeKm: number;
   maxWeeklyVolumeKm: number;
   trailingVolumes: number[];
+  minimumVolumeKm?: number | null;
 }): number {
+  const planCap = Math.max(0, input.maxWeeklyVolumeKm);
   const withinPlanCap = Math.min(
     Math.max(0, input.targetVolumeKm),
-    Math.max(0, input.maxWeeklyVolumeKm),
+    planCap,
   );
   const trailingFourWeeks = input.trailingVolumes.slice(-4);
   const trailingMean = trailingFourWeeks.length === 0
@@ -1348,10 +1361,23 @@ function acwrBoundedVolumeKmFor(input: {
     : trailingFourWeeks.reduce((sum, volume) => sum + volume, 0) /
       trailingFourWeeks.length;
   const acwrCap = trailingMean * 1.3;
+  const safeUpperBound = input.minimumVolumeKm != null
+    ? Math.min(planCap, acwrCap)
+    : Math.min(withinPlanCap, acwrCap);
 
-  // Floor rather than round so serialization cannot turn an ACWR-safe value
-  // into a value that is fractionally above the guard.
-  return floor1(Math.min(withinPlanCap, acwrCap));
+  if (input.minimumVolumeKm != null) {
+    // Deloads must retain the lower edge of the 20-25% recovery band after
+    // serialization. If a one-decimal ceiling would exceed ACWR, keep the
+    // exact deload target instead; it remains inside both safety bounds.
+    const serializedMinimum = ceil1(input.minimumVolumeKm);
+    return serializedMinimum <= safeUpperBound
+      ? serializedMinimum
+      : Math.min(safeUpperBound, input.minimumVolumeKm);
+  }
+
+  // Floor non-deload values rather than round so serialization cannot turn an
+  // ACWR-safe value into one that is fractionally above the guard.
+  return floor1(safeUpperBound);
 }
 
 function feasibilityFor(input: {
@@ -1715,4 +1741,8 @@ function round1(value: number): number {
 
 function floor1(value: number): number {
   return Math.floor(value * 10) / 10;
+}
+
+function ceil1(value: number): number {
+  return Math.ceil((value - 1e-9) * 10) / 10;
 }

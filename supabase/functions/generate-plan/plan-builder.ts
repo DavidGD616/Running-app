@@ -1094,7 +1094,10 @@ function plannedLongRunDistanceKm(
 
 function weeklyTargetFor(brief: CoachingBrief, weekNumber: number): number {
   const target = brief.volumeCurve[weekNumber - 1] ?? brief.maxWeeklyVolumeKm;
-  return Math.max(0.5, roundHalf(Math.min(brief.maxWeeklyVolumeKm, target)));
+  return Math.max(
+    0.5,
+    roundDownHalf(Math.min(brief.maxWeeklyVolumeKm, target)),
+  );
 }
 
 /**
@@ -1369,10 +1372,6 @@ function stringAt(
 
 function numberValue(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function roundHalf(value: number): number {
-  return Math.round(value * 2) / 2;
 }
 
 function roundDownHalf(value: number): number {
