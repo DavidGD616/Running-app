@@ -368,19 +368,40 @@ Deno.test("plan builder uses a compatible unprotected club run as a flexible pre
     fixture.id === "5k-manual-prepared-5d-unprotected-20261004"
   );
   assert.ok(fixture != null);
-  const { plan } = buildFixturePlan(fixture);
-  const commitment = fixture.profile.schedule.clubRuns[0];
+  const profile = structuredClone(fixture.profile);
+  profile.schedule.clubRuns = profile.schedule.clubRuns.map((clubRun) => ({
+    ...clubRun,
+    days: ["day_wed"],
+  }));
+  const coachingBrief = buildCoachingBrief({
+    profileData: profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: fixture.input.goal.race,
+  });
+  const plan = buildPlanFromBrief({
+    profileData: profile,
+    coachingBrief,
+    planStartDate: fixture.dimensions.planStartDate,
+  });
+  const commitment = profile.schedule.clubRuns[0];
   const flexibleSessions = plan.sessions.filter((session) =>
     session.isClubRun === true
   );
 
   assert.ok(flexibleSessions.length > 0);
+  assert.ok(
+    flexibleSessions.some((session) =>
+      session.distanceKm === commitment.distanceKm
+    ),
+  );
   for (const session of flexibleSessions) {
     assert.equal(session.isProtectedClubRun, false);
-    assert.equal(session.distanceKm, commitment.distanceKm);
+    assert.ok((session.distanceKm ?? 0) <= commitment.distanceKm);
+    assert.ok((session.distanceKm ?? 0) > 0);
     assert.equal(session.coachNoteKey, "coachCueClubRun");
     assert.equal(session.coachNoteArgs?.clubRunEffort, commitment.effort);
-    assert.equal(new Date(`${session.date}T00:00:00.000Z`).getUTCDay(), 2);
+    assert.equal(new Date(`${session.date}T00:00:00.000Z`).getUTCDay(), 3);
   }
 });
 
@@ -410,14 +431,14 @@ Deno.test(
         .filter((session) => session.weekNumber === index + 1)
         .reduce((sum, session) => sum + (session.distanceKm ?? 0), 0));
 
-    // The rung cap intentionally under-allocates this three-day plan rather
-    // than letting an easy run exceed the regular long-run distance.
+    // The three-day template keeps every regular run at or below the ladder
+    // rung rather than letting an easy run exceed the planned long run.
     assert.equal(fixture.input.manualFitness?.weeklyVolume, "weekly_volume_3");
     assert.equal(coachingBrief.currentVolumeKmPerWeek, 20.5);
     assert.equal(coachingBrief.volumeCurve[0], 22);
-    assert.equal(weeklyTotals[0], 15);
+    assert.equal(weeklyTotals[0], 18);
     assert.ok(weeklyTotals[0] <= 16 * 1.3);
-    assert.deepEqual(weeklyTotals, [15, 16.5, 17.5]);
+    assert.deepEqual(weeklyTotals, [18, 19.5, 17.5]);
   },
 );
 

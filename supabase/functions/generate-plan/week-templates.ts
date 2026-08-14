@@ -99,8 +99,8 @@ const readinessFallbackOrder: Record<
   readonly TemplateReadinessLevel[]
 > = {
   raceReady: ["raceReady", "prepared", "developing", "underprepared"],
-  prepared: ["prepared", "developing", "underprepared"],
-  developing: ["developing", "underprepared"],
+  prepared: ["prepared", "raceReady", "developing", "underprepared"],
+  developing: ["developing", "prepared", "raceReady", "underprepared"],
   underprepared: ["underprepared"],
   unsupported: ["unsupported", "underprepared"],
 };
@@ -282,24 +282,38 @@ function normalizedRunDays(runDays: number): TemplateRunDays {
   return Math.max(1, Math.min(7, Math.round(runDays))) as TemplateRunDays;
 }
 
+type TemplateCandidate = {
+  template: SparseTemplate;
+  readinessPosition: number;
+};
+
 function bestRunDayMatch(
-  candidates: readonly SparseTemplate[],
+  candidates: readonly TemplateCandidate[],
   requestedRunDays: number,
 ): SparseTemplate {
   return [...candidates].sort((left, right) => {
-    const leftDistance = Math.abs(left.runDays - requestedRunDays);
-    const rightDistance = Math.abs(right.runDays - requestedRunDays);
+    const leftDistance = Math.abs(
+      left.template.runDays - requestedRunDays,
+    );
+    const rightDistance = Math.abs(
+      right.template.runDays - requestedRunDays,
+    );
     if (leftDistance !== rightDistance) return leftDistance - rightDistance;
 
+    if (left.readinessPosition !== right.readinessPosition) {
+      return left.readinessPosition - right.readinessPosition;
+    }
+
     // A lower volume pattern is the deterministic, conservative tie-breaker.
-    return left.runDays - right.runDays;
-  })[0];
+    return left.template.runDays - right.template.runDays;
+  })[0].template;
 }
 
 /**
- * Selects a seven-day schedule skeleton. It first looks through a fixed
- * readiness fallback chain, then picks the nearest available run-day count.
- * No randomization or mutable catalog state is involved.
+ * Selects a seven-day schedule skeleton. It first finds the nearest available
+ * run-day count across the fixed readiness fallback chain, then prefers the
+ * closest readiness tier. No randomization or mutable catalog state is
+ * involved.
  */
 export function selectWeekTemplate(
   input: WeekTemplateInput,
@@ -309,13 +323,14 @@ export function selectWeekTemplate(
     candidate.raceType === input.raceType && candidate.phase === input.phase
   );
 
-  for (const readinessLevel of readinessFallbackOrder[input.readinessLevel]) {
-    const readinessCandidates = sameRaceAndPhase.filter((candidate) =>
-      candidate.readinessLevel === readinessLevel
-    );
-    if (readinessCandidates.length === 0) continue;
-
-    const matched = bestRunDayMatch(readinessCandidates, requestedRunDays);
+  const candidates = readinessFallbackOrder[input.readinessLevel].flatMap(
+    (readinessLevel, readinessPosition) =>
+      sameRaceAndPhase
+        .filter((candidate) => candidate.readinessLevel === readinessLevel)
+        .map((template) => ({ template, readinessPosition })),
+  );
+  if (candidates.length > 0) {
+    const matched = bestRunDayMatch(candidates, requestedRunDays);
     return {
       slots: matched.slots.map((slot) => ({ ...slot })),
       matchedRaceType: matched.raceType,

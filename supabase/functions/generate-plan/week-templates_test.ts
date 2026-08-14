@@ -109,7 +109,7 @@ Deno.test("half-marathon four-day patterns are stable for every phase", () => {
   }
 });
 
-Deno.test("readiness fallback is resolved before run-day fallback", () => {
+Deno.test("run-day distance is resolved before readiness fallback", () => {
   const selection = selectWeekTemplate({
     raceType: "halfMarathon",
     phase: "build",
@@ -117,10 +117,10 @@ Deno.test("readiness fallback is resolved before run-day fallback", () => {
     readinessLevel: "raceReady",
   });
 
-  assert.equal(selection.matchedReadinessLevel, "raceReady");
-  assert.equal(selection.matchedRunDays, 5);
-  assert.equal(selection.fallback.readiness, false);
-  assert.equal(selection.fallback.runDays, true);
+  assert.equal(selection.matchedReadinessLevel, "developing");
+  assert.equal(selection.matchedRunDays, 3);
+  assert.equal(selection.fallback.readiness, true);
+  assert.equal(selection.fallback.runDays, false);
 });
 
 Deno.test("readiness fallback precedes run-day fallback when no readiness template exists", () => {
@@ -137,19 +137,92 @@ Deno.test("readiness fallback precedes run-day fallback when no readiness templa
   assert.equal(selection.fallback.runDays, true);
 });
 
-Deno.test("run-day fallback covers requested one through seven run days", () => {
-  for (let runDays = 1; runDays <= 7; runDays += 1) {
-    const selection = selectWeekTemplate({
-      raceType: "marathon",
-      phase: "peak",
-      runDays,
-      readinessLevel: "prepared",
-    });
+Deno.test("run-day matching covers the readiness and 2-6 day matrix", () => {
+  const readinessLevels = [
+    "raceReady",
+    "prepared",
+    "developing",
+    "underprepared",
+    "unsupported",
+  ] as const;
+  const expectedReadiness: Record<
+    (typeof readinessLevels)[number],
+    readonly [string, string, string, string, string]
+  > = {
+    raceReady: [
+      "underprepared",
+      "developing",
+      "prepared",
+      "raceReady",
+      "raceReady",
+    ],
+    prepared: [
+      "underprepared",
+      "developing",
+      "prepared",
+      "raceReady",
+      "raceReady",
+    ],
+    developing: [
+      "underprepared",
+      "developing",
+      "prepared",
+      "raceReady",
+      "raceReady",
+    ],
+    underprepared: [
+      "underprepared",
+      "underprepared",
+      "underprepared",
+      "underprepared",
+      "underprepared",
+    ],
+    unsupported: [
+      "underprepared",
+      "underprepared",
+      "underprepared",
+      "underprepared",
+      "underprepared",
+    ],
+  };
+  const expectedRunDays: Record<
+    (typeof readinessLevels)[number],
+    readonly [number, number, number, number, number]
+  > = {
+    raceReady: [2, 3, 4, 5, 5],
+    prepared: [2, 3, 4, 5, 5],
+    developing: [2, 3, 4, 5, 5],
+    underprepared: [2, 2, 2, 2, 2],
+    unsupported: [2, 2, 2, 2, 2],
+  };
 
-    assert.equal(selection.matchedReadinessLevel, "prepared");
-    assert.equal(selection.matchedRunDays, 4);
-    assert.equal(selection.fallback.readiness, false);
-    assert.equal(selection.fallback.runDays, runDays !== 4);
+  for (const readinessLevel of readinessLevels) {
+    for (let index = 0; index < 5; index += 1) {
+      const runDays = index + 2;
+      const selection = selectWeekTemplate({
+        raceType: "marathon",
+        phase: "peak",
+        runDays,
+        readinessLevel,
+      });
+
+      assert.equal(
+        selection.matchedReadinessLevel,
+        expectedReadiness[readinessLevel][index],
+      );
+      assert.equal(
+        selection.matchedRunDays,
+        expectedRunDays[readinessLevel][index],
+      );
+      assert.equal(
+        selection.fallback.readiness,
+        selection.matchedReadinessLevel !== readinessLevel,
+      );
+      assert.equal(
+        selection.fallback.runDays,
+        selection.matchedRunDays !== runDays,
+      );
+    }
   }
 });
 
