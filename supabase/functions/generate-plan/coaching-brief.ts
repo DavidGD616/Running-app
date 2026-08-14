@@ -1232,7 +1232,9 @@ function maxWeeklyVolumeFor(input: {
     ? 1 + Math.min(0.25, input.planLengthWeeks * 0.06)
     : input.planLengthWeeks <= 3
     ? 1.1
-    : 1 + Math.min(0.45, input.planLengthWeeks * 0.05);
+    : input.planLengthWeeks <= 6
+    ? 1 + Math.min(0.45, input.planLengthWeeks * 0.05)
+    : 1 + Math.min(1.0, input.planLengthWeeks * 0.06);
   const cap = input.readinessLevel === "underprepared"
     ? Math.min(baseline.maxVolume, baseline.preparedVolume * 1.05)
     : baseline.maxVolume;

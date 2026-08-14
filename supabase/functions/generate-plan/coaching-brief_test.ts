@@ -34,6 +34,56 @@ function manualBrief({
   });
 }
 
+function stravaGrowthBrief({
+  requestedRaceType,
+  planLengthWeeks,
+  weeklyVolumeKm,
+  runsPerWeek,
+  longRunKm,
+}: {
+  requestedRaceType: string;
+  planLengthWeeks: number;
+  weeklyVolumeKm: number;
+  runsPerWeek: number;
+  longRunKm: number;
+}) {
+  const startDate = new Date("2026-06-01T00:00:00Z");
+  const raceDate = new Date(
+    Date.UTC(2026, 5, 1 + planLengthWeeks * 7),
+  );
+
+  return buildCoachingBrief({
+    startDate,
+    raceDate,
+    requestedRaceType,
+    profileData: {
+      goal: { race: requestedRaceType },
+      schedule: { trainingDays: runsPerWeek },
+      stravaCoachingProfile: {
+        hasUsableRunHistory: true,
+        hasPaceEvidence: true,
+        currentBase: [
+          {
+            metric: "current_base_median_weekly_km",
+            value: weeklyVolumeKm,
+            unit: "km_per_week",
+          },
+          {
+            metric: "current_base_median_runs_per_week",
+            value: runsPerWeek,
+            unit: "runs_per_week",
+          },
+          {
+            metric: "current_base_typical_long_run_km",
+            value: longRunKm,
+            unit: "km",
+          },
+        ],
+      },
+    },
+  });
+}
+
 function floor1(value: number): number {
   return Math.floor(value * 10) / 10;
 }
@@ -801,14 +851,166 @@ Deno.test("volume curve carries mesocycle peaks into the marathon cap", () => {
   }
 
   const peakVolume = Math.max(...preTaperVolumes);
-  assert.equal(brief.maxWeeklyVolumeKm, 72.5);
+  assert.equal(brief.maxWeeklyVolumeKm, 96);
   assert.ok(
     peakVolume >= brief.maxWeeklyVolumeKm * 0.95,
     `marathon peak should approach the brief max of ${brief.maxWeeklyVolumeKm}; ` +
       `got ${peakVolume}`,
   );
-  assert.equal(preTaperVolumes.indexOf(peakVolume) + 1, 7);
+  assert.equal(preTaperVolumes.indexOf(peakVolume) + 1, 13);
   assertAcwrBounded(brief);
+});
+
+Deno.test("long-plan growth ceiling follows readiness and preserves ACWR safety", () => {
+  const growthTable = [
+    {
+      readinessLevel: "raceReady",
+      weeklyVolumeKm: 58,
+      runsPerWeek: 4,
+      longRunKm: 26,
+      rows: [[4, 69.6], [8, 85.8], [12, 96], [18, 96]],
+    },
+    {
+      readinessLevel: "prepared",
+      weeklyVolumeKm: 38,
+      runsPerWeek: 4,
+      longRunKm: 20,
+      rows: [[4, 45.6], [8, 56.2], [12, 65.4], [18, 76]],
+    },
+    {
+      readinessLevel: "developing",
+      weeklyVolumeKm: 20,
+      runsPerWeek: 3,
+      longRunKm: 10,
+      rows: [[8, 29.6], [12, 34.4], [18, 40]],
+    },
+    {
+      readinessLevel: "underprepared",
+      weeklyVolumeKm: 20,
+      runsPerWeek: 2,
+      longRunKm: 8,
+      rows: [[4, 24.8], [8, 25], [12, 25], [18, 25]],
+    },
+  ] as const;
+
+  for (const tier of growthTable) {
+    for (const [planLengthWeeks, expectedMax] of tier.rows) {
+      const brief = stravaGrowthBrief({
+        requestedRaceType: "marathon",
+        planLengthWeeks,
+        weeklyVolumeKm: tier.weeklyVolumeKm,
+        runsPerWeek: tier.runsPerWeek,
+        longRunKm: tier.longRunKm,
+      });
+
+      assert.equal(
+        brief.readinessLevel,
+        tier.readinessLevel,
+        `${tier.readinessLevel} ${planLengthWeeks}-week row must keep its tier`,
+      );
+      assert.equal(
+        brief.maxWeeklyVolumeKm,
+        expectedMax,
+        `${tier.readinessLevel} ${planLengthWeeks}-week growth row`,
+      );
+      assert.ok(
+        brief.volumeCurve.every((volume) => volume <= brief.maxWeeklyVolumeKm),
+        `${tier.readinessLevel} ${planLengthWeeks}-week curve must respect ` +
+          "the absolute ceiling",
+      );
+      assertAcwrBounded(brief);
+    }
+  }
+
+  const lowVolumeMarathon = stravaGrowthBrief({
+    requestedRaceType: "marathon",
+    planLengthWeeks: 18,
+    weeklyVolumeKm: 20,
+    runsPerWeek: 3,
+    longRunKm: 10,
+  });
+  const preTaperPeak = Math.max(
+    ...lowVolumeMarathon.volumeCurve.slice(0, -lowVolumeMarathon.taper.weeks),
+  );
+  assert.equal(lowVolumeMarathon.maxWeeklyVolumeKm, 40);
+  assert.ok(
+    preTaperPeak >= 39.5,
+    `20 km/week marathon should reach about 40 km, got ${preTaperPeak}`,
+  );
+});
+
+Deno.test("short non-underprepared plans retain their legacy growth factors", () => {
+  const expected = [
+    [1, 63.8],
+    [3, 63.8],
+    [4, 69.6],
+    [6, 75.4],
+  ] as const;
+
+  for (const [planLengthWeeks, expectedMax] of expected) {
+    const brief = stravaGrowthBrief({
+      requestedRaceType: "marathon",
+      planLengthWeeks,
+      weeklyVolumeKm: 58,
+      runsPerWeek: 4,
+      longRunKm: 26,
+    });
+
+    assert.equal(brief.readinessLevel, "raceReady");
+    assert.equal(
+      brief.maxWeeklyVolumeKm,
+      expectedMax,
+      `${planLengthWeeks}-week non-underprepared plan changed unexpectedly`,
+    );
+  }
+});
+
+Deno.test("per-race absolute max volume caps still bind", () => {
+  const cases = [
+    {
+      requestedRaceType: "5K",
+      planLengthWeeks: 8,
+      weeklyVolumeKm: 30,
+      runsPerWeek: 3,
+      longRunKm: 6,
+      expectedMax: 42,
+    },
+    {
+      requestedRaceType: "10K",
+      planLengthWeeks: 10,
+      weeklyVolumeKm: 40,
+      runsPerWeek: 3,
+      longRunKm: 10,
+      expectedMax: 58,
+    },
+    {
+      requestedRaceType: "half_marathon",
+      planLengthWeeks: 14,
+      weeklyVolumeKm: 50,
+      runsPerWeek: 4,
+      longRunKm: 18,
+      expectedMax: 76,
+    },
+    {
+      requestedRaceType: "marathon",
+      planLengthWeeks: 18,
+      weeklyVolumeKm: 50,
+      runsPerWeek: 4,
+      longRunKm: 26,
+      expectedMax: 96,
+    },
+  ] as const;
+
+  for (const testCase of cases) {
+    const brief = stravaGrowthBrief(testCase);
+    assert.notEqual(brief.readinessLevel, "underprepared");
+    assert.equal(
+      brief.maxWeeklyVolumeKm,
+      testCase.expectedMax,
+      `${testCase.requestedRaceType} absolute max volume cap`,
+    );
+    assertAcwrBounded(brief);
+  }
 });
 
 Deno.test("volume curve invariants hold across the full scenario matrix", () => {
