@@ -442,6 +442,34 @@ Deno.test(
   },
 );
 
+Deno.test("sparse-template filler runs keep recovery distance from the long run", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+    candidate.id === "5k-strava-underprepared-5d-unprotected-20261227"
+  );
+  assert.ok(fixture != null);
+
+  const { plan } = buildFixturePlan(fixture);
+  const weekOneRunningDates = plan.sessions
+    .filter((session) => session.weekNumber === 1 && session.distanceKm != null)
+    .map((session) => session.date);
+
+  assert.deepEqual(weekOneRunningDates, [
+    "2026-12-28",
+    "2026-12-29",
+    "2026-12-30",
+    "2026-12-31",
+    "2027-01-03",
+  ]);
+  assert.equal(
+    plan.sessions.some((session) =>
+      session.weekNumber === 1 &&
+      session.date === "2027-01-02" &&
+      session.distanceKm != null
+    ),
+    false,
+  );
+});
+
 Deno.test("a matching protected club run becomes the long run instead of adding one", () => {
   const fixture = GOLDEN_PLAN_FIXTURES[0];
   const profile = structuredClone(fixture.profile);

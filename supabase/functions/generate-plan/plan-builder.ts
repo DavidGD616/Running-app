@@ -428,6 +428,7 @@ function buildWeek(input: {
     phase,
     policyAllowedTypes: new Set(policy.allowedTypes),
     occupiedDates,
+    stressDates,
     weekDays,
   });
 
@@ -532,6 +533,7 @@ function selectRegularSlots(input: {
   phase: CanonicalPhase;
   policyAllowedTypes: ReadonlySet<string>;
   occupiedDates: ReadonlySet<string>;
+  stressDates: ReadonlySet<string>;
   weekDays: readonly CalendarDay[];
 }): PlannedSlot[] {
   const desired = Math.max(0, input.targetRegularRunDays);
@@ -553,7 +555,23 @@ function selectRegularSlots(input: {
   const freeDays = input.weekDays.filter((day) =>
     !input.occupiedDates.has(day.date) &&
     !selected.some((slot) => slot.dayIndex === day.dayIndex)
-  );
+  ).sort((left, right) => {
+    const leftDistance = distanceFromNearestStressDay(
+      left.dayIndex,
+      selected,
+      input.templateSlots,
+      input.stressDates,
+      input.weekDays,
+    );
+    const rightDistance = distanceFromNearestStressDay(
+      right.dayIndex,
+      selected,
+      input.templateSlots,
+      input.stressDates,
+      input.weekDays,
+    );
+    return rightDistance - leftDistance || left.dayIndex - right.dayIndex;
+  });
   for (const day of freeDays) {
     if (selected.length >= desired) break;
     selected.push({
@@ -564,6 +582,32 @@ function selectRegularSlots(input: {
   }
 
   return selected;
+}
+
+function distanceFromNearestStressDay(
+  dayIndex: number,
+  selected: readonly PlannedSlot[],
+  templateSlots: readonly WeekSlotTemplate[],
+  stressDates: ReadonlySet<string>,
+  weekDays: readonly CalendarDay[],
+): number {
+  const stressDayIndices = [
+    ...selected
+      .filter((slot) => slot.originalKind === "quality")
+      .map((slot) => slot.dayIndex),
+    ...templateSlots
+      .filter((slot) => slot.kind === "longRun")
+      .map((slot) => slot.day - 1),
+    ...weekDays
+      .filter((day) => stressDates.has(day.date))
+      .map((day) => day.dayIndex),
+  ];
+  if (stressDayIndices.length === 0) return Number.POSITIVE_INFINITY;
+  return Math.min(
+    ...stressDayIndices.map((stressDayIndex) =>
+      Math.abs(dayIndex - stressDayIndex)
+    ),
+  );
 }
 
 function plannedSlotForTemplate(
