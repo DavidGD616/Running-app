@@ -3948,6 +3948,7 @@ export type ScheduleValidationViolation = {
     | "session_before_plan_start"
     | "session_id_date_mismatch"
     | "long_run_not_on_preferred_day"
+    | "long_run_not_longest_in_week"
     | "session_after_race_date"
     | "stressful_session_before_race"
     | "missing_plan_week"
@@ -4477,6 +4478,40 @@ export function validateGeneratedSchedule(
           message: `Long run is not on preferred day ${preferredLongRunDay}.`,
         });
       }
+    }
+  }
+
+  for (
+    const weekNumber of new Set(sorted.map((session) => session.weekNumber))
+  ) {
+    const weekSessions = sorted.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const longRun = weekSessions.find((session) =>
+      session.type === "longRun" &&
+      session.distanceKm != null &&
+      !isProtectedClubCommitment(session)
+    );
+    if (longRun?.distanceKm == null) continue;
+
+    for (const session of weekSessions) {
+      if (
+        session.type === "longRun" ||
+        session.distanceKm == null ||
+        isProtectedClubCommitment(session) ||
+        isGoalRaceSession(session, profileData)
+      ) {
+        continue;
+      }
+      if (session.distanceKm <= longRun.distanceKm) continue;
+
+      violations.push({
+        rule: "long_run_not_longest_in_week",
+        sessionId: session.id,
+        date: session.date,
+        message:
+          `${session.type} is ${session.distanceKm} km, longer than the week's long run at ${longRun.distanceKm} km.`,
+      });
     }
   }
 

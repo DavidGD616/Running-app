@@ -4196,6 +4196,61 @@ Deno.test(
 );
 
 Deno.test(
+  "validateGeneratedSchedule requires the long run to be the longest regular run in its week",
+  () => {
+    const safeViolations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-2026-06-16-easyRun",
+          date: "2026-06-16",
+          weekNumber: 1,
+          type: "easyRun",
+          distanceKm: 6,
+        }),
+        session({
+          id: "w1-2026-06-20-longRun",
+          date: "2026-06-20",
+          weekNumber: 1,
+          type: "longRun",
+          distanceKm: 10,
+        }),
+      ],
+      profile({ race: "race_10k" }),
+    );
+    assert.ok(
+      !safeViolations.some((item) =>
+        item.rule === "long_run_not_longest_in_week"
+      ),
+    );
+
+    const violations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-2026-06-16-easyRun",
+          date: "2026-06-16",
+          weekNumber: 1,
+          type: "easyRun",
+          distanceKm: 11,
+        }),
+        session({
+          id: "w1-2026-06-20-longRun",
+          date: "2026-06-20",
+          weekNumber: 1,
+          type: "longRun",
+          distanceKm: 10,
+        }),
+      ],
+      profile({ race: "race_10k" }),
+    );
+    const violation = violations.find((item) =>
+      item.rule === "long_run_not_longest_in_week"
+    );
+    assert.ok(violation != null);
+    assert.equal(violation?.sessionId, "w1-2026-06-16-easyRun");
+  },
+);
+
+Deno.test(
   "production rule pipeline uses two-flag protected club contract in long-run placement",
   () => {
     const profileData = profile({
