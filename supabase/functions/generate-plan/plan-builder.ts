@@ -6,10 +6,11 @@
  * data and a CoachingBrief, so identical inputs always produce identical
  * sessions, targets, and localized-copy keys.
  */
-import type {
-  CoachingBrief,
-  ReadinessLevel,
-  StandardRaceType,
+import {
+  type CoachingBrief,
+  longRunHistorySeedKmFor,
+  type ReadinessLevel,
+  type StandardRaceType,
 } from "./coaching-brief.ts";
 import {
   type ClubRunAnchor,
@@ -29,6 +30,12 @@ import {
   type WorkoutTargetZone,
 } from "./fitness-model.ts";
 import {
+  longRunCeilingForWeek,
+  longRunCurveFor,
+  type LongRunCurveInput,
+  longRunPeakWindowPolicyFor,
+} from "./long-run-plan.ts";
+import {
   phaseForWeekFromCoachingBrief,
   workoutPolicyForPhase,
 } from "./plan-rules.ts";
@@ -38,6 +45,7 @@ import {
 } from "./race-guidance-builder.ts";
 import {
   buildSessionParameters,
+  estimatedPaceSecPerKm,
   isQualitySessionType,
   qualityVolumeKmForSession,
   type SessionParameterFields,
@@ -176,6 +184,44 @@ export function buildPlanFromBrief(
     input.coachingBrief,
     input.profileData,
   );
+  const longRunPaceSecPerKm = estimatedPaceSecPerKm(
+    { raceType, targetSource: fitness },
+    "longRun",
+  );
+  const longRunCurveInput: LongRunCurveInput = {
+    raceType,
+    planLengthWeeks: totalWeeks,
+    recentLongRunKm: longRunHistorySeedKmFor(
+      input.profileData,
+      input.coachingBrief.recentLongRunKm,
+    ),
+    volumeCurve: volumeTargets,
+    phaseForWeek: (weekNumber, planLengthWeeks) =>
+      canonicalPhaseForWeek(
+        weekNumber,
+        planLengthWeeks,
+        input.profileData,
+        input.coachingBrief,
+      ),
+    ceilingForWeek: ({
+      raceType: callbackRaceType,
+      weeklyTargetKm,
+      phase,
+    }) =>
+      longRunCeilingForWeek({
+        raceType: callbackRaceType,
+        weeklyTargetKm: Math.max(0.5, weeklyTargetKm),
+        phase,
+        longRunShareMax: input.coachingBrief.longRunShareMax,
+        paceSecPerKm: longRunPaceSecPerKm,
+        evidenceCeilingKm: input.coachingBrief.longRunCeilingKm,
+      }),
+  };
+  const peakWindowPolicy = longRunPeakWindowPolicyFor(longRunCurveInput);
+  const longRunCurve = longRunCurveFor({
+    ...longRunCurveInput,
+    enforcePeakWindow: peakWindowPolicy.enforcePeakWindow,
+  });
   const clubRuns = parseClubRunAnchors(input.profileData);
   const protectedAnchors = expandProtectedClubRunAnchors(
     clubRuns,
@@ -202,6 +248,7 @@ export function buildPlanFromBrief(
       input.coachingBrief,
       weekNumber,
     );
+    const longRunDistanceKm = longRunCurve[weekOffset] ?? 0;
     const anchors = protectedAnchors.filter((anchor) =>
       anchor.weekNumber === weekNumber &&
       scheduledWeekDays.some((day) => day.date === anchor.date)
@@ -212,6 +259,7 @@ export function buildPlanFromBrief(
       weekDays: scheduledWeekDays,
       phase,
       weeklyTargetKm,
+      longRunDistanceKm,
       raceType,
       profileData: input.profileData,
       coachingBrief: input.coachingBrief,
@@ -248,6 +296,7 @@ function buildWeek(input: {
   weekDays: CalendarDay[];
   phase: CanonicalPhase;
   weeklyTargetKm: number;
+  longRunDistanceKm: number;
   raceType: StandardRaceType;
   profileData: Record<string, unknown>;
   coachingBrief: CoachingBrief;
@@ -261,6 +310,7 @@ function buildWeek(input: {
     weekDays,
     phase,
     weeklyTargetKm,
+    longRunDistanceKm,
     raceType,
     profileData: _profileData,
     coachingBrief,
@@ -293,11 +343,6 @@ function buildWeek(input: {
     raceKeyFor(raceType),
     experienceForReadiness(coachingBrief.readinessLevel),
   );
-  const requestedLongRunKm = plannedLongRunDistanceKm(
-    weeklyTargetKm,
-    coachingBrief,
-    phase,
-  );
   const weekCalendar = weekDays.map((day) => ({
     date: day.date,
     dayKey: day.dayKey,
@@ -314,7 +359,7 @@ function buildWeek(input: {
   const longMerge = selectLongRunClubRunMerge(anchors, {
     weekNumber,
     preferredLongRunDay: facts.longRunDay,
-    longRunDistanceKm: requestedLongRunKm,
+    longRunDistanceKm,
     toleranceKm: 1,
     legStrengthDays: [...facts.legStrengthDays],
     raceDate: facts.raceDate,
@@ -364,7 +409,8 @@ function buildWeek(input: {
   // schedule violation. Protected club anchors remain the explicit exception.
   const preferredLongRunIsInRaceQuietWindow = weekDays.some((day) =>
     day.dayKey === facts.longRunDay &&
-    isWithinRaceSafetyWindow(day.date, facts.raceDate, raceType)
+    (day.date === facts.raceDate ||
+      isWithinRaceSafetyWindow(day.date, facts.raceDate, raceType))
   );
   const shouldPlaceLong = canAddRegularSessions && longMerge == null &&
     targetRegularRunDays > 0 && longAllowed;
@@ -444,7 +490,7 @@ function buildWeek(input: {
     plans: regularPlans,
     weeklyTargetKm,
     reservedClubKm,
-    plannedLongRunKm: requestedLongRunKm,
+    longRunDistanceKm,
     weekNumber,
     phase,
     raceType,
@@ -564,7 +610,7 @@ function allocateRegularSessions(input: {
   weekNumber: number;
   weeklyTargetKm: number;
   reservedClubKm: number;
-  plannedLongRunKm: number;
+  longRunDistanceKm: number;
   phase: CanonicalPhase;
   raceType: StandardRaceType;
   fitness: FitnessModel;
@@ -580,10 +626,9 @@ function allocateRegularSessions(input: {
   const longPlan = input.plans.find((plan) => plan.isLongRun);
 
   if (longPlan != null && remainingKm >= 0.5) {
-    const allocatedDistanceKm = Math.min(
-      longPlan.clubRun?.preferredDistanceKm ?? input.plannedLongRunKm,
-      remainingKm,
-    );
+    // An unprotected preference must not replace the ladder rung when it is
+    // offered on the preferred long-run day.
+    const allocatedDistanceKm = Math.min(input.longRunDistanceKm, remainingKm);
     const session = createRegularSession({
       plan: longPlan,
       allocatedDistanceKm,
@@ -602,6 +647,11 @@ function allocateRegularSessions(input: {
     }
   }
 
+  // A rung cap can leave safe volume unallocated; that is preferable to
+  // making a regular non-long run longer than the planned long run.
+  const nonLongDistanceCapKm = longPlan == null
+    ? Number.POSITIVE_INFINITY
+    : input.longRunDistanceKm;
   for (let index = 0; index < nonLong.length; index += 1) {
     const plan = nonLong[index];
     const plansRemaining = nonLong.length - index;
@@ -611,9 +661,14 @@ function allocateRegularSessions(input: {
       input.weeklyTargetKm * 0.16,
       remainingKm,
     );
-    const allocatedDistanceKm = plan.clubRun == null
+    const requestedDistanceKm = plan.clubRun == null
       ? isQuality ? qualityAllocation : remainingKm / plansRemaining
       : Math.min(plan.clubRun.preferredDistanceKm, remainingKm);
+    const allocatedDistanceKm = Math.min(
+      requestedDistanceKm,
+      remainingKm,
+      nonLongDistanceCapKm,
+    );
     const session = createRegularSession({
       plan,
       allocatedDistanceKm,
@@ -883,6 +938,7 @@ function applyFlexibleClubPreferences(input: {
   const preferences = input.clubRuns.filter((club) => !club.isProtected);
   for (const preference of preferences) {
     const compatiblePlan = input.plans.find((plan) =>
+      !plan.isLongRun &&
       plan.clubRun == null &&
       preference.days.includes(plan.dayKey) &&
       plan.date !== input.raceDate &&
@@ -1074,21 +1130,6 @@ function canonicalPhaseForWeek(
     totalWeeks,
     profileData,
     coachingBrief,
-  );
-}
-
-function plannedLongRunDistanceKm(
-  weeklyTargetKm: number,
-  brief: CoachingBrief,
-  phase: CanonicalPhase,
-): number {
-  const share = phase === "taperRace"
-    ? Math.min(0.2, brief.longRunShareMax)
-    : phase === "specific" || phase === "peak"
-    ? Math.min(0.29, brief.longRunShareMax)
-    : Math.min(0.27, brief.longRunShareMax);
-  return roundDownHalf(
-    Math.min(brief.longRunCeilingKm, weeklyTargetKm * share),
   );
 }
 

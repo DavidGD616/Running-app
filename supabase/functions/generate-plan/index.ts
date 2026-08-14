@@ -193,7 +193,9 @@ Deno.serve(async (req) => {
       ? sanitizedGenerationProfile.fitness.stravaCoachingProfile
       : undefined);
   const candidatePlan = await buildCandidatePlan({
-    generationProfileWithPlanStartDate,
+    // The local deterministic builder needs the same backend-enriched history
+    // that informed the coaching brief, with the resolved start date intact.
+    generationProfileWithPlanStartDate: generationProfileWithBackendEvidence,
     sanitizedGenerationProfile,
     generationStartedAt,
     resolvedPlanStartDate,

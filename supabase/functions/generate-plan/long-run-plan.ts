@@ -43,6 +43,17 @@ export type LongRunCurveInput = {
   volumeCurve: readonly number[];
   phaseForWeek: LongRunPhaseForWeek;
   ceilingForWeek: LongRunCeilingForWeek;
+  /** Integration callers may opt out only after an explicit feasibility check. */
+  enforcePeakWindow?: boolean;
+};
+
+export type LongRunPeakWindowPolicy = {
+  enforcePeakWindow: boolean;
+  maximumWindowCeilingKm: number;
+  reason:
+    | "target_reachable"
+    | "ceiling_below_target"
+    | "ladder_cannot_reach_window";
 };
 
 const DELOAD_VOLUME_RATIO = 0.75;
@@ -78,6 +89,90 @@ export function longRunCeilingForWeek(
   );
 
   return roundDownToHalf(minimumCeiling);
+}
+
+/**
+ * The peak-window invariant is enforceable when the requested window can reach
+ * the race-specific target and the exact ladder can place its loading peak
+ * there. A lower ceiling is an explicit, data-derived low-volume exception;
+ * this is not a blanket production bypass.
+ */
+export function longRunPeakWindowPolicyFor(
+  input: LongRunCurveInput,
+): LongRunPeakWindowPolicy {
+  const target = LONG_RUN_TARGETS[input.raceType];
+  if (target == null) {
+    throw new RangeError(`Unsupported race type: ${input.raceType}.`);
+  }
+  const totalWeeks = finiteIntegerAtLeast(
+    input.planLengthWeeks,
+    "planLengthWeeks",
+  );
+  if (input.volumeCurve.length < totalWeeks) {
+    throw new RangeError(
+      `volumeCurve must contain at least ${totalWeeks} weeks.`,
+    );
+  }
+
+  const peakWindow = peakWindowFor(totalWeeks);
+  const maximumWindowCeilingKm = roundDownToHalf(
+    Math.max(
+      ...Array.from(
+        { length: peakWindow.endIndex - peakWindow.startIndex + 1 },
+        (_, offset) => {
+          const weekNumber = peakWindow.startIndex + offset + 1;
+          const phase = input.phaseForWeek(weekNumber, totalWeeks);
+          const callbackCeilingKm = input.ceilingForWeek({
+            raceType: input.raceType,
+            weekNumber,
+            planLengthWeeks: totalWeeks,
+            phase,
+            weeklyTargetKm: input.volumeCurve[weekNumber - 1],
+          });
+          return Math.min(
+            target.targetKm,
+            finiteNonNegativeOrZero(callbackCeilingKm),
+          );
+        },
+      ),
+    ),
+  );
+  const unconstrainedCurve = longRunCurveFor({
+    ...input,
+    enforcePeakWindow: false,
+  });
+  const callbackTaperStartIndex = Array.from(
+    { length: totalWeeks },
+    (_, index) => input.phaseForWeek(index + 1, totalWeeks),
+  ).findIndex((phase) => phase === "taperRace");
+  const taperStartIndex = callbackTaperStartIndex === -1
+    ? -1
+    : Math.max(callbackTaperStartIndex, peakWindow.endIndex);
+  const loadingEndIndex = taperStartIndex === -1
+    ? totalWeeks - 1
+    : Math.max(-1, taperStartIndex - 1);
+  const loadingPeakKm = loadingEndIndex < 0
+    ? 0
+    : Math.max(...unconstrainedCurve.slice(0, loadingEndIndex + 1));
+  const windowPeakKm = loadingEndIndex < peakWindow.startIndex ? 0 : Math.max(
+    ...unconstrainedCurve.slice(
+      peakWindow.startIndex,
+      Math.min(peakWindow.endIndex, loadingEndIndex) + 1,
+    ),
+  );
+  const targetReachable = maximumWindowCeilingKm + LADDER_TOLERANCE >=
+    target.targetKm;
+  const peakCanBePlaced = windowPeakKm + LADDER_TOLERANCE >= loadingPeakKm;
+
+  return {
+    enforcePeakWindow: targetReachable && peakCanBePlaced,
+    maximumWindowCeilingKm,
+    reason: !targetReachable
+      ? "ceiling_below_target"
+      : peakCanBePlaced
+      ? "target_reachable"
+      : "ladder_cannot_reach_window",
+  };
 }
 
 /**
@@ -254,7 +349,9 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
     }
   }
 
-  assertPeakInWindow(curve, peakWindow, taperStartIndex);
+  if (input.enforcePeakWindow !== false) {
+    assertPeakInWindow(curve, peakWindow, taperStartIndex);
+  }
   return curve;
 }
 
@@ -350,7 +447,7 @@ function ladderRungFor(
       Math.min(rungKm, previousRungKm + upwardStepLimitKm(previousRungKm)),
     );
   }
-  if (rungKm <= 0 && ceilingKm > 0) {
+  if (rungKm <= 0 && ceilingKm > 0 && previousRungKm > 0) {
     rungKm = minimumSafeRungKm(ceilingKm);
   }
   return rungKm;
@@ -425,9 +522,9 @@ function initialRungFor(recentLongRunKm: number, ceilingKm: number): number {
 }
 
 function upwardStepLimitKm(previousRungKm: number): number {
-  // Without this half-kilometre quantum, a 3 km history gets a 0.3 km cap
-  // that rounds back to 3 km forever.
-  return Math.max(0.5, Math.min(2, previousRungKm * 0.1));
+  // Preserve the stated smaller-of-2-km-or-10% rule. If no half-kilometre rung
+  // fits under that bound, the ladder holds until a later legal rung exists.
+  return Math.min(2, previousRungKm * 0.1);
 }
 
 function minimumSafeRungKm(ceilingKm: number): number {

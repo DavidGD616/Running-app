@@ -434,10 +434,7 @@ function distanceForDefinition(
       input.longRunCeilingKm,
       input.weeklyTargetKm * input.longRunShareMax,
     );
-    const targetShare = definition.isShortLongRun
-      ? Math.min(0.2, input.longRunShareMax)
-      : longRunShareForPhase(input.phase, input.longRunShareMax);
-    const requested = allocated ?? input.weeklyTargetKm * targetShare;
+    const requested = allocated ?? maximumLongRunKm;
     return roundDownToHalf(Math.min(requested, maximumLongRunKm));
   }
 
@@ -479,20 +476,6 @@ function minimumQualityDistanceKm(input: BuildSessionParametersInput): number {
   const warmCoolKm = (WARM_UP_MINUTES + COOL_DOWN_MINUTES) * 60 /
     estimatedPaceSecPerKm(input, "easy");
   return roundUpToHalf(warmCoolKm + MIN_QUALITY_WORK_KM);
-}
-
-function longRunShareForPhase(
-  phase: SessionParameterPhase,
-  longRunShareMax: number,
-): number {
-  const desired = phase === "taperRace"
-    ? 0.22
-    : phase === "specific" || phase === "peak"
-    ? 0.29
-    : phase === "safeBuild" || phase === "unsupportedFallback"
-    ? 0.24
-    : 0.27;
-  return Math.min(desired, longRunShareMax);
 }
 
 function qualityShareForSlot(slot: SessionSlotKind): number {
@@ -604,8 +587,8 @@ function durationForSession(input: {
   return Math.max(1, Math.round(baseMinutes + strideMinutes));
 }
 
-function estimatedPaceSecPerKm(
-  input: BuildSessionParametersInput,
+export function estimatedPaceSecPerKm(
+  input: Pick<BuildSessionParametersInput, "raceType" | "targetSource">,
   targetZone: WorkoutTargetZone,
 ): number {
   const paceZoneName = targetZone === "interval" ? "intervals" : targetZone;

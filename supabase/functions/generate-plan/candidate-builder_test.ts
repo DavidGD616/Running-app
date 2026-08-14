@@ -13,6 +13,7 @@ import {
   type GoldenPlanFixture,
 } from "./fixtures/golden-plan-fixtures.ts";
 import { GeneratedPlanSchema } from "./schema.ts";
+import { SCENARIO_FIXTURES } from "./test-fixtures/scenarios.ts";
 
 Deno.test("candidate builder is importable without starting an HTTP server", () => {
   const builder: (
@@ -64,6 +65,219 @@ Deno.test("primary candidate builder finalizes every golden edge plan", () => {
     }
     GeneratedPlanSchema.parse({ ...result, id: `test-${fixture.id}` });
   }
+});
+
+Deno.test("primary candidate builder finalizes every scenario fixture without a failure Response", () => {
+  for (const fixture of SCENARIO_FIXTURES) {
+    const input = fixture.request.professionalPlanInput;
+    const coachingBrief = buildCoachingBrief({
+      profileData: fixture.profile,
+      startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: input.goal.race,
+    });
+    const result = buildPrimaryCandidatePlan({
+      generationProfileWithPlanStartDate: fixture.profile,
+      sanitizedGenerationProfile: fixture.profile,
+      generationStartedAt: new Date(
+        `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+      ),
+      resolvedPlanStartDate: fixture.dimensions.planStartDate,
+      locale: "en",
+      coachingBrief,
+      expectedWeeks: coachingBrief.planLengthWeeks,
+      stravaSnapshotSource: fixture.profile.stravaCoachingProfile,
+    });
+
+    assert.equal(result instanceof Response, false, fixture.id);
+  }
+});
+
+/**
+ * Live-path characterization for index.ts: addBackendEvidenceFromStravaSummaries
+ * enriches the profile before both buildCoachingBrief and buildCandidatePlan;
+ * generationProfileWithBackendEvidence is passed as the candidate input's
+ * generationProfileWithPlanStartDate value. The HTTP handler needs Supabase
+ * auth/env, so this no-network test supplies that enriched shape directly to
+ * the deterministic builder and checks the same path.
+ */
+Deno.test("candidate history wiring delays a 14 km long-run start without capping its target", () => {
+  const fixture = SCENARIO_FIXTURES.find((candidate) =>
+    candidate.id === "half_marathon-30km-5d"
+  );
+  assert.ok(fixture != null);
+
+  const buildHistoryCandidate = (currentLongRunKm: number) => {
+    const profile = structuredClone(fixture.profile);
+    const stravaProfile = profile.stravaCoachingProfile as
+      | Record<string, unknown>
+      | undefined;
+    assert.ok(stravaProfile != null);
+    const currentBase = stravaProfile.currentBase as Array<
+      Record<string, unknown>
+    >;
+    for (const point of currentBase) {
+      if (point.metric === "current_base_median_weekly_km") {
+        point.value = 70;
+      } else if (point.metric === "current_base_median_runs_per_week") {
+        point.value = 5;
+      } else if (point.metric === "current_base_typical_long_run_km") {
+        point.value = currentLongRunKm;
+      }
+    }
+    stravaProfile.experience = [{
+      metric: "experience_historic_long_run_ceiling_km",
+      value: 14,
+      unit: "km",
+      date: fixture.dimensions.planStartDate,
+    }];
+
+    const input = fixture.request.professionalPlanInput;
+    const coachingBrief = buildCoachingBrief({
+      profileData: profile,
+      startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: input.goal.race,
+    });
+    const result = buildPrimaryCandidatePlan({
+      generationProfileWithPlanStartDate: profile,
+      sanitizedGenerationProfile: profile,
+      generationStartedAt: new Date(
+        `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+      ),
+      resolvedPlanStartDate: fixture.dimensions.planStartDate,
+      locale: "en",
+      coachingBrief,
+      expectedWeeks: coachingBrief.planLengthWeeks,
+      stravaSnapshotSource: profile.stravaCoachingProfile,
+    });
+
+    assert.equal(result instanceof Response, false);
+    if (result instanceof Response) {
+      throw new Error("expected a deterministic candidate plan");
+    }
+    const longRuns = result.sessions
+      .filter((session) => session.type === "longRun")
+      .map((session) => ({
+        weekNumber: Number(session.weekNumber),
+        distanceKm: Number(session.distanceKm),
+      }))
+      .sort((left, right) => left.weekNumber - right.weekNumber);
+
+    return { coachingBrief, longRuns };
+  };
+
+  const history14 = buildHistoryCandidate(10);
+  const start22 = buildHistoryCandidate(22);
+  const targetKm = history14.coachingBrief.longRunCeilingKm;
+  assert.equal(targetKm, 20);
+
+  for (const candidate of [history14, start22]) {
+    assert.equal(
+      Math.max(...candidate.longRuns.map((run) => run.distanceKm)),
+      targetKm,
+    );
+    assert.ok(
+      candidate.longRuns.every((run) => Number.isInteger(run.distanceKm * 2)),
+    );
+    for (let index = 1; index < candidate.longRuns.length; index += 1) {
+      const previous = candidate.longRuns[index - 1].distanceKm;
+      const current = candidate.longRuns[index].distanceKm;
+      assert.ok(
+        Math.max(0, current - previous) <=
+          Math.min(2, previous * 0.1) + 0.000001,
+        `week ${
+          candidate.longRuns[index].weekNumber
+        } rose from ${previous} to ${current}`,
+      );
+    }
+  }
+
+  const history14ArrivalWeek = history14.longRuns.find((run) =>
+    run.distanceKm >= targetKm
+  )?.weekNumber;
+  const start22ArrivalWeek = start22.longRuns.find((run) =>
+    run.distanceKm >= targetKm
+  )?.weekNumber;
+  assert.equal(history14ArrivalWeek, 12);
+  assert.equal(start22ArrivalWeek, 1);
+  assert.ok(history14ArrivalWeek > start22ArrivalWeek);
+});
+
+Deno.test("unprotected long-run-day club preferences preserve the ladder rung", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+    candidate.id === "5k-manual-prepared-5d-unprotected-20261004"
+  );
+  assert.ok(fixture != null);
+
+  const profile = structuredClone(fixture.profile);
+  profile.schedule = {
+    ...profile.schedule,
+    longRunDay: "day_sun",
+    clubRuns: [{
+      name: "Sunday or Tuesday preference",
+      days: ["day_sun", "day_tue"],
+      distanceKm: 99,
+      isProtected: false,
+      effort: "easy_social",
+    }],
+  };
+  const buildPlan = (candidateProfile: typeof profile) => {
+    const result = buildPrimaryCandidatePlan(candidateInputFor({
+      ...fixture,
+      profile: candidateProfile,
+    }));
+    assert.equal(result instanceof Response, false);
+    if (result instanceof Response) {
+      throw new Error("expected a deterministic candidate plan");
+    }
+    return result;
+  };
+  const plan = buildPlan(profile);
+  const noClubProfile = structuredClone(profile);
+  noClubProfile.schedule.clubRuns = [];
+  const noClubPlan = buildPlan(noClubProfile);
+  const longRunDistances = (candidate: CandidatePlan) =>
+    Array.from(
+      { length: candidate.totalWeeks },
+      (_, index) =>
+        candidate.sessions.find((session) =>
+          session.weekNumber === index + 1 && session.type === "longRun"
+        )?.distanceKm ?? null,
+    );
+
+  assert.deepEqual(longRunDistances(plan), longRunDistances(noClubPlan));
+  assert.ok(
+    plan.sessions.filter((session) => session.isClubRun === true).every(
+      (session) => session.type !== "longRun",
+    ),
+    "an unprotected preference may only annotate or add a compatible easy run",
+  );
+  for (let weekNumber = 1; weekNumber <= plan.totalWeeks; weekNumber += 1) {
+    const weekSessions = plan.sessions.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const regularLongRun = weekSessions.find((session) =>
+      session.type === "longRun" && session.isProtectedClubRun !== true
+    );
+    if (regularLongRun == null || regularLongRun.distanceKm == null) continue;
+    for (const session of weekSessions) {
+      if (
+        session.isProtectedClubRun === true ||
+        session.type === "longRun" ||
+        session.type === "restDay" ||
+        session.type === "crossTraining" ||
+        session.distanceKm == null
+      ) {
+        continue;
+      }
+      assert.ok(
+        session.distanceKm <= regularLongRun.distanceKm,
+        `week ${weekNumber}: ${session.id} exceeds the regular long run`,
+      );
+    }
+  }
+  assert.deepEqual(plan, buildPlan(profile));
 });
 
 Deno.test("candidate entry uses the deterministic builder for the served plan", async () => {

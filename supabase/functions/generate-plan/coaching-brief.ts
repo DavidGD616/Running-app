@@ -1,3 +1,5 @@
+import { LONG_RUN_TARGETS } from "./long-run-plan.ts";
+
 export type StandardRaceType =
   | "fiveK"
   | "tenK"
@@ -361,7 +363,6 @@ export function buildCoachingBrief(
     raceType,
     planLengthWeeks,
     recentLongRunKm,
-    historicLongRunCeilingKm: extracted.historicLongRunCeilingKm,
     readinessLevel,
   });
   const volumeCurve = volumeCurveFor({
@@ -445,6 +446,28 @@ export function buildCoachingBrief(
     ],
     rationale,
   };
+}
+
+/**
+ * History establishes the first long-run rung; it does not cap the eventual
+ * race-specific target. Recent evidence wins when it is higher than an older
+ * historic maximum.
+ */
+export function longRunHistorySeedKmFor(
+  profileData: Record<string, unknown>,
+  recentLongRunKm: number,
+): number {
+  const profile = stravaProfile(profileData);
+  const evidencePoints = [
+    ...evidenceFromProfile(profile),
+    ...evidenceFromFutureFields(profileData),
+  ];
+  const historicLongRunCeilingKm = pickEvidenceValue(evidencePoints, [
+    "experience_historic_long_run_ceiling_km",
+  ], ["km"]);
+  return round1(
+    Math.max(0, recentLongRunKm, historicLongRunCeilingKm ?? 0),
+  );
 }
 
 function unsupportedBrief(options: {
@@ -1456,44 +1479,24 @@ function longRunCeilingFor(input: {
   raceType: StandardRaceType;
   planLengthWeeks: number;
   recentLongRunKm: number;
-  historicLongRunCeilingKm: number | null;
   readinessLevel: ReadinessLevel;
 }): number {
   const baseline = READINESS_BASELINES[input.raceType];
-  const growth = input.readinessLevel === "underprepared"
-    ? Math.min(6, input.planLengthWeeks * 1.5)
-    : Math.min(8, input.planLengthWeeks * 2);
-  const raceCap = input.readinessLevel === "underprepared"
-    ? Math.min(baseline.longRunCeiling, baseline.preparedLongRun * 0.9)
-    : baseline.longRunCeiling;
-  const ceiling = Math.max(
-    input.recentLongRunKm,
-    Math.min(raceCap, input.recentLongRunKm + growth),
-  );
-  const verifiedHistoryCap = input.historicLongRunCeilingKm != null &&
-      input.historicLongRunCeilingKm > 0
-    ? input.historicLongRunCeilingKm * 1.1
-    : null;
-  const evidenceBoundedCeiling = verifiedHistoryCap == null
-    ? ceiling
-    : Math.min(ceiling, verifiedHistoryCap);
   if (input.readinessLevel === "underprepared") {
-    return round1(evidenceBoundedCeiling);
+    const growth = Math.min(6, input.planLengthWeeks * 1.5);
+    const raceCap = Math.min(
+      baseline.longRunCeiling,
+      baseline.preparedLongRun * 0.9,
+    );
+    return round1(
+      Math.max(
+        input.recentLongRunKm,
+        Math.min(raceCap, input.recentLongRunKm + growth),
+      ),
+    );
   }
 
-  const currentBaseAllowance = Math.min(
-    Math.max(input.recentLongRunKm, baseline.longRunCeiling),
-    baseline.longRunCeiling * 1.25,
-  );
-  const proposedCeiling = Math.max(
-    evidenceBoundedCeiling,
-    currentBaseAllowance,
-  );
-  return round1(
-    verifiedHistoryCap == null
-      ? proposedCeiling
-      : Math.min(proposedCeiling, verifiedHistoryCap),
-  );
+  return LONG_RUN_TARGETS[input.raceType].targetKm;
 }
 
 function workoutEmphasisFor(

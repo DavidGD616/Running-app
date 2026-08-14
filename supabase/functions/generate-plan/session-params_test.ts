@@ -164,6 +164,27 @@ Deno.test("long runs respect both the ceiling and the weekly share cap", () => {
   assert.ok((marathon.distanceKm ?? 0) <= 60 * 0.35);
 });
 
+Deno.test("marathon long-run share max remains the active direct-generation bound", () => {
+  const thirtyPercent = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    slot: "longRun",
+    weeklyTargetKm: 50,
+    longRunCeilingKm: 32,
+    longRunShareMax: 0.3,
+  }));
+  const thirtyFivePercent = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    slot: "longRun",
+    weeklyTargetKm: 50,
+    longRunCeilingKm: 32,
+    longRunShareMax: 0.35,
+  }));
+
+  assert.equal(thirtyPercent.distanceKm, 15);
+  assert.equal(thirtyFivePercent.distanceKm, 17.5);
+  assert.notEqual(thirtyPercent.distanceKm, thirtyFivePercent.distanceKm);
+});
+
 Deno.test("week-template aliases yield concrete stride and quality sessions", () => {
   const strides = buildSessionParameters(baseInput({
     slot: "strides",

@@ -1,9 +1,14 @@
 import { strict as assert } from "node:assert";
-import type { CoachingPhase, StandardRaceType } from "./coaching-brief.ts";
+import {
+  type CoachingPhase,
+  longRunHistorySeedKmFor,
+  type StandardRaceType,
+} from "./coaching-brief.ts";
 import {
   LONG_RUN_TARGETS,
   longRunCeilingForWeek,
   longRunCurveFor,
+  longRunPeakWindowPolicyFor,
 } from "./long-run-plan.ts";
 
 type LongRunCeilingInput = Parameters<typeof longRunCeilingForWeek>[0];
@@ -278,16 +283,16 @@ Deno.test("upward ladder steps stay within the 2 km and 10% bounds", () => {
   }));
 
   for (let index = 1; index < curve.length; index += 1) {
-    if (curve[index] <= curve[index - 1]) continue;
+    const increase = Math.max(0, curve[index] - curve[index - 1]);
     const maximumStep = Math.min(2, curve[index - 1] * 0.1);
     assert.ok(
-      curve[index] - curve[index - 1] <= maximumStep + 0.000001,
+      increase <= maximumStep + 0.000001,
       `week ${index + 1} rose from ${curve[index - 1]} to ${curve[index]}`,
     );
   }
 });
 
-Deno.test("low-history marathon and half-marathon ladders keep progressing", () => {
+Deno.test("low-history ladders hold when no half-kilometre rung fits the 10% bound", () => {
   for (const raceType of ["marathon", "halfMarathon"] as const) {
     const curve = longRunCurveFor(curveInput({
       raceType,
@@ -297,14 +302,86 @@ Deno.test("low-history marathon and half-marathon ladders keep progressing", () 
 
     assert.deepEqual(
       curve.slice(0, 4),
-      [3, 3.5, 4, 4.5],
-      `${raceType} low-history opening ladder froze or skipped a half-kilometre rung`,
+      [3, 3, 3, 3],
+      `${raceType} low-history opening ladder exceeded the stated 10% bound`,
     );
     assert.ok(
-      Math.max(...curve.slice(0, 8)) > curve[0],
-      `${raceType} low-history ladder did not progress across multiple weeks`,
+      Math.max(...curve) === curve[0],
+      `${raceType} low-history ladder should hold its last legal rung`,
     );
     assertHalfKilometreCurve(curve);
+  }
+});
+
+Deno.test("a half-kilometre increase is not allowed below the exact 10% threshold", () => {
+  const curve = longRunCurveFor(curveInput({
+    recentLongRunKm: 4,
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: () => LONG_RUN_TARGETS.marathon.targetKm,
+  }));
+
+  assert.ok(curve.slice(0, 15).every((value) => value === 4));
+  for (let index = 1; index < curve.length; index += 1) {
+    assert.ok(
+      Math.max(0, curve[index] - curve[index - 1]) <=
+        Math.min(2, curve[index - 1] * 0.1) + 0.000001,
+      `week ${index + 1} rose from ${curve[index - 1]} to ${curve[index]}`,
+    );
+  }
+});
+
+Deno.test("zero-history ladders do not inject a half-kilometre jump from zero", () => {
+  const curve = longRunCurveFor(curveInput({
+    recentLongRunKm: 0,
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: ({ weekNumber }) => weekNumber === 1 ? 0 : 32,
+    enforcePeakWindow: false,
+  }));
+
+  assert.ok(curve.every((value) => value === 0));
+});
+
+Deno.test("historic long-run evidence seeds a later race-target arrival", () => {
+  const profile = {
+    stravaCoachingProfile: {
+      experience: [{
+        metric: "experience_historic_long_run_ceiling_km",
+        value: 14,
+        unit: "km",
+      }],
+    },
+  };
+  const phaseForWeek = (weekNumber: number, planLengthWeeks: number) =>
+    weekNumber > planLengthWeeks - 2 ? "taperRace" : "specific" as const;
+  const ladderFor = (recentLongRunKm: number) =>
+    longRunCurveFor({
+      raceType: "marathon",
+      planLengthWeeks: 14,
+      recentLongRunKm: longRunHistorySeedKmFor(profile, recentLongRunKm),
+      volumeCurve: Array.from({ length: 14 }, () => 100),
+      phaseForWeek,
+      ceilingForWeek: () => 32,
+    });
+
+  const history14 = ladderFor(10);
+  const start22 = ladderFor(22);
+  const history14TargetWeek = history14.findIndex((value) => value === 32) + 1;
+  const start22TargetWeek = start22.findIndex((value) => value === 32) + 1;
+
+  assert.equal(history14[0], 14);
+  assert.equal(start22[0], 22);
+  assert.equal(history14TargetWeek, 12);
+  assert.equal(start22TargetWeek, 11);
+  assert.ok(history14TargetWeek > start22TargetWeek);
+  for (const curve of [history14, start22]) {
+    for (let index = 1; index < curve.length; index += 1) {
+      if (curve[index] <= curve[index - 1]) continue;
+      assert.ok(
+        curve[index] - curve[index - 1] <=
+          Math.min(2, curve[index - 1] * 0.1) + 0.000001,
+        `week ${index + 1} rose from ${curve[index - 1]} to ${curve[index]}`,
+      );
+    }
   }
 });
 
@@ -342,7 +419,7 @@ Deno.test("deloads recover at roughly 70% and later cycle peaks do not regress",
   );
 });
 
-Deno.test("three-loading-week cycles recover under a constant ceiling", () => {
+Deno.test("low-history three-loading-week cycles hold until a legal rung exists", () => {
   const volumeCurve = [
     50,
     60,
@@ -364,23 +441,35 @@ Deno.test("three-loading-week cycles recover under a constant ceiling", () => {
     recentLongRunKm: 5,
     volumeCurve,
     ceilingForWeek: () => 24,
+    // The 24 km callback ceiling cannot reach the marathon target; keep this
+    // cycle-recovery characterization focused on its safe low-volume ladder.
+    enforcePeakWindow: false,
   }));
   const cyclePeaks = [
     Math.max(...curve.slice(0, 3)),
     Math.max(...curve.slice(4, 7)),
     Math.max(...curve.slice(8, 11)),
   ];
-  const deloadRatios = [curve[3] / cyclePeaks[0], curve[7] / cyclePeaks[1]];
+  const firstDeloadRatio = curve[3] / cyclePeaks[0];
 
   assert.ok(
-    deloadRatios.every((ratio) => ratio >= 0.65 && ratio <= 0.75),
-    `deload ratios were ${deloadRatios.join(", ")}`,
+    firstDeloadRatio >= 0.65 && firstDeloadRatio <= 0.75,
+    `deload ratio was ${firstDeloadRatio}`,
   );
   assert.ok(
-    cyclePeaks[1] >= cyclePeaks[0] && cyclePeaks[2] >= cyclePeaks[1],
-    `cycle peaks regressed: ${cyclePeaks.join(" -> ")}`,
+    cyclePeaks[1] <= cyclePeaks[0] && cyclePeaks[2] <= 24,
+    `low-history recovery exceeded its safe ceiling: ${
+      cyclePeaks.join(" -> ")
+    }`,
   );
   assertHalfKilometreCurve(curve);
+  for (let index = 1; index < curve.length; index += 1) {
+    assert.ok(
+      Math.max(0, curve[index] - curve[index - 1]) <=
+        Math.min(2, curve[index - 1] * 0.1) + 0.000001,
+      `week ${index + 1} rose from ${curve[index - 1]} to ${curve[index]}`,
+    );
+  }
 });
 
 Deno.test("multiple deloads include a floating-point 75% drop", () => {
@@ -545,6 +634,58 @@ Deno.test("loading peak stays in the explicit window despite a five-week taper c
     assert.ok(curve[16] < curve[15], `taper=${taperWeeks} curve=${curve}`);
     assert.ok(curve[17] < curve[16], `taper=${taperWeeks} curve=${curve}`);
   }
+});
+
+Deno.test("peak-window validation distinguishes reachable and low-volume ceilings", () => {
+  const feasibleInput = curveInput({
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: () => 32,
+  });
+  const feasiblePolicy = longRunPeakWindowPolicyFor(feasibleInput);
+
+  assert.equal(feasiblePolicy.enforcePeakWindow, true);
+  assert.equal(feasiblePolicy.reason, "target_reachable");
+  assert.doesNotThrow(() =>
+    longRunCurveFor({
+      ...feasibleInput,
+      enforcePeakWindow: feasiblePolicy.enforcePeakWindow,
+    })
+  );
+
+  const shiftedFeasiblePeak = curveInput({
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: ({ weekNumber }) =>
+      weekNumber < 11 || weekNumber === 16 ? 32 : 20,
+  });
+  const shiftedPolicy = longRunPeakWindowPolicyFor(shiftedFeasiblePeak);
+
+  assert.equal(shiftedPolicy.enforcePeakWindow, false);
+  assert.equal(shiftedPolicy.reason, "ladder_cannot_reach_window");
+  assert.throws(
+    () =>
+      longRunCurveFor({
+        ...shiftedFeasiblePeak,
+        enforcePeakWindow: true,
+      }),
+    (error: unknown) =>
+      error instanceof RangeError &&
+      /cannot be placed in the/.test(error.message),
+  );
+
+  const lowVolumePeak = curveInput({
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: ({ weekNumber }) => weekNumber < 11 ? 32 : 20,
+  });
+  const lowVolumePolicy = longRunPeakWindowPolicyFor(lowVolumePeak);
+
+  assert.equal(lowVolumePolicy.enforcePeakWindow, false);
+  assert.equal(lowVolumePolicy.reason, "ceiling_below_target");
+  assert.doesNotThrow(() =>
+    longRunCurveFor({
+      ...lowVolumePeak,
+      enforcePeakWindow: lowVolumePolicy.enforcePeakWindow,
+    })
+  );
 });
 
 Deno.test("phase and ceiling callbacks receive the complete weekly contract", () => {

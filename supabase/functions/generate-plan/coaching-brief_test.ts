@@ -248,9 +248,10 @@ Deno.test("race-ready 10K with close Strava evidence uses sharpening and taper",
     brief.maxWeeklyVolumeKm >= 45,
     `max volume should not be below current base, got ${brief.maxWeeklyVolumeKm}`,
   );
-  assert.ok(
-    brief.longRunCeilingKm >= 22,
-    `long-run ceiling should respect current long-run base, got ${brief.longRunCeilingKm}`,
+  assert.equal(
+    brief.longRunCeilingKm,
+    15,
+    "the validator ceiling should use the race-appropriate 10K target",
   );
   assert.equal(brief.taper.weeks, 1);
   assert.ok(brief.workoutEmphasis.includes("threshold"));
