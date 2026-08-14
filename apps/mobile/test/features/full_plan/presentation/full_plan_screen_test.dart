@@ -487,4 +487,55 @@ void main() {
     final l10n = AppLocalizations.of(context)!;
     expect(find.text(l10n.planMetadataPhaseTaperRace), findsOneWidget);
   });
+
+  testWidgets(
+    'collapsed full plan week header with phase chip stays usable on narrow screens',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(340, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final plan = TrainingPlan(
+        id: 'full-plan-phase-narrow-collapsed',
+        raceType: TrainingPlanRaceType.halfMarathon,
+        totalWeeks: 12,
+        currentWeekNumber: 2,
+        sessions: [
+          TrainingSession(
+            id: 'phase-peak-run',
+            date: DateTime(2026, 6, 1),
+            type: SessionType.easyRun,
+            status: SessionStatus.upcoming,
+            weekNumber: 1,
+            phase: CoachingPhase.peak.key,
+            distanceKm: 6,
+            durationMinutes: 35,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(wrapWithPlan(plan, const FullPlanScreen()));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(FullPlanScreen));
+      final l10n = AppLocalizations.of(context)!;
+      final phaseLabel = l10n.planMetadataPhasePeak;
+      final weekLabel = l10n.fullPlanWeekLabel(1);
+
+      expect(find.text(weekLabel), findsOneWidget);
+      expect(find.text(phaseLabel), findsOneWidget);
+      expect(
+        tester.widget<GestureDetector>(
+          find.ancestor(
+            of: find.text(weekLabel),
+            matching: find.byType(GestureDetector),
+          ),
+        ).onTap,
+        isNotNull,
+      );
+
+      expect(find.text(weekLabel), findsOneWidget);
+      expect(find.text(phaseLabel), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
