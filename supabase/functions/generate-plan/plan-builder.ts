@@ -323,11 +323,6 @@ function buildWeek(input: {
   const protectedDates = new Set(anchorByDate.keys());
   const protectedWorkoutCount =
     anchors.filter((anchor) => anchor.countsTowardMaxStressDays).length;
-  const protectedQualityVolume = anchors.reduce(
-    (sum, anchor) =>
-      sum + (anchor.countsTowardMaxStressDays ? anchor.distanceKm : 0),
-    0,
-  );
   const reservedClubKm = anchors.reduce(
     (sum, anchor) => sum + anchor.distanceKm,
     0,
@@ -373,12 +368,11 @@ function buildWeek(input: {
     })),
   });
 
-  const sessions: GeneratedSession[] = [];
   const mergedAnchorIds = new Set(
     longMerge == null ? [] : [longMerge.anchorId],
   );
-  for (const anchor of anchors) {
-    sessions.push(createProtectedClubSession({
+  const protectedSessions = anchors.map((anchor) =>
+    createProtectedClubSession({
       anchor,
       phase,
       raceType,
@@ -386,8 +380,18 @@ function buildWeek(input: {
       weeklyTargetKm,
       coachingBrief,
       isLongRunMerge: mergedAnchorIds.has(anchor.anchorId),
-    }));
-  }
+    })
+  );
+  const qualityEasyPaceSecPerKm = estimatedPaceSecPerKm(
+    { raceType, targetSource: fitness },
+    "easy",
+  );
+  const protectedQualityVolume = protectedSessions.reduce(
+    (sum, session) =>
+      sum + qualityVolumeKmForSession(session, qualityEasyPaceSecPerKm),
+    0,
+  );
+  const sessions: GeneratedSession[] = [...protectedSessions];
 
   const occupiedDates = new Set(protectedDates);
   const stressDates = new Set(
@@ -498,6 +502,7 @@ function buildWeek(input: {
     coachingBrief,
     qualityVolumeUsedKm: protectedQualityVolume,
     qualitySessionsUsed: protectedWorkoutCount,
+    qualityEasyPaceSecPerKm,
   });
   sessions.push(...sessionPlans);
 
@@ -617,6 +622,7 @@ function allocateRegularSessions(input: {
   coachingBrief: CoachingBrief;
   qualityVolumeUsedKm: number;
   qualitySessionsUsed: number;
+  qualityEasyPaceSecPerKm: number;
 }): GeneratedSession[] {
   let remainingKm = Math.max(0, input.weeklyTargetKm - input.reservedClubKm);
   let qualityVolumeUsedKm = input.qualityVolumeUsedKm;
@@ -684,7 +690,10 @@ function allocateRegularSessions(input: {
     if (!isRunningSession(session)) continue;
     result.push(session);
     remainingKm = Math.max(0, remainingKm - (session.distanceKm ?? 0));
-    qualityVolumeUsedKm += qualityVolumeKmForSession(session);
+    qualityVolumeUsedKm += qualityVolumeKmForSession(
+      session,
+      input.qualityEasyPaceSecPerKm,
+    );
     if (isQualitySessionType(session.type)) qualitySessionsUsed += 1;
   }
 

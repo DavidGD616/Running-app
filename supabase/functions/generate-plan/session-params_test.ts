@@ -4,6 +4,7 @@ import { GeneratedSessionSchema } from "./schema.ts";
 import {
   buildSessionParameters,
   type BuildSessionParametersInput,
+  estimatedPaceSecPerKm,
   qualityVolumeKmForSession,
 } from "./session-params.ts";
 
@@ -82,7 +83,15 @@ Deno.test("quality parameters use concrete structure and remain schema-valid", (
   assert.equal(session.workoutTarget?.type, "pace");
   assert.ok(session.workoutTarget?.paceMinSecPerKm != null);
   assert.ok(session.workoutTarget?.paceMaxSecPerKm != null);
-  assert.equal(qualityVolumeKmForSession(session), 8);
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(
+    { raceType: "halfMarathon", targetSource: paceTargetSource() },
+    "easy",
+  );
+  assert.equal(
+    qualityVolumeKmForSession(session, easyPaceSecPerKm),
+    8 - (session.warmUpMinutes! + session.coolDownMinutes!) * 60 /
+        easyPaceSecPerKm,
+  );
   assert.deepEqual(
     GeneratedSessionSchema.parse(schemaSession(session)),
     schemaSession(session),
@@ -97,9 +106,13 @@ Deno.test("quality budget is cumulative and the final unsafe slot becomes easy",
   }));
 
   assert.equal(capped.type, "thresholdRun");
-  assert.equal(capped.distanceKm, 7);
+  assert.equal(capped.distanceKm, 10);
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(
+    { raceType: "halfMarathon", targetSource: paceTargetSource() },
+    "easy",
+  );
   assert.ok(
-    3 + qualityVolumeKmForSession(capped) <= 50 * 0.2,
+    3 + qualityVolumeKmForSession(capped, easyPaceSecPerKm) <= 50 * 0.2,
     "cumulative quality volume must not exceed 20% of the week",
   );
 
@@ -122,6 +135,40 @@ Deno.test("quality budget is cumulative and the final unsafe slot becomes easy",
     qualitySessionsUsed: 2,
   }));
   assert.equal(countDowngraded.type, "easyRun");
+});
+
+Deno.test("two quality sessions fit a 45 km week by charging work only", () => {
+  const first = buildSessionParameters(baseInput({
+    weeklyTargetKm: 45,
+    slot: "tempo",
+    allocatedDistanceKm: 7,
+  }));
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(
+    { raceType: "halfMarathon", targetSource: paceTargetSource() },
+    "easy",
+  );
+  const firstWorkKm = qualityVolumeKmForSession(first, easyPaceSecPerKm);
+  const second = buildSessionParameters(baseInput({
+    weeklyTargetKm: 45,
+    slot: "threshold",
+    allocatedDistanceKm: 7,
+    qualityVolumeUsedKm: firstWorkKm,
+    qualitySessionsUsed: 1,
+  }));
+
+  assert.equal(first.type, "tempoRun");
+  assert.equal(second.type, "thresholdRun");
+  assert.ok(
+    firstWorkKm + qualityVolumeKmForSession(second, easyPaceSecPerKm) <=
+      45 * 0.2,
+  );
+  assert.ok((first.distanceKm ?? 0) > firstWorkKm);
+  assert.ok(
+    (second.distanceKm ?? 0) > qualityVolumeKmForSession(
+      second,
+      easyPaceSecPerKm,
+    ),
+  );
 });
 
 Deno.test("quality shells scale with allocated distance", () => {

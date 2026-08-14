@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { buildFitnessModel } from "./fitness-model.ts";
+import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
   addStrideDefaults,
   avoidLegStrengthDayTraining,
@@ -31,6 +33,11 @@ import {
   validateGeneratedSchedule,
   workoutPolicyForPhase,
 } from "./plan-rules.ts";
+import {
+  estimatedPaceSecPerKm,
+  isQualitySessionType,
+  qualityVolumeKmForSession,
+} from "./session-params.ts";
 import type { CoachingBrief } from "./coaching-brief.ts";
 import { removeSessionsOnRaceDate } from "./schema.ts";
 import type { GeneratedSession } from "./schema.ts";
@@ -5676,6 +5683,51 @@ Deno.test("validateGeneratedPlanAgainstCoachingBrief rejects first week far belo
     ),
     JSON.stringify(violations),
   );
+});
+
+Deno.test("generated quality work stays within the weekly 80/20 budget", () => {
+  const profileData = profile({
+    race: "race_half_marathon",
+    trainingDays: 5,
+    planStartDate: "2026-08-17",
+  });
+  const coachingBrief = coachingBriefFixture();
+  const plan = buildPlanFromBrief({
+    profileData,
+    coachingBrief,
+    planStartDate: "2026-08-17",
+  });
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(
+    {
+      raceType: coachingBrief.raceType,
+      targetSource: buildFitnessModel(profileData),
+    },
+    "easy",
+  );
+
+  for (let weekNumber = 1; weekNumber <= plan.totalWeeks; weekNumber += 1) {
+    const weekSessions = plan.sessions.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const weeklyKm = weekSessions.reduce(
+      (sum, session) => sum + (session.distanceKm ?? 0),
+      0,
+    );
+    const qualityWorkKm = weekSessions
+      .filter((session) => isQualitySessionType(session.type))
+      .reduce(
+        (sum, session) =>
+          sum + qualityVolumeKmForSession(session, easyPaceSecPerKm),
+        0,
+      );
+
+    assert.ok(
+      qualityWorkKm <=
+        weeklyKm * (1 - coachingBrief.intensityPolicy.easyVolumeShareMin) +
+          0.01,
+      `Week ${weekNumber} quality work ${qualityWorkKm} exceeded 20% of ${weeklyKm} km`,
+    );
+  }
 });
 
 Deno.test(

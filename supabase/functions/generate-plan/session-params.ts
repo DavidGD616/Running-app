@@ -128,6 +128,7 @@ type SessionDefinition = {
 };
 
 const MAX_QUALITY_VOLUME_SHARE = 0.2;
+const DEFAULT_QUALITY_EASY_PACE_SEC_PER_KM = 420;
 const DEFAULT_RUN_DAYS = 4;
 const MIN_RUNNING_DISTANCE_KM = 0.5;
 const MIN_QUALITY_WORK_KM = 0.4;
@@ -267,7 +268,11 @@ export function buildSessionParameters(
     const minimumQualityDistance = minimumQualityDistanceKm(normalizedInput);
     const qualitySessionAllowed = (normalizedInput.qualitySessionsUsed ?? 0) <
       normalizedInput.intensityPolicy.maxQualitySessions;
-    distanceKm = roundDownToHalf(Math.min(distanceKm, qualityBudgetKm));
+    distanceKm = qualityDistanceWithinBudget(
+      normalizedInput,
+      distanceKm,
+      qualityBudgetKm,
+    );
 
     if (!qualitySessionAllowed || distanceKm < minimumQualityDistance) {
       effectiveDefinition = easyDefinition(false);
@@ -295,12 +300,31 @@ export function isQualitySessionType(type: GeneratedSession["type"]): boolean {
  * through `qualityVolumeUsedKm` on the next slot.
  */
 export function qualityVolumeKmForSession(
-  session: Pick<GeneratedSession, "type" | "distanceKm">,
+  session: Pick<
+    GeneratedSession,
+    "type" | "distanceKm" | "warmUpMinutes" | "coolDownMinutes"
+  >,
+  easyPaceSecPerKm = DEFAULT_QUALITY_EASY_PACE_SEC_PER_KM,
 ): number {
-  return isQualitySessionType(session.type) &&
-      typeof session.distanceKm === "number" && session.distanceKm > 0
-    ? session.distanceKm
-    : 0;
+  if (
+    !isQualitySessionType(session.type) ||
+    typeof session.distanceKm !== "number" ||
+    session.distanceKm <= 0
+  ) {
+    return 0;
+  }
+  if (
+    session.warmUpMinutes == null ||
+    session.coolDownMinutes == null ||
+    !Number.isFinite(easyPaceSecPerKm) ||
+    easyPaceSecPerKm <= 0
+  ) {
+    return session.distanceKm;
+  }
+
+  const warmCoolKm = (session.warmUpMinutes + session.coolDownMinutes) * 60 /
+    easyPaceSecPerKm;
+  return Math.max(0, session.distanceKm - warmCoolKm);
 }
 
 function easyDefinition(hasStrides: boolean): SessionDefinition {
@@ -471,6 +495,48 @@ function remainingQualityBudgetKm(input: BuildSessionParametersInput): number {
     0,
     input.weeklyTargetKm * maximumShare - (input.qualityVolumeUsedKm ?? 0),
   );
+}
+
+function qualityDistanceWithinBudget(
+  input: BuildSessionParametersInput,
+  requestedDistanceKm: number,
+  remainingQualityWorkKm: number,
+): number {
+  if (remainingQualityWorkKm <= 0) return 0;
+
+  let allowedDistanceKm = Math.min(
+    requestedDistanceKm,
+    remainingQualityWorkKm + qualityWarmCoolDistanceKm(
+      input,
+      requestedDistanceKm,
+    ),
+  );
+
+  // Warm-up/cool-down length changes at 6 km and 10 km. Re-evaluate after
+  // each bound so a large requested shell cannot overstate the work budget
+  // after the result crosses one of those thresholds.
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    allowedDistanceKm = Math.min(
+      requestedDistanceKm,
+      remainingQualityWorkKm + qualityWarmCoolDistanceKm(
+        input,
+        allowedDistanceKm,
+      ),
+    );
+  }
+
+  return roundDownToHalf(Math.max(0, allowedDistanceKm));
+}
+
+function qualityWarmCoolDistanceKm(
+  input: BuildSessionParametersInput,
+  distanceKm: number,
+): number {
+  const { warmUpMinutes, coolDownMinutes } = warmCoolMinutesForDistance(
+    Math.max(0, distanceKm),
+  );
+  return (warmUpMinutes + coolDownMinutes) * 60 /
+    estimatedPaceSecPerKm(input, "easy");
 }
 
 function minimumQualityDistanceKm(input: BuildSessionParametersInput): number {
