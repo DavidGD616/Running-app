@@ -6,8 +6,8 @@
  * later builder stages, so this module remains locale-free and safe to reuse.
  *
  * Days use the ISO week convention: 1 is Monday and 7 is Sunday. The catalog
- * is intentionally sparse; `selectWeekTemplate` resolves missing readiness
- * tiers first, then chooses the closest available run-day template.
+ * is intentionally sparse; `selectWeekTemplate` chooses the closest available
+ * run-day template across a deterministic readiness fallback chain.
  */
 
 export type TemplateRaceType =
@@ -175,13 +175,33 @@ function fourDay(
 }
 
 function fiveDay(
-  qualityIntent: QualityIntent,
+  qualityIntent: QualityIntent | null,
+  secondaryQualityIntent: QualityIntent | null,
 ): readonly WeekSlotTemplate[] {
   return slots(
     [REST],
-    [QUALITY, qualityIntent],
+    qualityIntent == null ? [EASY] : [QUALITY, qualityIntent],
     [EASY],
-    [STRIDES],
+    secondaryQualityIntent == null
+      ? [STRIDES]
+      : [QUALITY, secondaryQualityIntent],
+    [REST],
+    [EASY],
+    [LONG_RUN],
+  );
+}
+
+function sixDay(
+  qualityIntent: QualityIntent | null,
+  secondaryQualityIntent: QualityIntent | null,
+): readonly WeekSlotTemplate[] {
+  return slots(
+    [EASY],
+    qualityIntent == null ? [EASY] : [QUALITY, qualityIntent],
+    [EASY],
+    secondaryQualityIntent == null
+      ? [STRIDES]
+      : [QUALITY, secondaryQualityIntent],
     [REST],
     [EASY],
     [LONG_RUN],
@@ -194,6 +214,17 @@ const phaseQualityIntent: Record<TemplatePhase, QualityIntent | null> = {
   specific: "racePace",
   peak: "threshold",
   taperRace: "sharpener",
+};
+
+const phaseSecondaryQualityIntent: Record<
+  TemplatePhase,
+  QualityIntent | null
+> = {
+  base: null,
+  build: "tempo",
+  specific: "tempo",
+  peak: "tempo",
+  taperRace: null,
 };
 
 function template(
@@ -240,7 +271,14 @@ function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
         phase,
         "raceReady",
         5,
-        fiveDay(qualityIntent ?? "steady"),
+        fiveDay(qualityIntent, phaseSecondaryQualityIntent[phase]),
+      ),
+      template(
+        raceType,
+        phase,
+        "raceReady",
+        6,
+        sixDay(qualityIntent, phaseSecondaryQualityIntent[phase]),
       ),
     );
   }
@@ -250,8 +288,8 @@ function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
 
 /**
  * Canonical sparse template catalog. Every standard race and session phase is
- * represented; availability is deliberately one run-day count per readiness
- * tier to exercise the selector's transparent fallback behavior.
+ * represented; availability is deliberately sparse so the selector's
+ * transparent run-day/readiness fallback behavior remains observable.
  *
  * Half-marathon four-day patterns are intentionally fixed as follows:
  * - base: Tue easy, Thu strides, Sat easy, Sun long run

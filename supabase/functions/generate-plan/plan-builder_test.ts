@@ -15,6 +15,7 @@ import {
   validateGeneratedPlanShape,
   validateGeneratedSchedule,
 } from "./plan-rules.ts";
+import { isQualitySessionType } from "./session-params.ts";
 import { type GeneratedSession, GeneratedSessionSchema } from "./schema.ts";
 import { SCENARIO_FIXTURES } from "./test-fixtures/scenarios.ts";
 
@@ -468,6 +469,59 @@ Deno.test("sparse-template filler runs keep recovery distance from the long run"
     ),
     false,
   );
+});
+
+Deno.test("two authored quality slots respect the weekly quality-session policy", () => {
+  const fixture = SCENARIO_FIXTURES.find((candidate) =>
+    candidate.id === "5k-16km-5d"
+  );
+  assert.ok(fixture != null);
+
+  const buildPlan = (planIntensity: "balanced" | "conservative") => {
+    const profile = structuredClone(fixture.profile);
+    profile.planIntensity = planIntensity;
+    const coachingBrief = buildCoachingBrief({
+      profileData: profile,
+      startDate: new Date(
+        `${fixture.dimensions.planStartDate}T00:00:00.000Z`,
+      ),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: fixture.request.professionalPlanInput.goal.race,
+    });
+    return {
+      coachingBrief,
+      plan: buildPlanFromBrief({
+        profileData: profile,
+        coachingBrief,
+        planStartDate: fixture.dimensions.planStartDate,
+      }),
+    };
+  };
+
+  const balanced = buildPlan("balanced");
+  const balancedSpecific = balanced.plan.sessions.filter((session) =>
+    session.weekNumber === 5
+  );
+  const balancedQuality = balancedSpecific.filter((session) =>
+    isQualitySessionType(session.type)
+  );
+  assert.equal(balanced.coachingBrief.intensityPolicy.maxQualitySessions, 2);
+  assert.equal(balancedQuality.length, 2);
+  assert.deepEqual(
+    balancedQuality.map((session) => session.date),
+    ["2026-09-15", "2026-09-17"],
+  );
+
+  const conservative = buildPlan("conservative");
+  const conservativeQuality = conservative.plan.sessions.filter((session) =>
+    session.weekNumber === 5 && isQualitySessionType(session.type)
+  );
+  assert.equal(
+    conservative.coachingBrief.intensityPolicy.maxQualitySessions,
+    1,
+  );
+  assert.equal(conservativeQuality.length, 1);
+  assert.equal(conservativeQuality[0].date, "2026-09-15");
 });
 
 Deno.test("a matching protected club run becomes the long run instead of adding one", () => {

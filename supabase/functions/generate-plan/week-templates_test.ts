@@ -189,9 +189,9 @@ Deno.test("run-day matching covers the readiness and 2-6 day matrix", () => {
     (typeof readinessLevels)[number],
     readonly [number, number, number, number, number]
   > = {
-    raceReady: [2, 3, 4, 5, 5],
-    prepared: [2, 3, 4, 5, 5],
-    developing: [2, 3, 4, 5, 5],
+    raceReady: [2, 3, 4, 5, 6],
+    prepared: [2, 3, 4, 5, 6],
+    developing: [2, 3, 4, 5, 6],
     underprepared: [2, 2, 2, 2, 2],
     unsupported: [2, 2, 2, 2, 2],
   };
@@ -223,6 +223,48 @@ Deno.test("run-day matching covers the readiness and 2-6 day matrix", () => {
         selection.matchedRunDays !== runDays,
       );
     }
+  }
+});
+
+Deno.test("five- and six-day build phases contain two spaced quality slots", () => {
+  for (const phase of ["build", "specific", "peak"] as const) {
+    for (const runDays of [5, 6] as const) {
+      const selection = selectWeekTemplate({
+        raceType: "halfMarathon",
+        phase,
+        runDays,
+        readinessLevel: "raceReady",
+      });
+      const qualitySlots = selection.slots.filter((slot) =>
+        slot.kind === "quality"
+      );
+
+      assert.equal(selection.matchedRunDays, runDays);
+      assert.equal(qualitySlots.length, 2);
+      assert.deepEqual(
+        qualitySlots.map((slot) => slot.day),
+        [2, 4],
+      );
+      assert.ok(qualitySlots[1].day - qualitySlots[0].day >= 2);
+      assert.ok(qualitySlots.every((slot) => 7 - slot.day >= 2));
+    }
+  }
+});
+
+Deno.test("base five- and six-day templates remain quality-free", () => {
+  for (const runDays of [5, 6] as const) {
+    const selection = selectWeekTemplate({
+      raceType: "marathon",
+      phase: "base",
+      runDays,
+      readinessLevel: "raceReady",
+    });
+
+    assert.equal(selection.matchedRunDays, runDays);
+    assert.equal(
+      selection.slots.some((slot) => slot.kind === "quality"),
+      false,
+    );
   }
 });
 

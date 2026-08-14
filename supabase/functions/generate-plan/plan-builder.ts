@@ -656,7 +656,7 @@ function plannedSlotForTemplate(
   return { dayIndex: slot.day - 1, slot: "easy", originalKind: "easy" };
 }
 
-function allocateRegularSessions(input: {
+type RegularSessionAllocationInput = {
   plans: readonly RegularSessionPlan[];
   weekNumber: number;
   weeklyTargetKm: number;
@@ -669,7 +669,11 @@ function allocateRegularSessions(input: {
   qualityVolumeUsedKm: number;
   qualitySessionsUsed: number;
   qualityEasyPaceSecPerKm: number;
-}): GeneratedSession[] {
+};
+
+function allocateRegularSessions(
+  input: RegularSessionAllocationInput,
+): GeneratedSession[] {
   let remainingKm = Math.max(0, input.weeklyTargetKm - input.reservedClubKm);
   let qualityVolumeUsedKm = input.qualityVolumeUsedKm;
   let qualitySessionsUsed = input.qualitySessionsUsed;
@@ -743,7 +747,78 @@ function allocateRegularSessions(input: {
     if (isQualitySessionType(session.type)) qualitySessionsUsed += 1;
   }
 
-  return result;
+  return reconcileRegularQualityBudget(result, input);
+}
+
+function reconcileRegularQualityBudget(
+  sessions: GeneratedSession[],
+  input: RegularSessionAllocationInput,
+): GeneratedSession[] {
+  const regularQualitySessionCount =
+    sessions.filter((session) => isQualitySessionType(session.type)).length;
+  // A single eligible workout is the minimum phase-level quality floor. If
+  // rounding or a conservative long-run rung makes its shell slightly exceed
+  // the aggregate share, preserve that workout rather than creating a
+  // workout-free build/specific/peak phase.
+  if (regularQualitySessionCount < 2) return sessions;
+
+  const maximumQualityShare = Math.min(
+    0.2,
+    Math.max(0, 1 - input.coachingBrief.intensityPolicy.easyVolumeShareMin),
+  );
+  const totalRunningKm = input.reservedClubKm + sessions.reduce(
+    (sum, session) => sum + (session.distanceKm ?? 0),
+    0,
+  );
+  const allowedRegularQualityWorkKm = totalRunningKm * maximumQualityShare -
+    input.qualityVolumeUsedKm;
+  const qualityWorkKm = (candidateSessions: readonly GeneratedSession[]) =>
+    candidateSessions.reduce(
+      (sum, session) =>
+        sum + qualityVolumeKmForSession(
+          session,
+          input.qualityEasyPaceSecPerKm,
+        ),
+      0,
+    );
+
+  if (qualityWorkKm(sessions) <= allowedRegularQualityWorkKm + 1e-9) {
+    return sessions;
+  }
+
+  const reconciled = [...sessions];
+  for (let index = reconciled.length - 1; index >= 0; index -= 1) {
+    const session = reconciled[index];
+    if (!isQualitySessionType(session.type)) continue;
+    const plan = input.plans.find((candidate) =>
+      candidate.date === session.date
+    );
+    if (plan == null) continue;
+
+    reconciled[index] = createRegularSession({
+      plan: {
+        ...plan,
+        slot: "easy",
+        qualityIntent: undefined,
+        originalKind: "easy",
+      },
+      allocatedDistanceKm: session.distanceKm ?? 0,
+      weeklyTargetKm: input.weeklyTargetKm,
+      phase: input.phase,
+      raceType: input.raceType,
+      fitness: input.fitness,
+      coachingBrief: input.coachingBrief,
+      weekNumber: input.weekNumber,
+      qualityVolumeUsedKm: 0,
+      qualitySessionsUsed: 0,
+    });
+
+    if (qualityWorkKm(reconciled) <= allowedRegularQualityWorkKm + 1e-9) {
+      break;
+    }
+  }
+
+  return reconciled;
 }
 
 function createRegularSession(
