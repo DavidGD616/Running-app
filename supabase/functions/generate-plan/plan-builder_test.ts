@@ -372,6 +372,7 @@ Deno.test("plan builder uses a compatible unprotected club run as a flexible pre
   const profile = structuredClone(fixture.profile);
   profile.schedule.clubRuns = profile.schedule.clubRuns.map((clubRun) => ({
     ...clubRun,
+    name: clubRun.name ?? "Club run",
     days: ["day_wed"],
   }));
   const coachingBrief = buildCoachingBrief({
