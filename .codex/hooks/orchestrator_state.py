@@ -596,6 +596,10 @@ SUBAGENT_TASK_ID_PROMPT_LINE_PATTERN = re.compile(
     r"(?im)^\s*(?:[-*]\s*)?task\s*id\s*:\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*$",
     re.IGNORECASE,
 )
+STRICT_COLLABORATION_TASK_LINE_PATTERN = re.compile(
+    r"(?im)^\s*Collaboration\s+task:\s*(coder|reviewer|researcher|explorer|scribe)__[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?\s*$",
+    re.IGNORECASE,
+)
 
 
 def extract_task_ids_from_prompt_lines(text: str) -> list[str]:
@@ -608,6 +612,27 @@ def extract_task_ids_from_prompt_lines(text: str) -> list[str]:
             continue
         ids.append(normalized)
     return ids
+
+
+def extract_collaboration_task_lines_from_prompt(
+    text: str,
+) -> list[tuple[str, str, str]]:
+    if not isinstance(text, str):
+        return []
+    identities: list[tuple[str, str, str]] = []
+    for line in text.splitlines():
+        match = STRICT_COLLABORATION_TASK_LINE_PATTERN.match(line.strip())
+        if not match:
+            continue
+        encoded_name = match.group(0).split(":", 1)[-1].strip().lower()
+        encoded = extract_encoded_task_name_identity(encoded_name)
+        if encoded is None:
+            continue
+        role, task_id, count = encoded
+        if count != 1:
+            continue
+        identities.append((role, task_id, encoded_name))
+    return identities
 
 
 def extract_task_ids(text: str) -> list[str]:
@@ -797,7 +822,16 @@ def extract_transcript_session_identity(
 
         parent_thread_id = thread_spawn.get("parent_thread_id")
         depth = thread_spawn.get("depth")
-        agent_path = _normalize_agent_path(thread_spawn.get("agent_path"))
+        raw_agent_path = thread_spawn.get("agent_path")
+        has_explicit_agent_path = (
+            raw_agent_path is not None
+            and not (isinstance(raw_agent_path, str) and not raw_agent_path.strip())
+        )
+        agent_path = (
+            _normalize_agent_path(raw_agent_path)
+            if has_explicit_agent_path
+            else ""
+        )
         agent_path_parts = agent_path.strip("/").split("/") if agent_path else []
         if (
             not isinstance(parent_thread_id, str)
@@ -805,7 +839,20 @@ def extract_transcript_session_identity(
             or not isinstance(depth, int)
             or isinstance(depth, bool)
             or depth < 1
-            or not agent_path
+        ):
+            return None
+
+        if not has_explicit_agent_path:
+            return {
+                "thread_id": thread_id.strip(),
+                "parent_thread_id": parent_thread_id.strip(),
+                "depth": depth,
+                "agent_path": "",
+                "is_subagent": True,
+            }
+
+        if (
+            not agent_path
             or agent_path_parts[0] != "root"
             or len(agent_path_parts) - 1 != depth
         ):
@@ -1080,9 +1127,16 @@ def extract_internal_subagent_prompt_from_transcript(
             if normalized_agent and normalize_agent(sentinel or "") != normalized_agent:
                 continue
             return correlated_prompt
-        # A thread-spawn transcript may include the coordinator's forked history.
-        # Without an exact trusted spawn match, scanning it would misattribute an
-        # older subagent prompt to the current path.
+        if child_identity.get("agent_path"):
+            # A thread-spawn transcript with explicit agent_path should require
+            # trusted coordinator correlation.
+            return ""
+        direct_prompt = extract_first_internal_subagent_prompt_from_transcript(
+            transcript_path,
+            agent=agent,
+        )
+        if _extract_internal_sentinel(direct_prompt):
+            return direct_prompt
         return ""
 
     direct_prompt = extract_first_internal_subagent_prompt_from_transcript(
@@ -1107,6 +1161,21 @@ def extract_internal_subagent_identity(
     task_ids = extract_task_ids_from_prompt_lines(prompt_text)
     task_id = task_ids[0] if len(task_ids) == 1 else None
     return role, task_id, len(task_ids)
+
+
+def _extract_strict_task_name_from_prompt(
+    prompt_text: str,
+    expected_role: str | None,
+) -> tuple[str | None, str | None, str | None]:
+    expected = normalize_agent(expected_role) if isinstance(expected_role, str) else ""
+    matches: list[tuple[str, str, str]] = []
+    for role, task_id, encoded_name in extract_collaboration_task_lines_from_prompt(prompt_text):
+        if expected and role != expected:
+            continue
+        matches.append((role, task_id, encoded_name))
+    if len(matches) != 1:
+        return None, None, None
+    return matches[0]
 
 
 _ENCODED_TASK_NAME_RE = re.compile(
@@ -1149,9 +1218,46 @@ def strict_agent_session_identity(
         return None
     agent_path = identity.get("agent_path")
     thread_id = identity.get("thread_id")
-    if not isinstance(agent_path, str) or not isinstance(thread_id, str):
+    parent_thread_id = identity.get("parent_thread_id")
+    depth = identity.get("depth")
+    if (
+        not isinstance(agent_path, str)
+        or not isinstance(thread_id, str)
+        or not isinstance(parent_thread_id, str)
+        or not isinstance(depth, int)
+        or isinstance(depth, bool)
+        or depth < 1
+    ):
         return None
-    name = agent_path.rsplit("/", 1)[-1]
+
+    if agent_path:
+        name = agent_path.rsplit("/", 1)[-1]
+    else:
+        prompt_text = extract_first_internal_subagent_prompt_from_transcript(
+            transcript_path,
+            agent=expected_role,
+        )
+        if not _has_internal_sentinel_at_top(prompt_text):
+            return None
+        role = classify_agent({"agent": _extract_internal_sentinel(prompt_text)})
+        if role not in {"coder", "reviewer", "researcher", "explorer", "scribe"}:
+            return None
+        if expected_role and role != expected_role:
+            return None
+        task_ids = extract_task_ids_from_prompt_lines(prompt_text)
+        if len(task_ids) != 1:
+            return None
+        task_id = task_ids[0]
+        if not is_canonical_task_id(task_id):
+            return None
+        line_role, line_task_id, name = _extract_strict_task_name_from_prompt(
+            prompt_text,
+            role,
+        )
+        if line_role is None or line_task_id != task_id:
+            return None
+        agent_path = f"/root/{name}"
+
     encoded = extract_encoded_task_name_identity(name)
     if encoded is None:
         return None

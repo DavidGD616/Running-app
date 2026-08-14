@@ -311,8 +311,22 @@ class OrchestratorHookTests(unittest.TestCase):
         parent_thread_id: str = "coordinator-thread",
         depth: int = 1,
         agent_path: str | None = None,
+        omit_agent_path: bool = False,
+        agent_path_is_null: bool = False,
         thread_id: str | None = None,
+        omit_is_subagent: bool = False,
     ) -> Path:
+        thread_spawn: dict[str, Any] = {
+            "parent_thread_id": parent_thread_id,
+            "depth": depth,
+            "is_subagent": True,
+        }
+        if omit_is_subagent:
+            thread_spawn.pop("is_subagent")
+        if agent_path_is_null:
+            thread_spawn["agent_path"] = None
+        elif not omit_agent_path:
+            thread_spawn["agent_path"] = agent_path or f"/root/{task_name}"
         records: list[dict[str, Any]] = [
             {
                 "type": "session_meta",
@@ -320,11 +334,7 @@ class OrchestratorHookTests(unittest.TestCase):
                     "id": thread_id or f"subagent-{task_name}-{depth}",
                     "source": {
                         "subagent": {
-                            "thread_spawn": {
-                                "parent_thread_id": parent_thread_id,
-                                "depth": depth,
-                                "agent_path": agent_path or f"/root/{task_name}",
-                            }
+                            "thread_spawn": thread_spawn,
                         }
                     }
                 },
@@ -4401,6 +4411,227 @@ class OrchestratorHookTests(unittest.TestCase):
     def test_strict_identity_rejects_noncanonical_task_name(self) -> None:
         path = self._write_spawned_subagent_transcript(
             "coder__Chunk-One__a", thread_id="bad-task-thread"
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_accepts_missing_agent_path_with_explicit_task_name(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertTrue(state["turn"]["agents"]["coder_started"])
+        self.assertEqual(task_id, state["turn"]["current_task_id"])
+        self.assertFalse(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+        self.assertEqual(f"/root/{task_name}", identity["agent_path"])
+        self.assertEqual("coordinator-adapter", identity["parent_thread_id"])
+        self.assertEqual(1, identity["depth"])
+
+    def test_strict_adapter_identity_accepts_null_agent_path_with_explicit_task_name(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-null-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            agent_path_is_null=True,
+            omit_agent_path=False,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertTrue(state["turn"]["agents"]["coder_started"])
+        self.assertEqual(task_id, state["turn"]["current_task_id"])
+        self.assertFalse(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+        self.assertEqual(f"/root/{task_name}", identity["agent_path"])
+        self.assertEqual("coordinator-adapter", identity["parent_thread_id"])
+        self.assertEqual(1, identity["depth"])
+
+    def test_strict_adapter_identity_accepts_null_agent_path_without_is_subagent_marker(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-null-no-flag-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            agent_path_is_null=True,
+            omit_is_subagent=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+
+    def test_strict_adapter_identity_rejects_missing_task_name_line(self) -> None:
+        task_id = "adapter_missing_name"
+        path = self._write_spawned_subagent_transcript(
+            "coder__adapter_missing_name__sync",
+            thread_id="adapter-missing-name-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_rejects_task_name_task_id_mismatch(self) -> None:
+        task_id = "adapter_task"
+        path = self._write_spawned_subagent_transcript(
+            "coder__adapter_task__sync",
+            thread_id="adapter-mismatch-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Task ID: {task_id}\n"
+                            "Collaboration task: coder__different_task__sync\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_rejects_multiple_collaboration_task_lines(self) -> None:
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-multiple-collab-line-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                            "Collaboration task: coder__other_task__sync\n"
+                        ),
+                    },
+                },
+            ],
         )
         self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
 
