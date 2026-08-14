@@ -5176,6 +5176,7 @@ Deno.test("validateGeneratedSchedule flags session after race date", () => {
         id: "w1-2026-06-20-easyRun",
         date: "2026-06-20",
         type: "easyRun",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5223,6 +5224,7 @@ Deno.test("validateGeneratedSchedule flags stressful session before race", () =>
         id: "w1-2026-06-20-intervals",
         date: "2026-06-20",
         type: "intervals",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5250,6 +5252,7 @@ Deno.test("validateGeneratedSchedule does not flag easy run before race", () => 
         id: "w1-2026-06-20-easyRun",
         date: "2026-06-20",
         type: "easyRun",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5261,6 +5264,60 @@ Deno.test("validateGeneratedSchedule does not flag easy run before race", () => 
     profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
   );
   assert.deepEqual(violations, []);
+});
+
+Deno.test("validateGeneratedSchedule flags race-eve sessions over 4 km", () => {
+  const violations = validateGeneratedSchedule(
+    [
+      session({
+        id: "w1-2026-06-20-easyRun",
+        date: "2026-06-20",
+        type: "easyRun",
+        distanceKm: 4.1,
+      }),
+      session({
+        id: "w1-2026-06-21-racePaceRun",
+        date: "2026-06-21",
+        type: "racePaceRun",
+        distanceKm: 10,
+      }),
+    ],
+    profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
+  );
+
+  assert.ok(
+    violations.some((violation) =>
+      violation.rule === "race_eve_session_too_long" &&
+      violation.sessionId === "w1-2026-06-20-easyRun"
+    ),
+  );
+});
+
+Deno.test("validateGeneratedSchedule flags long runs inside race week", () => {
+  const violations = validateGeneratedSchedule(
+    [
+      session({
+        id: "w1-2026-06-18-longRun",
+        date: "2026-06-18",
+        type: "longRun",
+        distanceKm: 12,
+      }),
+      session({
+        id: "w1-2026-06-21-racePaceRun",
+        date: "2026-06-21",
+        type: "racePaceRun",
+        distanceKm: 10,
+      }),
+    ],
+    profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
+  );
+
+  assert.ok(
+    violations.some((violation) =>
+      violation.rule === "long_run_inside_race_week" &&
+      violation.sessionId === "w1-2026-06-18-longRun"
+    ),
+  );
 });
 
 Deno.test("validateGeneratedSchedule uses 3-day quiet window for marathon", () => {
@@ -5285,6 +5342,7 @@ Deno.test("validateGeneratedSchedule uses 3-day quiet window for marathon", () =
         id: "w1-2026-06-20-restDay",
         date: "2026-06-20",
         type: "restDay",
+        distanceKm: null,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",

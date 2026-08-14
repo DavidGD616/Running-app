@@ -502,7 +502,7 @@ function buildWeek(input: {
     const isQuality = slot.originalKind === "quality";
     const day = selectRegularDay({
       preferredDayIndex: slot.dayIndex,
-      weekDays,
+      weekDays: raceWeekPlanningDays,
       occupiedDates,
       legStrengthDays: facts.legStrengthDays,
       stressDates,
@@ -581,7 +581,11 @@ function selectRegularSlots(input: {
   const desired = Math.max(0, input.targetRegularRunDays);
   if (desired === 0) return [];
   const candidates = input.templateSlots
-    .filter((slot) => slot.kind !== "rest" && slot.kind !== "longRun")
+    .filter((slot) =>
+      slot.kind !== "rest" &&
+      slot.kind !== "longRun" &&
+      input.weekDays.some((day) => day.dayIndex === slot.day - 1)
+    )
     .map((slot) =>
       plannedSlotForTemplate(slot, input.policyAllowedTypes, input.allowQuality)
     );

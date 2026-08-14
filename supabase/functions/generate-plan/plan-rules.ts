@@ -3952,6 +3952,8 @@ export type ScheduleValidationViolation = {
     | "long_run_not_longest_in_week"
     | "session_after_race_date"
     | "stressful_session_before_race"
+    | "race_eve_session_too_long"
+    | "long_run_inside_race_week"
     | "missing_plan_week"
     | "session_week_after_total_weeks"
     | "session_date_week_mismatch"
@@ -4597,12 +4599,48 @@ export function validateGeneratedSchedule(
 
     for (const session of sorted) {
       const daysBeforeRace = dateDifferenceDays(session.date, raceAnchorDate);
+      const isProtected = isProtectedClubCommitment(session);
+      const isGoalRace = isGoalRaceSession(session, profileData);
+
+      if (
+        daysBeforeRace === 1 &&
+        session.type !== "restDay" &&
+        session.distanceKm != null &&
+        session.distanceKm > 4 &&
+        !isProtected &&
+        !isGoalRace
+      ) {
+        violations.push({
+          rule: "race_eve_session_too_long",
+          sessionId: session.id,
+          date: session.date,
+          message:
+            `Session is ${session.distanceKm} km on the day before the goal race; race-eve running must be 4 km or less.`,
+        });
+      }
+
+      if (
+        daysBeforeRace >= 0 &&
+        daysBeforeRace < 7 &&
+        session.type === "longRun" &&
+        !isProtected &&
+        !isGoalRace
+      ) {
+        violations.push({
+          rule: "long_run_inside_race_week",
+          sessionId: session.id,
+          date: session.date,
+          message:
+            `Long run is scheduled ${daysBeforeRace} days before the goal race; the final seven days must be long-run-free.`,
+        });
+      }
+
       if (
         daysBeforeRace > 0 &&
         daysBeforeRace <= quietWindowDays &&
         isStressfulSession(session) &&
-        !isProtectedClubCommitment(session) &&
-        !isGoalRaceSession(session, profileData)
+        !isProtected &&
+        !isGoalRace
       ) {
         violations.push({
           rule: "stressful_session_before_race",
