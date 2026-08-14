@@ -1119,6 +1119,7 @@ function taperRacePhasePolicy(experience: string): WorkoutPolicy {
   const allowed: string[] = [
     "easyRun",
     "recoveryRun",
+    "longRun",
     "restDay",
     "fartlek",
   ];
@@ -1130,7 +1131,6 @@ function taperRacePhasePolicy(experience: string): WorkoutPolicy {
   if (
     isIntermediateExperience(experience) || isExperiencedExperience(experience)
   ) {
-    allowed.push("longRun");
     allowed.push("racePaceRun");
   }
 

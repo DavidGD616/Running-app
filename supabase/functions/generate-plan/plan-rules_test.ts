@@ -1328,6 +1328,23 @@ Deno.test("workoutPolicyForPhase base phase allows easy, recovery, long run", ()
   );
 });
 
+Deno.test("workoutPolicyForPhase taper allows a long run for every experience tier", () => {
+  for (
+    const experience of [
+      "experience_beginner",
+      "experience_intermediate",
+      "experience_experienced",
+    ]
+  ) {
+    const policy = workoutPolicyForPhase("taperRace", "marathon", experience);
+    assert.ok(
+      policy.allowedTypes.includes("longRun"),
+      `${experience} taper should allow longRun`,
+    );
+    assert.equal(policy.maxStressDays, 1, `${experience} taper stress cap`);
+  }
+});
+
 Deno.test("workoutPolicyForPhase base phase does not allow advanced workouts for beginner", () => {
   const policy = workoutPolicyForPhase("base", "fiveK", "experience_beginner");
   assert.ok(

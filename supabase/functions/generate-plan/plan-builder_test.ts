@@ -471,6 +471,45 @@ Deno.test("sparse-template filler runs keep recovery distance from the long run"
   );
 });
 
+Deno.test("developing marathon runners keep taper long runs before race week", () => {
+  const fixture = SCENARIO_FIXTURES.find((candidate) =>
+    candidate.id === "marathon-50km-3d"
+  );
+  assert.ok(fixture != null);
+  const coachingBrief = buildCoachingBrief({
+    profileData: fixture.profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: fixture.request.professionalPlanInput.goal.race,
+  });
+  const plan = buildPlanFromBrief({
+    profileData: fixture.profile,
+    coachingBrief,
+    planStartDate: fixture.dimensions.planStartDate,
+  });
+  const taperStartWeek = plan.totalWeeks - coachingBrief.taper.weeks + 1;
+  const taperLongRunWeeks = new Set(
+    plan.sessions
+      .filter((session) =>
+        session.phase === "taperRace" && session.type === "longRun"
+      )
+      .map((session) => session.weekNumber),
+  );
+
+  assert.ok(
+    taperLongRunWeeks.has(taperStartWeek),
+    "the first taper week should keep a reduced long run",
+  );
+  assert.ok(
+    taperLongRunWeeks.has(taperStartWeek + 1),
+    "the second taper week should keep a reduced long run",
+  );
+  assert.ok(
+    !taperLongRunWeeks.has(plan.totalWeeks),
+    "race week should not contain a long run",
+  );
+});
+
 Deno.test("two authored quality slots respect the weekly quality-session policy", () => {
   const fixture = SCENARIO_FIXTURES.find((candidate) =>
     candidate.id === "5k-16km-5d"
