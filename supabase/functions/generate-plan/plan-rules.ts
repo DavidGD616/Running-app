@@ -4,6 +4,7 @@ import type {
   CoachingRaceType,
   ReadinessLevel,
 } from "./coaching-brief.ts";
+import { isQualitySessionType } from "./session-params.ts";
 
 type RacePrepPhase = "base" | "build" | "specific" | "peak" | "taperRace";
 type PlanRaceKey =
@@ -3959,6 +3960,7 @@ export type ScheduleValidationViolation = {
     | "coaching_brief_weekly_volume_above_max"
     | "coaching_brief_long_run_above_ceiling"
     | "coaching_brief_taper_phase_mismatch"
+    | "plan_has_no_quality_sessions"
     | "coaching_brief_unsupported_ambitious_target";
   sessionId: string;
   date: string;
@@ -4111,6 +4113,64 @@ export function validateGeneratedPlanAgainstCoachingBrief(
       message:
         `Session in brief taper window has phase ${session.phase}, expected taperRace.`,
     });
+  }
+
+  if (
+    plan.totalWeeks >= 6 &&
+    coachingBrief.intensityPolicy.maxQualitySessions >= 1 &&
+    coachingBrief.readinessLevel !== "underprepared"
+  ) {
+    const qualityPhases = new Set(
+      sessions
+        .filter((session) => isQualitySessionType(session.type))
+        .map((session) => session.phase),
+    );
+    const requiredPhases = coachingBrief.phaseStrategy
+      .filter((phase) => phase.weeks > 0)
+      .map((phase) => phase.phase)
+      .filter((phase): phase is "build" | "specific" | "peak" =>
+        phase === "build" || phase === "specific" || phase === "peak"
+      );
+
+    for (const phase of new Set(requiredPhases)) {
+      if (qualityPhases.has(phase)) continue;
+      const regularRunDistancesByWeek = new Map<number, number[]>();
+      for (const session of sessions) {
+        if (
+          session.phase !== phase ||
+          isProtectedClubCommitment(session) ||
+          session.type === "longRun" ||
+          session.type === "raceDay" ||
+          session.distanceKm == null ||
+          session.distanceKm <= 0
+        ) continue;
+        const distances = regularRunDistancesByWeek.get(session.weekNumber) ??
+          [];
+        distances.push(session.distanceKm);
+        regularRunDistancesByWeek.set(
+          session.weekNumber,
+          distances,
+        );
+      }
+      // The builder only exposes a quality slot when there are at least two
+      // regular non-long runs to keep one easier day alongside the workout.
+      // A tiny sub-3 km week cannot fit the minimum structured shell, so it
+      // remains intentionally easy-only even when the policy allows quality.
+      if (
+        ![...regularRunDistancesByWeek.values()].some((distances) =>
+          distances.length >= 2 && distances.some((distance) => distance >= 3)
+        )
+      ) {
+        continue;
+      }
+      violations.push({
+        rule: "plan_has_no_quality_sessions",
+        sessionId: `phase-${phase}`,
+        date: "",
+        message:
+          `Plan phase ${phase} has no quality session despite the coaching brief allowing workouts.`,
+      });
+    }
   }
 
   if (!coachingBrief.ambitiousTarget.supported) {

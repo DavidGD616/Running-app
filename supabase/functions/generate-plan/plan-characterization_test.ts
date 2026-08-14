@@ -20,14 +20,13 @@ import type { GeneratedSession } from "./schema.ts";
  * longRunShare, qualityKm, qualitySessionCount, sessionTypes].
  *
  * Sprint 2 long-run progression/share and peak rollups are characterized below.
- * FIXME(sprint-3): quality session selection/volume is wrong in affected rows.
+ * Sprint 3 quality-session selection and volume are now characterized below.
  * FIXME(sprint-4): requested run-day/template placement is wrong in affected rows.
  * FIXME(sprint-5): taper and race-week rows are wrong.
  * Sprint 2 owns the long-run distance/share columns and long-run rollups below;
  * taper and race-week session-shape changes remain explicitly deferred to Sprint 5.
- * In affected final-week rows, quality km/count/session-type shifts are
- * downstream allocation effects of Sprint 2 long-run wiring, not Sprint 3
- * quality-template behavior. Remaining Sprint 3 and Sprint 5 behavior is deferred.
+ * Final-week quality km/count/session-type shifts remain downstream allocation
+ * effects of the long-run wiring; Sprint 5 taper behavior is still deferred.
  */
 
 const SESSION_TYPES = [
@@ -113,23 +112,110 @@ type ExpectedSummary = {
 
 const EXPECTED_SUMMARIES = {
   "marathon-50km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 3, 48, 16, 0.333, 0, 0, SESSION_TYPES[0]],
       [2, "base", 3, 49.5, 16.5, 0.333, 0, 0, SESSION_TYPES[0]],
       [3, "base", 3, 51, 17, 0.333, 0, 0, SESSION_TYPES[0]],
       [4, "base", 3, 37.5, 12.5, 0.333, 0, 0, SESSION_TYPES[0]],
-      [5, "build", 3, 37.5, 13.5, 0.36, 0, 0, SESSION_TYPES[0]],
-      [6, "build", 3, 40, 14.5, 0.363, 0, 0, SESSION_TYPES[0]],
-      [7, "build", 3, 43, 15.5, 0.36, 0, 0, SESSION_TYPES[0]],
-      [8, "build", 3, 43, 17, 0.395, 0, 0, SESSION_TYPES[0]],
-      [9, "specific", 3, 50, 18.5, 0.37, 0, 0, SESSION_TYPES[0]],
-      [10, "specific", 3, 54, 20, 0.37, 0, 0, SESSION_TYPES[0]],
-      [11, "specific", 3, 59, 22, 0.373, 0, 0, SESSION_TYPES[0]],
-      [12, "specific", 3, 44, 16.5, 0.375, 0, 0, SESSION_TYPES[0]],
-      [13, "specific", 3, 51, 18, 0.353, 0, 0, SESSION_TYPES[0]],
-      [14, "specific", 3, 54, 19.5, 0.361, 0, 0, SESSION_TYPES[0]],
-      [15, "peak", 3, 57, 21, 0.368, 0, 0, SESSION_TYPES[0]],
+      [5, "build", 3, 37.5, 13.5, 0.36, 10.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [6, "build", 3, 40, 14.5, 0.363, 11, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [7, "build", 3, 43, 15.5, 0.36, 12, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [8, "build", 3, 43, 17, 0.395, 9, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [9, "specific", 3, 50, 18.5, 0.37, 13, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [10, "specific", 3, 54, 20, 0.37, 14, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [11, "specific", 3, 59, 22, 0.373, 15, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [12, "specific", 3, 44, 16.5, 0.375, 11, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [13, "specific", 3, 51, 18, 0.353, 15, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [14, "specific", 3, 54, 19.5, 0.361, 15, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [15, "peak", 3, 57, 21, 0.368, 15, 1, [
+        "restDay",
+        "fartlek",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
       [16, "taperRace", 3, 81.5, 0, 0, 13, 1, SESSION_TYPES[1]],
       [17, "taperRace", 3, 67, 0, 0, 10.5, 1, SESSION_TYPES[1]],
       [18, "taperRace", 3, 52.5, 0, 0, 8, 1, SESSION_TYPES[1]],
@@ -137,7 +223,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [81.5, 16, 22, 11],
   },
   "marathon-50km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 4, 53.5, 16, 0.299, 0, 0, SESSION_TYPES[2]],
       [2, "base", 4, 57.5, 16.5, 0.287, 0, 0, SESSION_TYPES[2]],
@@ -161,7 +246,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [81.5, 16, 22, 11],
   },
   "marathon-50km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 5, 53.5, 16, 0.299, 0, 0, SESSION_TYPES[6]],
       [2, "base", 5, 57.5, 16.5, 0.287, 0, 0, SESSION_TYPES[6]],
@@ -185,23 +269,110 @@ const EXPECTED_SUMMARIES = {
     rollups: [96, 15, 22, 11],
   },
   "marathon-35km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 3, 36, 12, 0.333, 0, 0, SESSION_TYPES[0]],
       [2, "base", 3, 37.5, 12.5, 0.333, 0, 0, SESSION_TYPES[0]],
       [3, "base", 3, 40.5, 13.5, 0.333, 0, 0, SESSION_TYPES[0]],
       [4, "base", 3, 32.5, 11, 0.338, 0, 0, SESSION_TYPES[0]],
-      [5, "build", 3, 31, 12, 0.387, 0, 0, SESSION_TYPES[0]],
-      [6, "build", 3, 34, 13, 0.382, 0, 0, SESSION_TYPES[0]],
-      [7, "build", 3, 36.5, 14, 0.384, 0, 0, SESSION_TYPES[0]],
-      [8, "build", 3, 27, 10.5, 0.389, 0, 0, SESSION_TYPES[0]],
-      [9, "specific", 3, 32, 11.5, 0.359, 0, 0, SESSION_TYPES[0]],
-      [10, "specific", 3, 34.5, 12.5, 0.362, 0, 0, SESSION_TYPES[0]],
-      [11, "specific", 3, 37.5, 13.5, 0.36, 0, 0, SESSION_TYPES[0]],
-      [12, "specific", 3, 37, 14.5, 0.392, 0, 0, SESSION_TYPES[0]],
-      [13, "specific", 3, 42, 15.5, 0.369, 0, 0, SESSION_TYPES[0]],
-      [14, "specific", 3, 45, 17, 0.378, 0, 0, SESSION_TYPES[0]],
-      [15, "peak", 3, 48, 18.5, 0.385, 0, 0, SESSION_TYPES[0]],
+      [5, "build", 3, 31, 12, 0.387, 7, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [6, "build", 3, 34, 13, 0.382, 8, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [7, "build", 3, 36.5, 14, 0.384, 8.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [8, "build", 3, 27, 10.5, 0.389, 6, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [9, "specific", 3, 32, 11.5, 0.359, 9, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [10, "specific", 3, 34.5, 12.5, 0.362, 9.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [11, "specific", 3, 37.5, 13.5, 0.36, 10.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [12, "specific", 3, 37, 14.5, 0.392, 8, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [13, "specific", 3, 42, 15.5, 0.369, 11, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [14, "specific", 3, 45, 17, 0.378, 11, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
+      [15, "peak", 3, 48, 18.5, 0.385, 11, 1, [
+        "restDay",
+        "fartlek",
+        "restDay",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "longRun",
+      ]],
       [16, "taperRace", 3, 59.5, 0, 0, 9.5, 1, SESSION_TYPES[1]],
       [17, "taperRace", 3, 49, 0, 0, 7.5, 1, SESSION_TYPES[1]],
       [18, "taperRace", 3, 38.5, 0, 0, 6, 1, SESSION_TYPES[1]],
@@ -209,7 +380,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [59.5, 16, 18.5, 15],
   },
   "marathon-35km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 4, 37.5, 12, 0.32, 0, 0, SESSION_TYPES[2]],
       [2, "base", 4, 40, 12.5, 0.313, 0, 0, SESSION_TYPES[2]],
@@ -233,7 +403,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [66.5, 15, 18.5, 15],
   },
   "marathon-35km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 5, 37.5, 12, 0.32, 0, 0, SESSION_TYPES[6]],
       [2, "base", 5, 40, 12.5, 0.313, 0, 0, SESSION_TYPES[6]],
@@ -257,7 +426,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [70, 13, 18.5, 15],
   },
   "marathon-20km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "build", 3, 21.5, 7.5, 0.349, 0, 0, SESSION_TYPES[13]],
       [2, "build", 3, 22.5, 7.5, 0.333, 0, 0, SESSION_TYPES[13]],
@@ -281,7 +449,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [22.5, 2, 7.5, 1],
   },
   "marathon-20km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "build", 4, 21.5, 7.5, 0.349, 0, 0, SESSION_TYPES[15]],
       [2, "build", 4, 23, 7.5, 0.326, 0, 0, SESSION_TYPES[15]],
@@ -305,7 +472,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [25, 5, 7.5, 1],
   },
   "marathon-20km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "build", 5, 21.5, 7.5, 0.349, 0, 0, SESSION_TYPES[17]],
       [2, "build", 5, 23, 7.5, 0.326, 0, 0, SESSION_TYPES[17]],
@@ -329,26 +495,103 @@ const EXPECTED_SUMMARIES = {
     rollups: [25, 5, 7.5, 1],
   },
   "half_marathon-30km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 3, 28.5, 9.5, 0.333, 0, 0, SESSION_TYPES[18]],
       [2, "base", 3, 30, 10, 0.333, 0, 0, SESSION_TYPES[18]],
       [3, "base", 3, 31.5, 10.5, 0.333, 0, 0, SESSION_TYPES[18]],
-      [4, "build", 3, 19, 7.5, 0.395, 0, 0, SESSION_TYPES[18]],
-      [5, "build", 3, 22, 8, 0.364, 0, 0, SESSION_TYPES[18]],
-      [6, "build", 3, 23.5, 8.5, 0.362, 0, 0, SESSION_TYPES[18]],
-      [7, "specific", 3, 25, 9, 0.36, 0, 0, SESSION_TYPES[18]],
-      [8, "specific", 3, 24.5, 9.5, 0.388, 0, 0, SESSION_TYPES[18]],
-      [9, "specific", 3, 27.5, 10, 0.364, 0, 0, SESSION_TYPES[18]],
-      [10, "specific", 3, 30, 11, 0.367, 0, 0, SESSION_TYPES[18]],
-      [11, "specific", 3, 32.5, 12, 0.369, 0, 0, SESSION_TYPES[18]],
-      [12, "peak", 3, 34.5, 13, 0.377, 0, 0, SESSION_TYPES[18]],
-      [13, "taperRace", 3, 25, 9, 0.36, 0, 0, SESSION_TYPES[18]],
-      // Sprint 2 allocation side effect: this session shape follows remaining
-      // volume after the long-run ladder; Sprint 3/Sprint 5 behavior remains deferred.
-      [14, "taperRace", 3, 35.5, 0, 0, 0, 0, [
+      [4, "build", 3, 19, 7.5, 0.395, 4, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [5, "build", 3, 22, 8, 0.364, 6, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [6, "build", 3, 23.5, 8.5, 0.362, 6.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [7, "specific", 3, 25, 9, 0.36, 7, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [8, "specific", 3, 24.5, 9.5, 0.388, 5.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [9, "specific", 3, 27.5, 10, 0.364, 7.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [10, "specific", 3, 30, 11, 0.367, 8, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [11, "specific", 3, 32.5, 12, 0.369, 8.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [12, "peak", 3, 34.5, 13, 0.377, 8.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [13, "taperRace", 3, 25, 9, 0.36, 7, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [14, "taperRace", 3, 35.5, 0, 0, 5.5, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
         "restDay",
@@ -359,23 +602,100 @@ const EXPECTED_SUMMARIES = {
     rollups: [35.5, 14, 13, 12],
   },
   "half_marathon-30km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 4, 32, 9.5, 0.297, 0, 0, SESSION_TYPES[20]],
       [2, "base", 4, 34.5, 10, 0.29, 0, 0, SESSION_TYPES[20]],
       [3, "base", 4, 37, 10.5, 0.284, 0, 0, SESSION_TYPES[20]],
-      [4, "build", 4, 26.5, 7.5, 0.283, 0, 0, SESSION_TYPES[20]],
-      [5, "build", 4, 30, 8, 0.267, 0, 0, SESSION_TYPES[20]],
-      [6, "build", 4, 32, 8.5, 0.266, 0, 0, SESSION_TYPES[20]],
-      [7, "specific", 4, 34, 9, 0.265, 0, 0, SESSION_TYPES[20]],
-      [8, "specific", 4, 34, 9.5, 0.279, 0, 0, SESSION_TYPES[20]],
-      [9, "specific", 4, 37.5, 10, 0.267, 0, 0, SESSION_TYPES[20]],
-      [10, "specific", 4, 41, 11, 0.268, 0, 0, SESSION_TYPES[20]],
-      [11, "specific", 4, 44.5, 12, 0.27, 0, 0, SESSION_TYPES[20]],
-      [12, "peak", 4, 47.5, 13, 0.274, 0, 0, SESSION_TYPES[20]],
-      [13, "taperRace", 4, 34, 9, 0.265, 0, 0, SESSION_TYPES[20]],
-      // Sprint 2 allocation side effect: quality/session shifts follow remaining
-      // volume after the long-run ladder, not Sprint 3 templates; Sprint 5 remains deferred.
+      [4, "build", 4, 26.5, 7.5, 0.283, 4, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [5, "build", 4, 30, 8, 0.267, 6, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [6, "build", 4, 32, 8.5, 0.266, 6.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [7, "specific", 4, 34, 9, 0.265, 7, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [8, "specific", 4, 34, 9.5, 0.279, 5.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [9, "specific", 4, 37.5, 10, 0.267, 7.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [10, "specific", 4, 41, 11, 0.268, 8, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [11, "specific", 4, 44.5, 12, 0.27, 8.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [12, "peak", 4, 47.5, 13, 0.274, 8.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [13, "taperRace", 4, 34, 9, 0.265, 7, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
       [14, "taperRace", 4, 35.5, 0, 0, 5.5, 1, [
         "easyRun",
         "progressionRun",
@@ -389,7 +709,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [47.5, 12, 13, 12],
   },
   "half_marathon-30km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 5, 32, 9.5, 0.297, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 34.5, 10, 0.29, 0, 0, SESSION_TYPES[22]],
@@ -404,8 +723,6 @@ const EXPECTED_SUMMARIES = {
       [11, "specific", 5, 55, 12, 0.218, 8.5, 1, SESSION_TYPES[24]],
       [12, "peak", 5, 55, 13, 0.236, 8.5, 1, SESSION_TYPES[23]],
       [13, "taperRace", 5, 43, 9, 0.209, 7, 1, SESSION_TYPES[23]],
-      // Sprint 2 allocation side effect: quality/session shifts follow remaining
-      // volume after the long-run ladder, not Sprint 3 templates; Sprint 5 remains deferred.
       [14, "taperRace", 5, 35.5, 0, 0, 5.5, 1, [
         "easyRun",
         "progressionRun",
@@ -419,22 +736,75 @@ const EXPECTED_SUMMARIES = {
     rollups: [55, 11, 13, 12],
   },
   "10k-25km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 3, 22.5, 7.5, 0.333, 0, 0, SESSION_TYPES[18]],
       [2, "base", 3, 24, 8, 0.333, 0, 0, SESSION_TYPES[18]],
-      [3, "build", 3, 21.5, 8.5, 0.395, 0, 0, SESSION_TYPES[18]],
-      [4, "build", 3, 16.5, 6.5, 0.394, 0, 0, SESSION_TYPES[18]],
-      [5, "specific", 3, 19, 7, 0.368, 0, 0, SESSION_TYPES[18]],
-      [6, "specific", 3, 20.5, 7.5, 0.366, 0, 0, SESSION_TYPES[18]],
-      [7, "specific", 3, 22, 8, 0.364, 0, 0, SESSION_TYPES[18]],
-      [8, "specific", 3, 16.5, 6, 0.364, 0, 0, SESSION_TYPES[18]],
-      [9, "peak", 3, 19, 6.5, 0.342, 0, 0, SESSION_TYPES[18]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [10, "taperRace", 3, 28, 0, 0, 0, 0, [
+      [3, "build", 3, 21.5, 8.5, 0.395, 4.5, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [4, "build", 3, 16.5, 6.5, 0.394, 3.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [5, "specific", 3, 19, 7, 0.368, 5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [6, "specific", 3, 20.5, 7.5, 0.366, 5.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [7, "specific", 3, 22, 8, 0.364, 6, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [8, "specific", 3, 16.5, 6, 0.364, 4.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [9, "peak", 3, 19, 6.5, 0.342, 6, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [10, "taperRace", 3, 28, 0, 0, 4, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
         "restDay",
@@ -445,19 +815,72 @@ const EXPECTED_SUMMARIES = {
     rollups: [28, 10, 8.5, 3],
   },
   "10k-25km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 4, 26.5, 7.5, 0.283, 0, 0, SESSION_TYPES[20]],
       [2, "base", 4, 28.5, 8, 0.281, 0, 0, SESSION_TYPES[20]],
-      [3, "build", 4, 30, 8.5, 0.283, 0, 0, SESSION_TYPES[20]],
-      [4, "build", 4, 23, 6.5, 0.283, 0, 0, SESSION_TYPES[20]],
-      [5, "specific", 4, 26, 7, 0.269, 0, 0, SESSION_TYPES[20]],
-      [6, "specific", 4, 28, 7.5, 0.268, 0, 0, SESSION_TYPES[20]],
-      [7, "specific", 4, 30, 8, 0.267, 0, 0, SESSION_TYPES[20]],
-      [8, "specific", 4, 22.5, 6, 0.267, 0, 0, SESSION_TYPES[20]],
-      [9, "peak", 4, 25.5, 6.5, 0.255, 0, 0, SESSION_TYPES[20]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
+      [3, "build", 4, 30, 8.5, 0.283, 4.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [4, "build", 4, 23, 6.5, 0.283, 3.5, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [5, "specific", 4, 26, 7, 0.269, 5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [6, "specific", 4, 28, 7.5, 0.268, 5.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [7, "specific", 4, 30, 8, 0.267, 6, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [8, "specific", 4, 22.5, 6, 0.267, 4.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [9, "peak", 4, 25.5, 6.5, 0.255, 6, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
       [10, "taperRace", 4, 28, 0, 0, 4, 1, [
         "easyRun",
         "progressionRun",
@@ -471,7 +894,6 @@ const EXPECTED_SUMMARIES = {
     rollups: [30, 3, 8.5, 3],
   },
   "10k-25km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 5, 26.5, 7.5, 0.283, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 28.5, 8, 0.281, 0, 0, SESSION_TYPES[22]],
@@ -482,8 +904,6 @@ const EXPECTED_SUMMARIES = {
       [7, "specific", 5, 38, 8, 0.211, 6, 1, SESSION_TYPES[24]],
       [8, "specific", 5, 28.5, 6, 0.211, 4.5, 1, SESSION_TYPES[24]],
       [9, "peak", 5, 32, 6.5, 0.203, 6, 1, SESSION_TYPES[23]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
       [10, "taperRace", 5, 28, 0, 0, 4, 1, [
         "easyRun",
         "progressionRun",
@@ -497,20 +917,57 @@ const EXPECTED_SUMMARIES = {
     rollups: [38, 7, 8.5, 3],
   },
   "5k-16km-3d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 3, 15, 5, 0.333, 0, 0, SESSION_TYPES[18]],
       [2, "base", 3, 15, 5, 0.333, 0, 0, SESSION_TYPES[18]],
-      [3, "build", 3, 14, 5.5, 0.393, 0, 0, SESSION_TYPES[18]],
-      [4, "build", 3, 10.5, 4, 0.381, 0, 0, SESSION_TYPES[18]],
-      [5, "specific", 3, 11, 4, 0.364, 0, 0, SESSION_TYPES[18]],
-      [6, "specific", 3, 11.5, 4, 0.348, 0, 0, SESSION_TYPES[18]],
-      [7, "specific", 3, 11.5, 4, 0.348, 0, 0, SESSION_TYPES[18]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [8, "taperRace", 3, 17.5, 0, 0, 0, 0, [
+      [3, "build", 3, 14, 5.5, 0.393, 3, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [4, "build", 3, 11, 4, 0.364, 3, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [5, "specific", 3, 11, 4, 0.364, 3, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [6, "specific", 3, 11.5, 4, 0.348, 3.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [7, "specific", 3, 11.5, 4, 0.348, 3.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "restDay",
+        "longRun",
+      ]],
+      [8, "taperRace", 3, 17.5, 0, 0, 3, 1, [
+        "restDay",
+        "progressionRun",
         "restDay",
         "easyRun",
         "restDay",
@@ -521,20 +978,57 @@ const EXPECTED_SUMMARIES = {
     rollups: [17.5, 8, 5.5, 3],
   },
   "5k-16km-4d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 4, 17, 5, 0.294, 0, 0, SESSION_TYPES[20]],
       [2, "base", 4, 18, 5, 0.278, 0, 0, SESSION_TYPES[20]],
-      [3, "build", 4, 19.5, 5.5, 0.282, 0, 0, SESSION_TYPES[20]],
-      [4, "build", 4, 14.5, 4, 0.276, 0, 0, SESSION_TYPES[20]],
-      [5, "specific", 4, 15, 4, 0.267, 0, 0, SESSION_TYPES[20]],
-      [6, "specific", 4, 15.5, 4, 0.258, 0, 0, SESSION_TYPES[20]],
-      [7, "specific", 4, 15.5, 4, 0.258, 0, 0, SESSION_TYPES[20]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [8, "taperRace", 4, 17.5, 0, 0, 0, 0, [
+      [3, "build", 4, 19.5, 5.5, 0.282, 3, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
         "easyRun",
+        "restDay",
         "easyRun",
+        "longRun",
+      ]],
+      [4, "build", 4, 14.5, 4, 0.276, 3, 1, [
+        "restDay",
+        "progressionRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [5, "specific", 4, 15, 4, 0.267, 3, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [6, "specific", 4, 15.5, 4, 0.258, 3.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [7, "specific", 4, 15.5, 4, 0.258, 3.5, 1, [
+        "restDay",
+        "racePaceRun",
+        "restDay",
+        "easyRun",
+        "restDay",
+        "easyRun",
+        "longRun",
+      ]],
+      [8, "taperRace", 4, 17.5, 0, 0, 3, 1, [
+        "easyRun",
+        "progressionRun",
         "restDay",
         "easyRun",
         "restDay",
@@ -545,20 +1039,17 @@ const EXPECTED_SUMMARIES = {
     rollups: [19.5, 3, 5.5, 3],
   },
   "5k-16km-5d": {
-    // FIXME(sprint-3) quality; FIXME(sprint-4) run-day/template; FIXME(sprint-5) taper.
     weeks: [
       [1, "base", 5, 17, 5, 0.294, 0, 0, SESSION_TYPES[22]],
       [2, "base", 5, 18, 5, 0.278, 0, 0, SESSION_TYPES[22]],
       [3, "build", 5, 19.5, 5.5, 0.282, 3, 1, SESSION_TYPES[23]],
-      [4, "build", 5, 14.5, 4, 0.276, 0, 0, SESSION_TYPES[22]],
+      [4, "build", 5, 14.5, 4, 0.276, 3, 1, SESSION_TYPES[23]],
       [5, "specific", 5, 19, 4, 0.211, 3, 1, SESSION_TYPES[24]],
       [6, "specific", 5, 19.5, 4, 0.205, 3.5, 1, SESSION_TYPES[24]],
       [7, "specific", 5, 19.5, 4, 0.205, 3.5, 1, SESSION_TYPES[24]],
-      // Sprint 2 allocation side effect: this taper session shape follows the
-      // long-run ladder's allocation; Sprint 3/Sprint 5 behavior remains deferred.
-      [8, "taperRace", 5, 17.5, 0, 0, 0, 0, [
+      [8, "taperRace", 5, 17.5, 0, 0, 3, 1, [
         "easyRun",
-        "easyRun",
+        "progressionRun",
         "easyRun",
         "easyRun",
         "restDay",

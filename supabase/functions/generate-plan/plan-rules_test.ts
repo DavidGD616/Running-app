@@ -4618,6 +4618,10 @@ Deno.test("production rule pipeline fully anchors low week 1 and enforces brief 
     maxWeeklyVolumeKm: 45,
     longRunCeilingKm: 12,
     planLengthWeeks: 8,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 0,
+    },
     taper: {
       weeks: 2,
       volumeReductionPercent: 35,
@@ -5728,6 +5732,151 @@ Deno.test("generated quality work stays within the weekly 80/20 budget", () => {
       `Week ${weekNumber} quality work ${qualityWorkKm} exceeded 20% of ${weeklyKm} km`,
     );
   }
+});
+
+Deno.test("plan validation rejects workout-free build, specific, and peak phases", () => {
+  const sessions = [
+    session({
+      id: "w1-2026-08-17-easyRun",
+      date: "2026-08-17",
+      weekNumber: 1,
+      phase: "base",
+      type: "easyRun",
+    }),
+    session({
+      id: "w2-2026-08-24-easyRun",
+      date: "2026-08-24",
+      weekNumber: 2,
+      phase: "build",
+      type: "easyRun",
+    }),
+    session({
+      id: "w3-2026-08-31-easyRun",
+      date: "2026-08-31",
+      weekNumber: 3,
+      phase: "build",
+      type: "easyRun",
+    }),
+    session({
+      id: "w4-2026-09-07-easyRun",
+      date: "2026-09-07",
+      weekNumber: 4,
+      phase: "specific",
+      type: "easyRun",
+    }),
+    session({
+      id: "w5-2026-09-14-easyRun",
+      date: "2026-09-14",
+      weekNumber: 5,
+      phase: "specific",
+      type: "easyRun",
+    }),
+    session({
+      id: "w6-2026-09-21-easyRun",
+      date: "2026-09-21",
+      weekNumber: 6,
+      phase: "peak",
+      type: "easyRun",
+    }),
+    session({
+      id: "w7-2026-09-28-easyRun",
+      date: "2026-09-28",
+      weekNumber: 7,
+      phase: "peak",
+      type: "easyRun",
+    }),
+    session({
+      id: "w8-2026-10-05-easyRun",
+      date: "2026-10-05",
+      weekNumber: 8,
+      phase: "taperRace",
+      type: "easyRun",
+    }),
+  ];
+  const phasesByWeek = [
+    "base",
+    "build",
+    "build",
+    "specific",
+    "specific",
+    "peak",
+    "peak",
+    "taperRace",
+  ] as const;
+  for (let weekNumber = 1; weekNumber <= phasesByWeek.length; weekNumber++) {
+    sessions.push(
+      session({
+        id: `w${weekNumber}-second-easyRun`,
+        date: `2026-08-${String(17 + weekNumber).padStart(2, "0")}`,
+        weekNumber,
+        phase: phasesByWeek[weekNumber - 1],
+        type: "easyRun",
+      }),
+    );
+  }
+  const violations = validateGeneratedPlanAgainstCoachingBrief(
+    {
+      totalWeeks: 8,
+      raceGuidance: {
+        schemaVersion: 1,
+        raceDayExecution: "Use the evidence target.",
+      },
+      sessions,
+    },
+    coachingBriefFixture({
+      raceType: "fiveK",
+      planLengthWeeks: 8,
+      phaseStrategy: [
+        { phase: "base", weeks: 1, focus: "Establish base." },
+        { phase: "build", weeks: 2, focus: "Build control." },
+        { phase: "specific", weeks: 2, focus: "Sharpen rhythm." },
+        { phase: "peak", weeks: 2, focus: "Peak carefully." },
+        { phase: "taperRace", weeks: 1, focus: "Freshen up." },
+      ],
+    }),
+  );
+
+  assert.deepEqual(
+    violations
+      .filter((violation) => violation.rule === "plan_has_no_quality_sessions")
+      .map((violation) => violation.sessionId),
+    ["phase-build", "phase-specific", "phase-peak"],
+  );
+});
+
+Deno.test("plan validation exempts underprepared easy-only plans from the quality floor", () => {
+  const violations = validateGeneratedPlanAgainstCoachingBrief(
+    {
+      totalWeeks: 8,
+      raceGuidance: {
+        schemaVersion: 1,
+        raceDayExecution: "Use the evidence target.",
+      },
+      sessions: [
+        session({
+          id: "w1-2026-08-17-easyRun",
+          date: "2026-08-17",
+          weekNumber: 1,
+          phase: "build",
+          type: "easyRun",
+        }),
+      ],
+    },
+    coachingBriefFixture({
+      readinessLevel: "underprepared",
+      intensityPolicy: {
+        easyVolumeShareMin: 0.8,
+        maxQualitySessions: 1,
+      },
+    }),
+  );
+
+  assert.ok(
+    !violations.some((violation) =>
+      violation.rule === "plan_has_no_quality_sessions"
+    ),
+    JSON.stringify(violations),
+  );
 });
 
 Deno.test(

@@ -514,6 +514,8 @@ function buildWeek(input: {
     );
   }
 
+  if (weekNumber !== 1) return sessions.sort(compareSessions);
+
   return ensureFirstSessionIsSafe(sessions, {
     weekNumber,
     phase,
@@ -664,7 +666,7 @@ function allocateRegularSessions(input: {
     if (remainingKm < 0.5) break;
     const isQuality = isQualitySlot(plan.slot);
     const qualityAllocation = Math.min(
-      input.weeklyTargetKm * 0.16,
+      Math.max(input.weeklyTargetKm * 0.16, 3),
       remainingKm,
     );
     const requestedDistanceKm = plan.clubRun == null

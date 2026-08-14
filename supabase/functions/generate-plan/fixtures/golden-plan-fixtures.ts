@@ -228,6 +228,8 @@ export type GoldenPlanSession = {
   weekNumber: number;
   type: string;
   distanceKm?: number | null;
+  warmUpMinutes?: number | null;
+  coolDownMinutes?: number | null;
 };
 
 /** Minimal plan surface required by the reusable golden assertions. */
@@ -295,6 +297,7 @@ const NON_RUNNING_SESSION_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const QUALITY_EASY_PACE_SEC_PER_KM = 420;
 
 type AthleteMetrics = {
   weeklyVolumeKm: number;
@@ -776,10 +779,24 @@ export function assertHardDaySpacing(
 
 /** Calculates easy-running distance as a share of total running distance. */
 export function easyDistanceShare(plan: GoldenPlanLike): DistanceShare {
-  return distanceShareFor(
-    plan,
-    (session) => EASY_SESSION_TYPES.has(session.type),
-  );
+  let easyKm = 0;
+  let totalKm = 0;
+  for (const session of plan.sessions) {
+    const distanceKm = runningDistanceKm(session);
+    totalKm += distanceKm;
+    if (EASY_SESSION_TYPES.has(session.type)) {
+      easyKm += distanceKm;
+      continue;
+    }
+    if (!HARD_SESSION_TYPES.has(session.type)) continue;
+    easyKm += Math.max(0, distanceKm - qualityWorkDistanceKm(session));
+  }
+
+  return {
+    categoryKm: easyKm,
+    totalKm,
+    share: totalKm === 0 ? 0 : easyKm / totalKm,
+  };
 }
 
 export function assertEasyDistanceShare(
@@ -1437,6 +1454,19 @@ function distanceShareFor(
     );
   }
   return { categoryKm, totalKm, share: categoryKm / totalKm };
+}
+
+function qualityWorkDistanceKm(session: GoldenPlanSession): number {
+  const distanceKm = runningDistanceKm(session);
+  if (
+    session.warmUpMinutes == null ||
+    session.coolDownMinutes == null
+  ) {
+    return distanceKm;
+  }
+  const warmCoolKm = (session.warmUpMinutes + session.coolDownMinutes) * 60 /
+    QUALITY_EASY_PACE_SEC_PER_KM;
+  return Math.max(0, distanceKm - warmCoolKm);
 }
 
 function runningDistanceKm(session: GoldenPlanSession): number {
