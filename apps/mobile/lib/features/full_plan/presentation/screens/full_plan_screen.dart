@@ -361,60 +361,53 @@ class _WeekCardState extends State<_WeekCard> {
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final showCollapsedSummary =
-                      !_expanded &&
-                      (phaseLabel == null || constraints.maxWidth >= 340);
+                  final showCollapsedSummary = !_expanded;
+                  final summary = _WeekSummary(
+                    distance: UnitFormatter.formatDistanceLabel(
+                      progress.totalVolumeKm,
+                      widget.unitSystem,
+                      l10n,
+                    ),
+                    runs: l10n.fullPlanRunsValue(runCount),
+                  );
+                  final useSecondSummaryLine =
+                      showCollapsedSummary && constraints.maxWidth < 320;
 
-                  return Row(
+                  final header = Row(
                     children: [
-                      Flexible(
-                        child: Text(
-                          l10n.fullPlanWeekLabel(week.weekNumber),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.titleMedium.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: isCurrent
-                                ? AppColors.accentPrimary
-                                : AppColors.textPrimary,
-                          ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l10n.fullPlanWeekLabel(week.weekNumber),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.titleMedium.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: isCurrent
+                                      ? AppColors.accentPrimary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            _StatusBadge(label: badgeLabel, color: badgeColor),
+                            if (phaseLabel != null) ...[
+                              const SizedBox(width: AppSpacing.xs),
+                              Flexible(child: _PhaseBadge(label: phaseLabel)),
+                            ],
+                          ],
                         ),
                       ),
 
+                      if (showCollapsedSummary && !useSecondSummaryLine) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        summary,
+                      ],
+
                       const SizedBox(width: AppSpacing.sm),
-
-                      _StatusBadge(label: badgeLabel, color: badgeColor),
-
-                      if (phaseLabel != null) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        Flexible(child: _PhaseBadge(label: phaseLabel)),
-                      ],
-
-                      const Spacer(),
-
-                      if (showCollapsedSummary) ...[
-                        Text(
-                          UnitFormatter.formatDistanceLabel(
-                            progress.totalVolumeKm,
-                            widget.unitSystem,
-                            l10n,
-                          ),
-                          style: AppTypography.caption.copyWith(
-                            color: AppColors.textDisabled,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          l10n.fullPlanRunsValue(runCount),
-                          style: AppTypography.caption.copyWith(
-                            color: AppColors.textDisabled,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                      ],
 
                       AnimatedRotation(
                         turns: _expanded ? 0.5 : 0.0,
@@ -431,6 +424,17 @@ class _WeekCardState extends State<_WeekCard> {
                           ),
                         ),
                       ),
+                    ],
+                  );
+
+                  if (!useSecondSummaryLine) return header;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      const SizedBox(height: AppSpacing.xs),
+                      Align(alignment: Alignment.centerRight, child: summary),
                     ],
                   );
                 },
@@ -551,8 +555,8 @@ class _PhaseBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
+      height: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
         color: AppColors.textSecondary.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
@@ -567,12 +571,36 @@ class _PhaseBadge extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: AppTypography.caption.copyWith(
             color: AppColors.textSecondary,
-            fontSize: 9,
+            fontSize: 8,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+            letterSpacing: 0.4,
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WeekSummary extends StatelessWidget {
+  const _WeekSummary({required this.distance, required this.runs});
+
+  final String distance;
+  final String runs;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTypography.caption.copyWith(
+      color: AppColors.textDisabled,
+      fontSize: 12,
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(distance, style: style),
+        const SizedBox(width: AppSpacing.sm),
+        Text(runs, style: style),
+      ],
     );
   }
 }

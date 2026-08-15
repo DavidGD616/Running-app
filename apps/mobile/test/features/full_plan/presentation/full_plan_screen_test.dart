@@ -524,17 +524,22 @@ void main() {
       expect(find.text(weekLabel), findsOneWidget);
       expect(find.text(phaseLabel), findsOneWidget);
       expect(
-        tester.widget<GestureDetector>(
-          find.ancestor(
-            of: find.text(weekLabel),
-            matching: find.byType(GestureDetector),
-          ),
-        ).onTap,
+        tester
+            .widget<GestureDetector>(
+              find.ancestor(
+                of: find.text(weekLabel),
+                matching: find.byType(GestureDetector),
+              ),
+            )
+            .onTap,
         isNotNull,
       );
 
       expect(find.text(weekLabel), findsOneWidget);
       expect(find.text(phaseLabel), findsOneWidget);
+      // The total-plan stat and the collapsed week header both show this
+      // value; the second match protects the restored weekly summary.
+      expect(find.text('6.0 km'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

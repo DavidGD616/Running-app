@@ -10,22 +10,25 @@ name: Full Plan Phase Chip Smoke
       text: "Welcome to StrivIQ|Bienvenido a StrivIQ"
     timeout: 30000
 - tapOn:
-    text: "Log In|Iniciar sesión"
+    text: "Continue with Google|Continuar con Google"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    text: "Continue"
+- waitForAnimationToEnd:
+    timeout: 1500
 - extendedWaitUntil:
     visible:
-      text: "Welcome back|Bienvenido de nuevo"
+      text: ".*@gmail.com"
     timeout: 10000
 - tapOn:
-    text: "you@example.com|tu@ejemplo.com"
-- inputText: "adaptive.runner@example.test"
+    text: ".*@gmail.com"
+- extendedWaitUntil:
+    visible:
+      text: "Continue"
+    timeout: 10000
 - tapOn:
-    text: "Enter your password|Ingresa tu contraseña"
-- inputText: "AdaptiveTest123!"
-- hideKeyboard:
-    optional: true
-- tapOn:
-    text: "Log In|Iniciar sesión"
-    optional: true
+    text: "Continue"
 - extendedWaitUntil:
     visible:
       text: "Today|Hoy"
@@ -43,4 +46,13 @@ name: Full Plan Phase Chip Smoke
       text: "Full Plan|Plan Completo"
     timeout: 10000
 - assertVisible:
-    text: "Base|Construcción|Específica|Pico|Descarga"
+    # The week header exposes its week, status, and phase as one semantic
+    # element, so match the phase within the full accessible label.
+    text: ".*(Base|Build|Specific|Peak|Taper|Construcción|Específica|Pico|Descarga).*"
+- swipe:
+    direction: UP
+    duration: 400
+- assertVisible:
+    # Collapsed weeks keep their localized weekly distance visible beside the
+    # smaller phase chip.
+    text: "(?s).*(Week|Semana) [0-9]+.*(km|mi).*"
