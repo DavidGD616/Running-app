@@ -1953,6 +1953,54 @@ class AppLocalizationsEs extends AppLocalizations {
   String get planMetadataRationaleLabel => 'Razonamiento';
 
   @override
+  String get planMetadataTrainingIntentLabel => 'Intención de entrenamiento';
+
+  @override
+  String planMetadataTrainingIntentDowngrade(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier se ajustó a $appliedTier: $reason';
+  }
+
+  @override
+  String get planMetadataDowngradeReadinessUnderprepared =>
+      'tu base actual necesita más tiempo de adaptación';
+
+  @override
+  String get planMetadataDowngradeReadinessUnsupported =>
+      'tu carrera necesita una distancia compatible';
+
+  @override
+  String get planMetadataDowngradeStravaRecovery =>
+      'tu entrenamiento reciente sugiere bajar el ritmo';
+
+  @override
+  String get planMetadataDowngradeCurrentPain => 'indicaste dolor actual';
+
+  @override
+  String get planMetadataDowngradeMultipleInjuries =>
+      'indicaste varias lesiones recientes';
+
+  @override
+  String get planMetadataDowngradeHealthCondition =>
+      'indicaste una condición que afecta al ejercicio';
+
+  @override
+  String get planMetadataDowngradeGeneric =>
+      'tus señales actuales piden una progresión más segura';
+
+  @override
+  String get planMetadataLongRunAdvisoryLabel =>
+      'Equilibrio de la tirada larga';
+
+  @override
+  String planMetadataLongRunAdvisory(int sharePercent) {
+    return 'La tirada más larga es el $sharePercent% de tu semana máxima. Añadir otra carrera haría que fuera una parte más segura de la semana.';
+  }
+
+  @override
   String get planMetadataReadinessRaceReady => 'Listo para competir';
 
   @override

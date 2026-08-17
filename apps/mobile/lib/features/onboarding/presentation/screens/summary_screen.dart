@@ -13,8 +13,11 @@ import '../../../goals/domain/models/goal.dart';
 import '../../../goals/presentation/goal_presenter.dart';
 import '../../../goals/presentation/goal_provider.dart';
 import '../../../profile/domain/models/runner_profile.dart';
+import '../../domain/training_plan_preview.dart';
 import '../onboarding_provider.dart';
 import '../onboarding_values.dart';
+import '../training_plan_preview_localization.dart';
+import '../training_plan_preview_provider.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../user_preferences/domain/user_preferences.dart';
 import '../../../user_preferences/presentation/user_preferences_provider.dart';
@@ -202,6 +205,13 @@ class SummaryScreen extends ConsumerWidget {
     final goal = ref.watch(onboardingGoalProvider);
     final unitSystem =
         ref.watch(userPreferencesProvider).value?.unitSystem ?? UnitSystem.km;
+    final selectedTrainingPreference =
+        answers.trainingPreferences.planPreferenceKey;
+    final trainingPreview = selectedTrainingPreference == null
+        ? null
+        : ref
+              .watch(trainingPlanPreviewProvider)
+              .previewFor(selectedTrainingPreference);
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
@@ -332,6 +342,12 @@ class SummaryScreen extends ConsumerWidget {
                       detail: _trainingDetail(answers, l10n),
                       onEdit: () => context.go(RouteNames.preferences),
                     ),
+                    if (trainingPreview != null &&
+                        (trainingPreview.wasDowngraded ||
+                            trainingPreview.hasLongRunShareAdvisory)) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _TrainingPreviewSummaryNotice(preview: trainingPreview),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     _SummaryCard(
                       icon: 'assets/icons/watch.svg',
@@ -396,6 +412,93 @@ class SummaryScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TrainingPreviewSummaryNotice extends StatelessWidget {
+  const _TrainingPreviewSummaryNotice({required this.preview});
+
+  final TrainingPlanPreview preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final notices = <Widget>[];
+    if (preview.wasDowngraded) {
+      notices.add(
+        _SummaryNoticeText(
+          title: l10n.trainingPrefsDowngradeTitle,
+          body: l10n.trainingPrefsDowngradeNotice(
+            OnboardingValues.localizePlanPreference(
+              preview.requestedTierKey,
+              l10n,
+            ),
+            OnboardingValues.localizePlanPreference(
+              preview.appliedTierKey,
+              l10n,
+            ),
+            localizeTrainingIntentPreviewReason(
+              preview.downgradeReasonKey!,
+              l10n,
+            ),
+          ),
+        ),
+      );
+    }
+    if (preview.hasLongRunShareAdvisory) {
+      notices.add(
+        _SummaryNoticeText(
+          title: l10n.trainingPrefsLongRunShareTitle,
+          body: l10n.trainingPrefsLongRunShareNotice(
+            (preview.longRunShare * 100).round(),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.base),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundSecondary,
+        borderRadius: AppRadius.borderLg,
+        border: Border.all(color: AppColors.borderDefault),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < notices.length; index++) ...[
+            notices[index],
+            if (index < notices.length - 1)
+              const SizedBox(height: AppSpacing.base),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryNoticeText extends StatelessWidget {
+  const _SummaryNoticeText({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: AppTypography.labelLarge),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          body,
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }

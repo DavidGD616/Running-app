@@ -3557,6 +3557,76 @@ abstract class AppLocalizations {
   /// **'Rationale'**
   String get planMetadataRationaleLabel;
 
+  /// Label for persisted training-intent policy metadata
+  ///
+  /// In en, this message translates to:
+  /// **'Training intent'**
+  String get planMetadataTrainingIntentLabel;
+
+  /// Persisted explanation of a requested tier being downgraded
+  ///
+  /// In en, this message translates to:
+  /// **'{requestedTier} adjusted to {appliedTier}: {reason}'**
+  String planMetadataTrainingIntentDowngrade(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  );
+
+  /// Metadata downgrade reason: underprepared readiness
+  ///
+  /// In en, this message translates to:
+  /// **'your current base needs more build time'**
+  String get planMetadataDowngradeReadinessUnderprepared;
+
+  /// Metadata downgrade reason: unsupported race
+  ///
+  /// In en, this message translates to:
+  /// **'your race choice needs a supported distance'**
+  String get planMetadataDowngradeReadinessUnsupported;
+
+  /// Metadata downgrade reason: Strava recovery guardrail
+  ///
+  /// In en, this message translates to:
+  /// **'your recent training suggests easing back'**
+  String get planMetadataDowngradeStravaRecovery;
+
+  /// Metadata downgrade reason: current pain
+  ///
+  /// In en, this message translates to:
+  /// **'you reported current pain'**
+  String get planMetadataDowngradeCurrentPain;
+
+  /// Metadata downgrade reason: multiple injuries
+  ///
+  /// In en, this message translates to:
+  /// **'you reported multiple recent injuries'**
+  String get planMetadataDowngradeMultipleInjuries;
+
+  /// Metadata downgrade reason: health condition
+  ///
+  /// In en, this message translates to:
+  /// **'you reported a health condition affecting exercise'**
+  String get planMetadataDowngradeHealthCondition;
+
+  /// Fallback metadata downgrade reason
+  ///
+  /// In en, this message translates to:
+  /// **'your current training signals call for a safer progression'**
+  String get planMetadataDowngradeGeneric;
+
+  /// Label for a persisted long-run share advisory
+  ///
+  /// In en, this message translates to:
+  /// **'Long-run balance'**
+  String get planMetadataLongRunAdvisoryLabel;
+
+  /// Persisted long-run share advisory with a calculated percentage
+  ///
+  /// In en, this message translates to:
+  /// **'The longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.'**
+  String planMetadataLongRunAdvisory(int sharePercent);
+
   /// Readiness level label: race ready
   ///
   /// In en, this message translates to:

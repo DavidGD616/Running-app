@@ -1747,6 +1747,41 @@
   "planMetadataRationaleLabel": "Rationale",
   "@planMetadataRationaleLabel": { "description": "Label for generated professional plan rationale" },
 
+  "planMetadataTrainingIntentLabel": "Training intent",
+  "@planMetadataTrainingIntentLabel": { "description": "Label for persisted training-intent policy metadata" },
+  "planMetadataTrainingIntentDowngrade": "{requestedTier} adjusted to {appliedTier}: {reason}",
+  "@planMetadataTrainingIntentDowngrade": {
+    "description": "Persisted explanation of a requested tier being downgraded",
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "planMetadataDowngradeReadinessUnderprepared": "your current base needs more build time",
+  "@planMetadataDowngradeReadinessUnderprepared": { "description": "Metadata downgrade reason: underprepared readiness" },
+  "planMetadataDowngradeReadinessUnsupported": "your race choice needs a supported distance",
+  "@planMetadataDowngradeReadinessUnsupported": { "description": "Metadata downgrade reason: unsupported race" },
+  "planMetadataDowngradeStravaRecovery": "your recent training suggests easing back",
+  "@planMetadataDowngradeStravaRecovery": { "description": "Metadata downgrade reason: Strava recovery guardrail" },
+  "planMetadataDowngradeCurrentPain": "you reported current pain",
+  "@planMetadataDowngradeCurrentPain": { "description": "Metadata downgrade reason: current pain" },
+  "planMetadataDowngradeMultipleInjuries": "you reported multiple recent injuries",
+  "@planMetadataDowngradeMultipleInjuries": { "description": "Metadata downgrade reason: multiple injuries" },
+  "planMetadataDowngradeHealthCondition": "you reported a health condition affecting exercise",
+  "@planMetadataDowngradeHealthCondition": { "description": "Metadata downgrade reason: health condition" },
+  "planMetadataDowngradeGeneric": "your current training signals call for a safer progression",
+  "@planMetadataDowngradeGeneric": { "description": "Fallback metadata downgrade reason" },
+  "planMetadataLongRunAdvisoryLabel": "Long-run balance",
+  "@planMetadataLongRunAdvisoryLabel": { "description": "Label for a persisted long-run share advisory" },
+  "planMetadataLongRunAdvisory": "The longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.",
+  "@planMetadataLongRunAdvisory": {
+    "description": "Persisted long-run share advisory with a calculated percentage",
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
+
   "planMetadataReadinessRaceReady": "Race ready",
   "@planMetadataReadinessRaceReady": { "description": "Readiness level label: race ready" },
 

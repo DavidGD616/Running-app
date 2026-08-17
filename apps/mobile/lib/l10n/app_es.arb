@@ -676,6 +676,29 @@
   "planMetadataTargetsLabel": "Objetivos",
   "planMetadataPhaseStrategyLabel": "Estrategia por fases",
   "planMetadataRationaleLabel": "Razonamiento",
+  "planMetadataTrainingIntentLabel": "Intención de entrenamiento",
+  "planMetadataTrainingIntentDowngrade": "{requestedTier} se ajustó a {appliedTier}: {reason}",
+  "@planMetadataTrainingIntentDowngrade": {
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "planMetadataDowngradeReadinessUnderprepared": "tu base actual necesita más tiempo de adaptación",
+  "planMetadataDowngradeReadinessUnsupported": "tu carrera necesita una distancia compatible",
+  "planMetadataDowngradeStravaRecovery": "tu entrenamiento reciente sugiere bajar el ritmo",
+  "planMetadataDowngradeCurrentPain": "indicaste dolor actual",
+  "planMetadataDowngradeMultipleInjuries": "indicaste varias lesiones recientes",
+  "planMetadataDowngradeHealthCondition": "indicaste una condición que afecta al ejercicio",
+  "planMetadataDowngradeGeneric": "tus señales actuales piden una progresión más segura",
+  "planMetadataLongRunAdvisoryLabel": "Equilibrio de la tirada larga",
+  "planMetadataLongRunAdvisory": "La tirada más larga es el {sharePercent}% de tu semana máxima. Añadir otra carrera haría que fuera una parte más segura de la semana.",
+  "@planMetadataLongRunAdvisory": {
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
   "planMetadataReadinessRaceReady": "Listo para competir",
   "planMetadataReadinessPrepared": "Preparado",
   "planMetadataReadinessDeveloping": "En desarrollo",

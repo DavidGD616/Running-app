@@ -82,6 +82,10 @@ void main() {
         restored.coachingBriefSnapshot!.readinessLevel,
         CoachingReadinessLevel.prepared,
       );
+      expect(
+        restored.coachingBriefSnapshot!.trainingIntent!.downgradeReason,
+        'health_current_pain',
+      );
       expect(restored.planRationale, ['Used measured training evidence.']);
       expect(restored.evidenceTarget?.supported, isTrue);
       expect(restored.ambitiousTarget?.supported, isFalse);
@@ -440,6 +444,21 @@ CoachingBriefSnapshot _coachingBriefSnapshot() {
     maxWeeklyVolumeKm: 55,
     longRunCeilingKm: 23,
     weeklyRunDays: 4,
+    trainingIntent: TrainingIntentPolicySnapshot(
+      raceType: 'halfMarathon',
+      requestedTier: 'plan_performance',
+      appliedTier: 'plan_balanced',
+      downgradeReason: 'health_current_pain',
+      weeklyRampFactor: 1.1,
+      totalGrowthMultiplier18Weeks: 2.3,
+      acwrBound: 1.35,
+      maxQualitySessions: 1,
+      longRunTargetKm: 21,
+      longRunRampPercent: 0.12,
+      longRunShareAdvisoryPercent: 0.35,
+      deloadEveryWeeks: 4,
+      qualityCappedByHealth: true,
+    ),
     taper: CoachingTaper(
       weeks: 2,
       volumeReductionPercent: 35,

@@ -1936,6 +1936,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planMetadataRationaleLabel => 'Rationale';
 
   @override
+  String get planMetadataTrainingIntentLabel => 'Training intent';
+
+  @override
+  String planMetadataTrainingIntentDowngrade(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier adjusted to $appliedTier: $reason';
+  }
+
+  @override
+  String get planMetadataDowngradeReadinessUnderprepared =>
+      'your current base needs more build time';
+
+  @override
+  String get planMetadataDowngradeReadinessUnsupported =>
+      'your race choice needs a supported distance';
+
+  @override
+  String get planMetadataDowngradeStravaRecovery =>
+      'your recent training suggests easing back';
+
+  @override
+  String get planMetadataDowngradeCurrentPain => 'you reported current pain';
+
+  @override
+  String get planMetadataDowngradeMultipleInjuries =>
+      'you reported multiple recent injuries';
+
+  @override
+  String get planMetadataDowngradeHealthCondition =>
+      'you reported a health condition affecting exercise';
+
+  @override
+  String get planMetadataDowngradeGeneric =>
+      'your current training signals call for a safer progression';
+
+  @override
+  String get planMetadataLongRunAdvisoryLabel => 'Long-run balance';
+
+  @override
+  String planMetadataLongRunAdvisory(int sharePercent) {
+    return 'The longest run is $sharePercent% of peak week. Adding another run would make it a safer share of your week.';
+  }
+
+  @override
   String get planMetadataReadinessRaceReady => 'Race ready';
 
   @override

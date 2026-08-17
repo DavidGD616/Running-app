@@ -194,6 +194,11 @@ void main() {
           PhaseStrategy(phase: CoachingPhase.build, weeks: 4),
           PhaseStrategy(phase: CoachingPhase.taperRace, weeks: 2),
         ],
+        trainingIntent: TrainingIntentPolicySnapshot(
+          requestedTier: 'plan_performance',
+          appliedTier: 'plan_balanced',
+          downgradeReason: 'health_current_pain',
+        ),
       ),
       planRationale: const ['Used measured Strava evidence.'],
       evidenceTarget: const CoachingTarget(
@@ -241,6 +246,17 @@ void main() {
     expect(
       find.text(
         '${l10n.planMetadataPhaseWeeks(l10n.planMetadataPhaseBase, 2)} · ${l10n.planMetadataPhaseWeeks(l10n.planMetadataPhaseBuild, 4)} · ${l10n.planMetadataPhaseWeeks(l10n.planMetadataPhaseTaperRace, 2)}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.planMetadataTrainingIntentLabel), findsOneWidget);
+    expect(
+      find.text(
+        l10n.planMetadataTrainingIntentDowngrade(
+          l10n.planPerformance,
+          l10n.planBalanced,
+          l10n.planMetadataDowngradeCurrentPain,
+        ),
       ),
       findsOneWidget,
     );

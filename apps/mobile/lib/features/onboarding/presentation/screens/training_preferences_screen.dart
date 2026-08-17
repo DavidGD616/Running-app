@@ -17,6 +17,7 @@ import '../../domain/training_plan_preview.dart';
 import '../onboarding_provider.dart';
 import '../onboarding_values.dart';
 import '../training_plan_preview_provider.dart';
+import '../training_plan_preview_localization.dart';
 import '../../../profile/domain/models/runner_profile.dart';
 import '../../../../l10n/app_localizations.dart';
 
@@ -417,7 +418,10 @@ class _PreviewNotice extends StatelessWidget {
               preview!.appliedTierKey,
               l10n,
             ),
-            _downgradeReasonLabel(preview!.downgradeReasonKey!, l10n),
+            localizeTrainingIntentPreviewReason(
+              preview!.downgradeReasonKey!,
+              l10n,
+            ),
           ),
         ),
       );
@@ -477,22 +481,4 @@ class _NoticeText extends StatelessWidget {
       ],
     );
   }
-}
-
-String _downgradeReasonLabel(String key, AppLocalizations l10n) {
-  return switch (key) {
-    TrainingIntentPreviewReason.readinessUnderprepared =>
-      l10n.trainingPrefsDowngradeReadinessUnderprepared,
-    TrainingIntentPreviewReason.readinessUnsupported =>
-      l10n.trainingPrefsDowngradeReadinessUnsupported,
-    TrainingIntentPreviewReason.stravaRecoveryGuardrail =>
-      l10n.trainingPrefsDowngradeStravaRecovery,
-    TrainingIntentPreviewReason.healthCurrentPain =>
-      l10n.trainingPrefsDowngradeCurrentPain,
-    TrainingIntentPreviewReason.healthMultipleInjuries =>
-      l10n.trainingPrefsDowngradeMultipleInjuries,
-    TrainingIntentPreviewReason.healthConditionReported =>
-      l10n.trainingPrefsDowngradeHealthCondition,
-    _ => l10n.trainingPrefsDowngradeGeneric,
-  };
 }
