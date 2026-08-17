@@ -329,6 +329,43 @@ Deno.test("marathon long-run share is advisory in direct session generation", ()
   assert.equal(thirtyPercent.distanceKm, thirtyFivePercent.distanceKm);
 });
 
+Deno.test("marathon peak long-run race-pace work counts without shell distance", () => {
+  const easyOnly = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    phase: "peak",
+    slot: "longRun",
+    longRunCeilingKm: 32,
+    allocatedDistanceKm: 28,
+  }));
+  const session = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    phase: "peak",
+    slot: "longRun",
+    longRunCeilingKm: 32,
+    allocatedDistanceKm: 28,
+    racePaceSegmentKm: 7,
+  }));
+
+  assert.equal(session.type, "longRun");
+  assert.equal(session.racePaceSegmentKm, 7);
+  assert.equal(qualityVolumeKmForSession(session), 7);
+  assert.ok(
+    (session.durationMinutes ?? 0) < (easyOnly.durationMinutes ?? 0),
+  );
+  GeneratedSessionSchema.parse(schemaSession(session));
+
+  const nextQuality = buildSessionParameters(baseInput({
+    raceType: "marathon",
+    phase: "peak",
+    slot: "quality",
+    qualityIntent: "racePace",
+    weeklyTargetKm: 35,
+    allocatedDistanceKm: 8,
+    qualityVolumeUsedKm: 7,
+  }));
+  assert.equal(nextQuality.type, "easyRun");
+});
+
 Deno.test("week-template aliases yield concrete stride and quality sessions", () => {
   const strides = buildSessionParameters(baseInput({
     slot: "strides",

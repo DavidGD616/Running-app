@@ -835,6 +835,10 @@ function allocateRegularSessions(
     if (isRunningSession(session)) {
       result.push(session);
       remainingKm = Math.max(0, remainingKm - (session.distanceKm ?? 0));
+      qualityVolumeUsedKm += qualityVolumeKmForSession(
+        session,
+        input.qualityEasyPaceSecPerKm,
+      );
     }
   }
 
@@ -924,7 +928,12 @@ function allocateRegularSessions(
       session,
       input.qualityEasyPaceSecPerKm,
     );
-    if (isQualitySessionType(session.type)) qualitySessionsUsed += 1;
+    if (
+      isQualitySessionType(session.type) ||
+      qualityVolumeKmForSession(session, input.qualityEasyPaceSecPerKm) > 0
+    ) {
+      qualitySessionsUsed += 1;
+    }
   }
 
   return reconcileRegularQualityBudget(result, input);
@@ -1014,6 +1023,12 @@ function reconcileRegularQualityBudget(
 
   const reconciled = [...sessions];
   for (let index = reconciled.length - 1; index >= 0; index -= 1) {
+    if (
+      reconciled.filter((session) => isQualitySessionType(session.type))
+        .length <= 1
+    ) {
+      break;
+    }
     const session = reconciled[index];
     if (!isQualitySessionType(session.type)) continue;
     const plan = input.plans.find((candidate) =>
@@ -1087,6 +1102,14 @@ function createRegularSession(
     allocatedDistanceKm: Math.max(0, input.allocatedDistanceKm),
     qualityVolumeUsedKm: input.qualityVolumeUsedKm,
     qualitySessionsUsed: input.qualitySessionsUsed,
+    racePaceSegmentKm: racePaceSegmentKmForSession({
+      raceType: input.raceType,
+      phase: input.phase,
+      coachingBrief: input.coachingBrief,
+      isLongRun: input.plan.isLongRun,
+      allocatedDistanceKm: input.allocatedDistanceKm,
+      weeklyTargetKm: input.weeklyTargetKm,
+    }),
   });
   return createCanonicalSession({
     date: input.plan.date,
@@ -1104,6 +1127,55 @@ function createRegularSession(
     sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
     changeReason: input.changeReason,
   });
+}
+
+function racePaceSegmentKmForSession(input: {
+  raceType: StandardRaceType;
+  phase: CanonicalPhase;
+  coachingBrief: CoachingBrief;
+  isLongRun: boolean;
+  allocatedDistanceKm: number;
+  weeklyTargetKm: number;
+}): number | null {
+  if (
+    input.raceType !== "marathon" ||
+    input.phase !== "peak" ||
+    !input.isLongRun ||
+    input.allocatedDistanceKm < 12 ||
+    input.weeklyTargetKm < 30
+  ) {
+    return null;
+  }
+
+  if (
+    input.coachingBrief.experience !== "experience_intermediate" &&
+    input.coachingBrief.experience !== "experience_experienced"
+  ) {
+    return null;
+  }
+
+  if (
+    input.coachingBrief.trainingIntent?.qualityCappedByHealth === true ||
+    input.coachingBrief.trainingIntent?.downgradeReason ===
+      "strava_recovery_guardrail" ||
+    input.coachingBrief.trainingIntent?.downgradeReason ===
+      "health_current_pain" ||
+    input.coachingBrief.trainingIntent?.downgradeReason ===
+      "health_multiple_injuries" ||
+    input.coachingBrief.trainingIntent?.downgradeReason ===
+      "health_condition_reported"
+  ) {
+    return null;
+  }
+
+  const maximumBudgetedSegmentKm = input.weeklyTargetKm * 0.1;
+  if (maximumBudgetedSegmentKm < 3) return null;
+  return Math.min(
+    10,
+    Math.round(
+      Math.min(input.allocatedDistanceKm * 0.25, maximumBudgetedSegmentKm) * 2,
+    ) / 2,
+  );
 }
 
 function createProtectedClubSession(input: {
@@ -1306,7 +1378,7 @@ function ensureFirstSessionIsSafe(
       targetSource: input.fitness,
       allocatedDistanceKm: firstRunning.distanceKm ?? 0.5,
     }),
-    sameDayOrder: firstRunning.sameDayOrder,
+    sameDayOrder: firstRunning.sameDayOrder ?? undefined,
     changeReason: {
       key: "changeReasonRecoveryGuardrail",
       args: {},

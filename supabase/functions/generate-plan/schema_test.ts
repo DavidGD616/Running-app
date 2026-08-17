@@ -1,10 +1,52 @@
 import { strict as assert } from "node:assert";
 import {
   GeneratedPlanSchema,
+  GeneratedSessionSchema,
   GeneratePlanRequestSchema,
   removeSessionsOnRaceDate,
   StravaCoachingProfileSnapshotSchema,
 } from "./schema.ts";
+
+Deno.test("GeneratedSessionSchema bounds race-pace long-run segments", () => {
+  const base = {
+    id: "peak-long-run",
+    date: "2026-09-20",
+    weekNumber: 8,
+    type: "longRun",
+    phase: "peak",
+    distanceKm: 28,
+    durationMinutes: 180,
+    coachNote: null,
+    targetZone: "longRun",
+    warmUpMinutes: null,
+    coolDownMinutes: null,
+    intervalReps: null,
+    intervalRepDistanceMeters: null,
+    intervalRecoverySeconds: null,
+    strideReps: null,
+    strideSeconds: null,
+    strideRecoverySeconds: null,
+    racePaceSegmentKm: 7,
+    workoutTarget: {
+      schemaVersion: 1,
+      type: "effort",
+      zone: "longRun",
+      paceMinSecPerKm: null,
+      paceMaxSecPerKm: null,
+    },
+  } as const;
+
+  assert.equal(
+    GeneratedSessionSchema.parse(base).racePaceSegmentKm,
+    7,
+  );
+  assert.throws(() =>
+    GeneratedSessionSchema.parse({ ...base, racePaceSegmentKm: 29 })
+  );
+  assert.throws(() =>
+    GeneratedSessionSchema.parse({ ...base, type: "easyRun" })
+  );
+});
 
 const professionalPlanInputStrava = {
   goal: {

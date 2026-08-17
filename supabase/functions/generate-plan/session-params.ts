@@ -89,6 +89,7 @@ export type SessionParameterFields = Pick<
   | "strideReps"
   | "strideSeconds"
   | "strideRecoverySeconds"
+  | "racePaceSegmentKm"
   | "workoutTarget"
 >;
 
@@ -116,6 +117,8 @@ export type BuildSessionParametersInput = {
   qualityVolumeUsedKm?: number;
   /** Number of quality sessions already allocated this week. */
   qualitySessionsUsed?: number;
+  /** Optional race-pace work inside a marathon peak long run. */
+  racePaceSegmentKm?: number | null;
 };
 
 type PersistedSessionPhase = NonNullable<GeneratedSession["phase"]>;
@@ -263,6 +266,10 @@ export function buildSessionParameters(
     input.qualitySessionsUsed,
     "qualitySessionsUsed",
   );
+  assertOptionalFiniteNonNegative(
+    input.racePaceSegmentKm ?? undefined,
+    "racePaceSegmentKm",
+  );
 
   const resolvedSlot = resolveSessionSlot(input.slot, input.qualityIntent);
   const normalizedInput = { ...input, slot: resolvedSlot };
@@ -354,10 +361,30 @@ export function minimumUsefulDistanceKmForSession(
 export function qualityVolumeKmForSession(
   session: Pick<
     GeneratedSession,
-    "type" | "distanceKm" | "warmUpMinutes" | "coolDownMinutes"
+    | "type"
+    | "distanceKm"
+    | "warmUpMinutes"
+    | "coolDownMinutes"
+    | "targetZone"
+    | "racePaceSegmentKm"
   >,
   easyPaceSecPerKm = DEFAULT_QUALITY_EASY_PACE_SEC_PER_KM,
 ): number {
+  if (
+    session.type === "longRun" &&
+    typeof session.distanceKm === "number" &&
+    session.distanceKm > 0
+  ) {
+    if (
+      typeof session.racePaceSegmentKm === "number" &&
+      session.racePaceSegmentKm > 0
+    ) {
+      return Math.min(session.distanceKm, session.racePaceSegmentKm);
+    }
+    // Keep future race-pace long-run representations safe if they omit the
+    // explicit segment field.
+    return session.targetZone === "racePace" ? session.distanceKm : 0;
+  }
   if (
     !isQualitySessionType(session.type) ||
     typeof session.distanceKm !== "number" ||
@@ -475,6 +502,9 @@ function runningSession(
   const strideRecoverySeconds = definition.hasStrides
     ? STRIDE_RECOVERY_SECONDS
     : null;
+  const racePaceSegmentKm = definition.type === "longRun"
+    ? boundedRacePaceSegmentKm(input.racePaceSegmentKm, distanceKm)
+    : null;
 
   return {
     type: definition.type,
@@ -489,6 +519,7 @@ function runningSession(
       strideReps,
       strideSeconds,
       strideRecoverySeconds,
+      racePaceSegmentKm,
     }),
     targetZone,
     warmUpMinutes,
@@ -499,8 +530,17 @@ function runningSession(
     strideReps,
     strideSeconds,
     strideRecoverySeconds,
+    racePaceSegmentKm,
     workoutTarget: workoutTargetForZone(input.targetSource, targetZone),
   };
+}
+
+function boundedRacePaceSegmentKm(
+  requested: number | null | undefined,
+  distanceKm: number,
+): number | null {
+  if (requested == null || requested <= 0) return null;
+  return roundDownToHalf(Math.min(requested, distanceKm));
 }
 
 function distanceForDefinition(
@@ -702,9 +742,17 @@ function durationForSession(input: {
   strideReps: number | null;
   strideSeconds: number | null;
   strideRecoverySeconds: number | null;
+  racePaceSegmentKm: number | null;
 }): number {
   const paceSecPerKm = estimatedPaceSecPerKm(input.input, input.targetZone);
-  const baseMinutes = input.distanceKm * paceSecPerKm / 60;
+  const racePaceSegmentKm = Math.min(
+    input.distanceKm,
+    Math.max(0, input.racePaceSegmentKm ?? 0),
+  );
+  const baseMinutes = input.targetZone === "longRun" && racePaceSegmentKm > 0
+    ? (input.distanceKm - racePaceSegmentKm) * paceSecPerKm / 60 +
+      racePaceSegmentKm * estimatedPaceSecPerKm(input.input, "racePace") / 60
+    : input.distanceKm * paceSecPerKm / 60;
 
   if (input.warmUpMinutes != null && input.coolDownMinutes != null) {
     const warmCoolMinutes = input.warmUpMinutes + input.coolDownMinutes;

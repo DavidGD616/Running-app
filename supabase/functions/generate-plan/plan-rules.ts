@@ -1071,6 +1071,7 @@ function withDowngradedType(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
   };
 }
 
@@ -2494,6 +2495,7 @@ function toRestDay(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -2520,6 +2522,7 @@ function toEasyTrainingDay(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -2545,6 +2548,7 @@ function toEasyStressFallback(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -4048,6 +4052,7 @@ function toFirstSessionEasyRun(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,

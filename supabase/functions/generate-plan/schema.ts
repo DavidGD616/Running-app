@@ -666,6 +666,9 @@ export const GeneratedSessionSchema = z.object({
   strideReps: z.number().int().nullable(),
   strideSeconds: z.number().int().nullable(),
   strideRecoverySeconds: z.number().int().nullable(),
+  // Marathon peak long runs may include a bounded race-pace work segment.
+  // Optional keeps older generated plans backward-compatible.
+  racePaceSegmentKm: z.number().positive().nullable().optional(),
   workoutTarget: WorkoutTargetSchema.nullable().optional(),
   isClubRun: z.boolean().optional(),
   isProtectedClubRun: z.boolean().optional(),
@@ -688,6 +691,17 @@ export const GeneratedSessionSchema = z.object({
     ctx,
     "changeReasonArgs",
   );
+  if (
+    session.racePaceSegmentKm != null &&
+    (session.type !== "longRun" || session.distanceKm == null ||
+      session.racePaceSegmentKm > session.distanceKm)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "racePaceSegmentKm must be no greater than a long-run distance.",
+      path: ["racePaceSegmentKm"],
+    });
+  }
 });
 
 export const StravaPaceZonesSchema = z.object({
