@@ -1108,6 +1108,75 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige la carga de entrenamiento que puedes asimilar.';
 
   @override
+  String get trainingPrefsPreviewTitle => 'Plan proyectado';
+
+  @override
+  String get trainingPrefsPreviewPeakWeek => 'Semana máxima';
+
+  @override
+  String get trainingPrefsPreviewLongestRun => 'Tirada más larga';
+
+  @override
+  String get trainingPrefsPreviewSessions => 'Carreras por semana';
+
+  @override
+  String trainingPrefsPreviewDistanceValue(String distance, String unit) {
+    return '$distance $unit';
+  }
+
+  @override
+  String trainingPrefsPreviewSessionsValue(int sessions) {
+    return '$sessions por semana';
+  }
+
+  @override
+  String get trainingPrefsDowngradeTitle => 'Ajuste de seguridad';
+
+  @override
+  String trainingPrefsDowngradeNotice(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier se ajusta a $appliedTier: $reason';
+  }
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnderprepared =>
+      'tu base actual necesita más tiempo de adaptación';
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnsupported =>
+      'tu carrera necesita una distancia compatible';
+
+  @override
+  String get trainingPrefsDowngradeStravaRecovery =>
+      'tu entrenamiento reciente sugiere bajar el ritmo';
+
+  @override
+  String get trainingPrefsDowngradeCurrentPain => 'indicaste dolor actual';
+
+  @override
+  String get trainingPrefsDowngradeMultipleInjuries =>
+      'indicaste varias lesiones recientes';
+
+  @override
+  String get trainingPrefsDowngradeHealthCondition =>
+      'indicaste una condición que afecta al ejercicio';
+
+  @override
+  String get trainingPrefsDowngradeGeneric =>
+      'tus señales actuales piden una progresión más segura';
+
+  @override
+  String get trainingPrefsLongRunShareTitle => 'Equilibrio de la tirada larga';
+
+  @override
+  String trainingPrefsLongRunShareNotice(int sharePercent) {
+    return 'Tu tirada más larga es el $sharePercent% de tu semana máxima. Añadir otra carrera haría que fuera una parte más segura de la semana.';
+  }
+
+  @override
   String get guidanceModeLabel => 'Modo de guía preferido';
 
   @override

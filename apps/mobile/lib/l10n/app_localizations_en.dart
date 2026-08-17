@@ -1097,6 +1097,75 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose the training load you want to absorb.';
 
   @override
+  String get trainingPrefsPreviewTitle => 'Projected plan';
+
+  @override
+  String get trainingPrefsPreviewPeakWeek => 'Peak week';
+
+  @override
+  String get trainingPrefsPreviewLongestRun => 'Longest run';
+
+  @override
+  String get trainingPrefsPreviewSessions => 'Runs per week';
+
+  @override
+  String trainingPrefsPreviewDistanceValue(String distance, String unit) {
+    return '$distance $unit';
+  }
+
+  @override
+  String trainingPrefsPreviewSessionsValue(int sessions) {
+    return '$sessions per week';
+  }
+
+  @override
+  String get trainingPrefsDowngradeTitle => 'Safety adjustment';
+
+  @override
+  String trainingPrefsDowngradeNotice(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier is adjusted to $appliedTier: $reason';
+  }
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnderprepared =>
+      'your current base needs more build time';
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnsupported =>
+      'your race choice needs a supported distance';
+
+  @override
+  String get trainingPrefsDowngradeStravaRecovery =>
+      'your recent training suggests easing back';
+
+  @override
+  String get trainingPrefsDowngradeCurrentPain => 'you reported current pain';
+
+  @override
+  String get trainingPrefsDowngradeMultipleInjuries =>
+      'you reported multiple recent injuries';
+
+  @override
+  String get trainingPrefsDowngradeHealthCondition =>
+      'you reported a health condition affecting exercise';
+
+  @override
+  String get trainingPrefsDowngradeGeneric =>
+      'your current training signals call for a safer progression';
+
+  @override
+  String get trainingPrefsLongRunShareTitle => 'Long-run balance';
+
+  @override
+  String trainingPrefsLongRunShareNotice(int sharePercent) {
+    return 'Your longest run is $sharePercent% of peak week. Adding another run would make it a safer share of your week.';
+  }
+
+  @override
   String get guidanceModeLabel => 'Preferred guidance mode';
 
   @override

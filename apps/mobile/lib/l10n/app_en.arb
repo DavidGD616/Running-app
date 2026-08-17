@@ -936,6 +936,64 @@
   "trainingPrefsSubtitle": "Choose the training load you want to absorb.",
   "@trainingPrefsSubtitle": { "description": "Subtitle on the training preferences screen" },
 
+  "trainingPrefsPreviewTitle": "Projected plan",
+  "@trainingPrefsPreviewTitle": { "description": "Heading for the generator-derived plan preview" },
+  "trainingPrefsPreviewPeakWeek": "Peak week",
+  "@trainingPrefsPreviewPeakWeek": { "description": "Preview metric label for projected peak weekly distance" },
+  "trainingPrefsPreviewLongestRun": "Longest run",
+  "@trainingPrefsPreviewLongestRun": { "description": "Preview metric label for projected longest run" },
+  "trainingPrefsPreviewSessions": "Runs per week",
+  "@trainingPrefsPreviewSessions": { "description": "Preview metric label for projected weekly run frequency" },
+  "trainingPrefsPreviewDistanceValue": "{distance} {unit}",
+  "@trainingPrefsPreviewDistanceValue": {
+    "description": "Preview distance value with the user's unit",
+    "placeholders": {
+      "distance": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "trainingPrefsPreviewSessionsValue": "{sessions} per week",
+  "@trainingPrefsPreviewSessionsValue": {
+    "description": "Preview weekly run frequency value",
+    "placeholders": {
+      "sessions": { "type": "int" }
+    }
+  },
+  "trainingPrefsDowngradeTitle": "Safety adjustment",
+  "@trainingPrefsDowngradeTitle": { "description": "Heading for an All-In safety downgrade notice" },
+  "trainingPrefsDowngradeNotice": "{requestedTier} is adjusted to {appliedTier}: {reason}",
+  "@trainingPrefsDowngradeNotice": {
+    "description": "Localized explanation of a requested tier being downgraded",
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "trainingPrefsDowngradeReadinessUnderprepared": "your current base needs more build time",
+  "@trainingPrefsDowngradeReadinessUnderprepared": { "description": "Reason for All-In downgrade: underprepared readiness" },
+  "trainingPrefsDowngradeReadinessUnsupported": "your race choice needs a supported distance",
+  "@trainingPrefsDowngradeReadinessUnsupported": { "description": "Reason for All-In downgrade: unsupported race" },
+  "trainingPrefsDowngradeStravaRecovery": "your recent training suggests easing back",
+  "@trainingPrefsDowngradeStravaRecovery": { "description": "Reason for All-In downgrade: Strava recovery guardrail" },
+  "trainingPrefsDowngradeCurrentPain": "you reported current pain",
+  "@trainingPrefsDowngradeCurrentPain": { "description": "Reason for All-In downgrade: current pain" },
+  "trainingPrefsDowngradeMultipleInjuries": "you reported multiple recent injuries",
+  "@trainingPrefsDowngradeMultipleInjuries": { "description": "Reason for All-In downgrade: multiple injuries" },
+  "trainingPrefsDowngradeHealthCondition": "you reported a health condition affecting exercise",
+  "@trainingPrefsDowngradeHealthCondition": { "description": "Reason for All-In downgrade: health condition" },
+  "trainingPrefsDowngradeGeneric": "your current training signals call for a safer progression",
+  "@trainingPrefsDowngradeGeneric": { "description": "Fallback reason for an All-In downgrade" },
+  "trainingPrefsLongRunShareTitle": "Long-run balance",
+  "@trainingPrefsLongRunShareTitle": { "description": "Heading for a long-run share advisory" },
+  "trainingPrefsLongRunShareNotice": "Your longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.",
+  "@trainingPrefsLongRunShareNotice": {
+    "description": "Long-run share advisory with a calculated percentage",
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
+
   "guidanceModeLabel": "Preferred guidance mode",
   "@guidanceModeLabel": { "description": "Section label on training preferences screen" },
 

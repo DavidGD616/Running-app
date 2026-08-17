@@ -387,6 +387,46 @@
 
   "trainingPrefsTitle": "Preferencias de Entrenamiento",
   "trainingPrefsSubtitle": "Elige la carga de entrenamiento que puedes asimilar.",
+  "trainingPrefsPreviewTitle": "Plan proyectado",
+  "trainingPrefsPreviewPeakWeek": "Semana máxima",
+  "trainingPrefsPreviewLongestRun": "Tirada más larga",
+  "trainingPrefsPreviewSessions": "Carreras por semana",
+  "trainingPrefsPreviewDistanceValue": "{distance} {unit}",
+  "@trainingPrefsPreviewDistanceValue": {
+    "placeholders": {
+      "distance": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "trainingPrefsPreviewSessionsValue": "{sessions} por semana",
+  "@trainingPrefsPreviewSessionsValue": {
+    "placeholders": {
+      "sessions": { "type": "int" }
+    }
+  },
+  "trainingPrefsDowngradeTitle": "Ajuste de seguridad",
+  "trainingPrefsDowngradeNotice": "{requestedTier} se ajusta a {appliedTier}: {reason}",
+  "@trainingPrefsDowngradeNotice": {
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "trainingPrefsDowngradeReadinessUnderprepared": "tu base actual necesita más tiempo de adaptación",
+  "trainingPrefsDowngradeReadinessUnsupported": "tu carrera necesita una distancia compatible",
+  "trainingPrefsDowngradeStravaRecovery": "tu entrenamiento reciente sugiere bajar el ritmo",
+  "trainingPrefsDowngradeCurrentPain": "indicaste dolor actual",
+  "trainingPrefsDowngradeMultipleInjuries": "indicaste varias lesiones recientes",
+  "trainingPrefsDowngradeHealthCondition": "indicaste una condición que afecta al ejercicio",
+  "trainingPrefsDowngradeGeneric": "tus señales actuales piden una progresión más segura",
+  "trainingPrefsLongRunShareTitle": "Equilibrio de la tirada larga",
+  "trainingPrefsLongRunShareNotice": "Tu tirada más larga es el {sharePercent}% de tu semana máxima. Añadir otra carrera haría que fuera una parte más segura de la semana.",
+  "@trainingPrefsLongRunShareNotice": {
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
   "guidanceModeLabel": "Modo de guía preferido",
   "guidanceEffort": "Esfuerzo",
   "guidanceEffortSub": "Entrena por esfuerzo percibido",

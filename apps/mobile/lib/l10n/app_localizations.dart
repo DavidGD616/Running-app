@@ -2059,6 +2059,112 @@ abstract class AppLocalizations {
   /// **'Choose the training load you want to absorb.'**
   String get trainingPrefsSubtitle;
 
+  /// Heading for the generator-derived plan preview
+  ///
+  /// In en, this message translates to:
+  /// **'Projected plan'**
+  String get trainingPrefsPreviewTitle;
+
+  /// Preview metric label for projected peak weekly distance
+  ///
+  /// In en, this message translates to:
+  /// **'Peak week'**
+  String get trainingPrefsPreviewPeakWeek;
+
+  /// Preview metric label for projected longest run
+  ///
+  /// In en, this message translates to:
+  /// **'Longest run'**
+  String get trainingPrefsPreviewLongestRun;
+
+  /// Preview metric label for projected weekly run frequency
+  ///
+  /// In en, this message translates to:
+  /// **'Runs per week'**
+  String get trainingPrefsPreviewSessions;
+
+  /// Preview distance value with the user's unit
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} {unit}'**
+  String trainingPrefsPreviewDistanceValue(String distance, String unit);
+
+  /// Preview weekly run frequency value
+  ///
+  /// In en, this message translates to:
+  /// **'{sessions} per week'**
+  String trainingPrefsPreviewSessionsValue(int sessions);
+
+  /// Heading for an All-In safety downgrade notice
+  ///
+  /// In en, this message translates to:
+  /// **'Safety adjustment'**
+  String get trainingPrefsDowngradeTitle;
+
+  /// Localized explanation of a requested tier being downgraded
+  ///
+  /// In en, this message translates to:
+  /// **'{requestedTier} is adjusted to {appliedTier}: {reason}'**
+  String trainingPrefsDowngradeNotice(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  );
+
+  /// Reason for All-In downgrade: underprepared readiness
+  ///
+  /// In en, this message translates to:
+  /// **'your current base needs more build time'**
+  String get trainingPrefsDowngradeReadinessUnderprepared;
+
+  /// Reason for All-In downgrade: unsupported race
+  ///
+  /// In en, this message translates to:
+  /// **'your race choice needs a supported distance'**
+  String get trainingPrefsDowngradeReadinessUnsupported;
+
+  /// Reason for All-In downgrade: Strava recovery guardrail
+  ///
+  /// In en, this message translates to:
+  /// **'your recent training suggests easing back'**
+  String get trainingPrefsDowngradeStravaRecovery;
+
+  /// Reason for All-In downgrade: current pain
+  ///
+  /// In en, this message translates to:
+  /// **'you reported current pain'**
+  String get trainingPrefsDowngradeCurrentPain;
+
+  /// Reason for All-In downgrade: multiple injuries
+  ///
+  /// In en, this message translates to:
+  /// **'you reported multiple recent injuries'**
+  String get trainingPrefsDowngradeMultipleInjuries;
+
+  /// Reason for All-In downgrade: health condition
+  ///
+  /// In en, this message translates to:
+  /// **'you reported a health condition affecting exercise'**
+  String get trainingPrefsDowngradeHealthCondition;
+
+  /// Fallback reason for an All-In downgrade
+  ///
+  /// In en, this message translates to:
+  /// **'your current training signals call for a safer progression'**
+  String get trainingPrefsDowngradeGeneric;
+
+  /// Heading for a long-run share advisory
+  ///
+  /// In en, this message translates to:
+  /// **'Long-run balance'**
+  String get trainingPrefsLongRunShareTitle;
+
+  /// Long-run share advisory with a calculated percentage
+  ///
+  /// In en, this message translates to:
+  /// **'Your longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.'**
+  String trainingPrefsLongRunShareNotice(int sharePercent);
+
   /// Section label on training preferences screen
   ///
   /// In en, this message translates to:
