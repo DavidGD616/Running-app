@@ -24,6 +24,10 @@ import type { GeneratedSession } from "./schema.ts";
  * placement, and Sprint 5 taper/race-week shape are characterized below as
  * well. The snapshots remain intentionally inline so every deterministic change
  * is reviewable in the task-sized commit that caused it.
+ *
+ * Snapshot change rule: a changed row must carry a `FIXME(phase-N)` marker in
+ * the same commit, and the commit message must cite the task that removes the
+ * marker. The current snapshots intentionally preserve known-broken output.
  */
 
 const SESSION_TYPES = [
@@ -241,6 +245,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [59, 11, 22, 11],
   },
   "marathon-50km-4d": {
@@ -376,6 +381,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [81, 11, 22, 11],
   },
   "marathon-50km-5d": {
@@ -543,6 +549,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [89.5, 11, 22, 11],
   },
   "marathon-35km-3d": {
@@ -678,6 +685,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [48, 15, 18.5, 15],
   },
   "marathon-35km-4d": {
@@ -813,6 +821,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [66.5, 15, 18.5, 15],
   },
   "marathon-35km-5d": {
@@ -980,6 +989,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3): the long-run ladder peaks too early and below target.
     rollups: [70, 15, 18.5, 15],
   },
   "marathon-20km-3d": {
@@ -1027,6 +1037,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3/0.3): low-volume marathon output is not an honest progression.
     rollups: [22.5, 2, 7.5, 1],
   },
   "marathon-20km-4d": {
@@ -1074,6 +1085,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3/0.3): low-volume marathon output is not an honest progression.
     rollups: [25, 5, 7.5, 1],
   },
   "marathon-20km-5d": {
@@ -1121,6 +1133,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-3/0.3): low-volume marathon output is not an honest progression.
     rollups: [25, 5, 7.5, 1],
   },
   "half_marathon-30km-3d": {
@@ -1228,6 +1241,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [34.5, 12, 13, 12],
   },
   "half_marathon-30km-4d": {
@@ -1335,6 +1349,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [47.5, 12, 13, 12],
   },
   "half_marathon-30km-5d": {
@@ -1466,6 +1481,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [53.5, 12, 13, 12],
   },
   "10k-25km-3d": {
@@ -1545,6 +1561,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [24, 2, 8.5, 3],
   },
   "10k-25km-4d": {
@@ -1624,6 +1641,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [30, 3, 8.5, 3],
   },
   "10k-25km-5d": {
@@ -1719,6 +1737,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [35.5, 7, 8.5, 3],
   },
   "5k-16km-3d": {
@@ -1780,6 +1799,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [15, 1, 5.5, 3],
   },
   "5k-16km-4d": {
@@ -1841,6 +1861,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [19.5, 3, 5.5, 3],
   },
   "5k-16km-5d": {
@@ -1918,6 +1939,7 @@ const EXPECTED_SUMMARIES = {
         "restDay",
       ]],
     ],
+    // FIXME(phase-2/3): race-specific target and peak window are not enforced.
     rollups: [19.5, 3, 5.5, 3],
   },
 } as const satisfies Record<string, ExpectedSummary>;
