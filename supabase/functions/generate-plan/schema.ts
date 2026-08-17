@@ -809,6 +809,29 @@ const CoachingIntensityPolicySchema = z.object({
   maxQualitySessions: z.number().int().nonnegative(),
 }).strict();
 
+const TrainingIntentPolicySchema = z.object({
+  raceType: z.enum(["fiveK", "tenK", "halfMarathon", "marathon"]),
+  requestedTier: z.enum(["steady", "standard", "allIn"]),
+  appliedTier: z.enum(["steady", "standard", "allIn"]),
+  downgradeReason: z.enum([
+    "readiness_underprepared",
+    "readiness_unsupported",
+    "strava_recovery_guardrail",
+    "health_current_pain",
+    "health_multiple_injuries",
+    "health_condition_reported",
+  ]).nullable(),
+  weeklyRampFactor: z.number().positive(),
+  totalGrowthMultiplier18Weeks: z.number().positive(),
+  acwrBound: z.number().positive(),
+  maxQualitySessions: z.number().int().nonnegative(),
+  longRunTargetKm: z.number().positive(),
+  longRunRampPercent: z.number().positive(),
+  longRunShareAdvisoryPercent: z.number().positive(),
+  deloadEveryWeeks: z.number().int().positive(),
+  qualityCappedByHealth: z.boolean(),
+}).strict();
+
 const CoachingFeasibilitySchema = z.object({
   verdict: z.enum([
     "reachable",
@@ -850,6 +873,7 @@ export const CoachingBriefSnapshotSchema = z.object({
   longRunCeilingKm: z.number().nonnegative(),
   longRunShareMax: z.number().positive().max(1),
   intensityPolicy: CoachingIntensityPolicySchema,
+  trainingIntent: TrainingIntentPolicySchema.optional(),
   feasibility: CoachingFeasibilitySchema,
   weeklyRunDays: z.number().int().min(1).max(7),
   taper: CoachingTaperSchema,

@@ -157,6 +157,7 @@ const SAFE_COACHING_BRIEF_KEYS = [
   "longRunCeilingKm",
   "longRunShareMax",
   "intensityPolicy",
+  "trainingIntent",
   "feasibility",
   "weeklyRunDays",
   "taper",

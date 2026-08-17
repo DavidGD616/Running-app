@@ -122,8 +122,8 @@ function assertAcwrBounded(brief: ReturnType<typeof buildCoachingBrief>): void {
       0,
     ) / Math.min(4, trailingVolumes.length);
     assert.ok(
-      volume <= trailingMean * 1.3 + 0.000001,
-      `week ${index + 1} exceeds its 1.3 ACWR cap`,
+      volume <= trailingMean * brief.trainingIntent.acwrBound + 0.000001,
+      `week ${index + 1} exceeds its ${brief.trainingIntent.acwrBound} ACWR cap`,
     );
     trailingVolumes.push(volume);
   }
@@ -885,28 +885,28 @@ Deno.test("long-plan growth ceiling follows readiness and preserves ACWR safety"
       weeklyVolumeKm: 58,
       runsPerWeek: 4,
       longRunKm: 26,
-      rows: [[4, 69.6], [8, 85.8], [12, 96], [18, 96]],
+      rows: [[4, 67.7], [8, 78.9], [12, 92.1], [18, 96]],
     },
     {
       readinessLevel: "prepared",
       weeklyVolumeKm: 38,
       runsPerWeek: 4,
       longRunKm: 20,
-      rows: [[4, 45.6], [8, 56.2], [12, 65.4], [18, 76]],
+      rows: [[4, 44.3], [8, 51.7], [12, 60.3], [18, 76]],
     },
     {
       readinessLevel: "developing",
       weeklyVolumeKm: 20,
       runsPerWeek: 3,
       longRunKm: 10,
-      rows: [[8, 29.6], [12, 34.4], [18, 40]],
+      rows: [[8, 27.2], [12, 31.7], [18, 40]],
     },
     {
       readinessLevel: "underprepared",
       weeklyVolumeKm: 20,
       runsPerWeek: 2,
       longRunKm: 8,
-      rows: [[4, 24.8], [8, 25], [12, 25], [18, 25]],
+      rows: [[4, 23.3], [8, 27.2], [12, 31.7], [18, 39.9]],
     },
   ] as const;
 
@@ -958,10 +958,10 @@ Deno.test("long-plan growth ceiling follows readiness and preserves ACWR safety"
 
 Deno.test("short non-underprepared plans retain their legacy growth factors", () => {
   const expected = [
-    [1, 63.8],
-    [3, 63.8],
-    [4, 69.6],
-    [6, 75.4],
+    [1, 60.3],
+    [3, 65.1],
+    [4, 67.7],
+    [6, 73.1],
   ] as const;
 
   for (const [planLengthWeeks, expectedMax] of expected) {
@@ -990,7 +990,7 @@ Deno.test("per-race absolute max volume caps still bind", () => {
       weeklyVolumeKm: 30,
       runsPerWeek: 3,
       longRunKm: 6,
-      expectedMax: 42,
+      expectedMax: 40.8,
     },
     {
       requestedRaceType: "10K",
@@ -1152,18 +1152,18 @@ Deno.test("feasibility emits stable canonical verdict, reason, and alternative k
   });
 
   assert.deepEqual(reachable.feasibility, {
-    verdict: "reachable",
-    reason: "feasibility_reachable",
-    alternatives: [],
+    verdict: "stretch",
+    reason: "feasibility_stretch",
+    alternatives: ["later_race_date", "completion_goal"],
   });
   assert.deepEqual(lowVolumeTenK.feasibility, {
-    verdict: "reachable",
-    reason: "feasibility_reachable",
-    alternatives: [],
-  });
-  assert.deepEqual(completionOnly.feasibility, {
     verdict: "completionOnly",
     reason: "feasibility_completion_only",
+    alternatives: ["shorter_race", "later_race_date", "completion_goal"],
+  });
+  assert.deepEqual(completionOnly.feasibility, {
+    verdict: "notReachable",
+    reason: "feasibility_not_reachable",
     alternatives: [
       "shorter_race",
       "later_race_date",
