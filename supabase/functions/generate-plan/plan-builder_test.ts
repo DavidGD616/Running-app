@@ -461,7 +461,7 @@ Deno.test(
     assert.equal(coachingBrief.volumeCurve[0], 22);
     assert.equal(weeklyTotals[0], 19.5);
     assert.ok(weeklyTotals[0] <= 16 * 1.3);
-    assert.deepEqual(weeklyTotals, [19.5, 21, 18.5]);
+    assert.deepEqual(weeklyTotals, [19.5, 21, 19]);
   },
 );
 
@@ -476,7 +476,7 @@ Deno.test("sparse-template filler runs keep recovery distance from the long run"
     .filter((session) => session.weekNumber === 1 && session.distanceKm != null)
     .map((session) => session.date);
 
-  assert.deepEqual(weekOneRunningDates, ["2026-12-29", "2027-01-03"]);
+  assert.deepEqual(weekOneRunningDates, ["2027-01-03"]);
   assert.equal(
     plan.sessions.some((session) =>
       session.weekNumber === 1 &&

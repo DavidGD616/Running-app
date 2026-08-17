@@ -159,6 +159,19 @@ const FALLBACK_ZONE_OFFSET_SECONDS: Readonly<
   racePace: -20,
 };
 
+const MINIMUM_USEFUL_MINUTES: Readonly<
+  Record<
+    DeterministicRaceType,
+    { easy: number; recovery: number; quality: number }
+  >
+> = {
+  fiveK: { easy: 18, recovery: 15, quality: 25 },
+  tenK: { easy: 20, recovery: 15, quality: 30 },
+  halfMarathon: { easy: 22, recovery: 18, quality: 32 },
+  marathon: { easy: 25, recovery: 20, quality: 35 },
+  other: { easy: 20, recovery: 15, quality: 30 },
+};
+
 const SESSION_DEFINITIONS: Readonly<
   Record<SessionSlotKind, SessionDefinition>
 > = {
@@ -292,6 +305,44 @@ export function isQualitySessionType(type: GeneratedSession["type"]): boolean {
   return type === "progressionRun" || type === "intervals" ||
     type === "hillRepeats" || type === "fartlek" || type === "tempoRun" ||
     type === "thresholdRun" || type === "racePaceRun";
+}
+
+/**
+ * Return the smallest useful ordinary run for the runner's pace and race
+ * profile. The calendar allocator uses this before distributing leftover
+ * weekly distance so rounding cannot manufacture a meaningless micro-run.
+ * Long runs and protected clubs are intentionally handled by their callers.
+ */
+export function minimumUsefulDistanceKmForSession(
+  input: Pick<
+    BuildSessionParametersInput,
+    "raceType" | "slot" | "qualityIntent" | "targetSource"
+  >,
+): number {
+  const resolvedSlot = resolveSessionSlot(input.slot, input.qualityIntent);
+  const definition = SESSION_DEFINITIONS[resolvedSlot];
+  if (
+    definition == null ||
+    definition.type === "longRun" ||
+    definition.type === "restDay" ||
+    definition.type === "crossTraining"
+  ) {
+    return 0;
+  }
+
+  const category = definition.isQuality
+    ? "quality"
+    : definition.type === "recoveryRun"
+    ? "recovery"
+    : "easy";
+  const minutes = MINIMUM_USEFUL_MINUTES[input.raceType][category];
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(input, "easy");
+  return roundUpToHalf(
+    Math.max(
+      MIN_RUNNING_DISTANCE_KM,
+      minutes * 60 / easyPaceSecPerKm,
+    ),
+  );
 }
 
 /**

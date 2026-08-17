@@ -47,6 +47,7 @@ import {
   buildSessionParameters,
   estimatedPaceSecPerKm,
   isQualitySessionType,
+  minimumUsefulDistanceKmForSession,
   qualityVolumeKmForSession,
   type SessionParameterFields,
   type SessionSlotKind,
@@ -733,7 +734,7 @@ function allocateRegularSessions(
   let qualityVolumeUsedKm = input.qualityVolumeUsedKm;
   let qualitySessionsUsed = input.qualitySessionsUsed;
   const result: GeneratedSession[] = [];
-  const nonLong = input.plans.filter((plan) => !plan.isLongRun);
+  const allNonLong = input.plans.filter((plan) => !plan.isLongRun);
   const longPlan = input.plans.find((plan) => plan.isLongRun);
 
   if (longPlan != null && remainingKm >= 0.5) {
@@ -758,6 +759,18 @@ function allocateRegularSessions(
     }
   }
 
+  const nonLong = reserveUsefulRegularPlans({
+    plans: allNonLong,
+    availableKm: remainingKm,
+    raceType: input.raceType,
+    fitness: input.fitness,
+  });
+  const reservedMinimumKm = nonLong.reduce(
+    (sum, plan) => sum + minimumUsefulDistanceForPlan(plan, input),
+    0,
+  );
+  let distributableKm = Math.max(0, remainingKm - reservedMinimumKm);
+
   // A rung cap can leave safe volume unallocated; that is preferable to
   // making a regular non-long run longer than the planned long run.
   const nonLongDistanceCapKm = longPlan == null
@@ -768,13 +781,25 @@ function allocateRegularSessions(
     const plansRemaining = nonLong.length - index;
     if (remainingKm < 0.5) break;
     const isQuality = isQualitySlot(plan.slot);
+    const minimumDistanceKm = minimumUsefulDistanceForPlan(plan, input);
+    const fairExtraKm = plansRemaining === 1
+      ? distributableKm
+      : distributableKm / plansRemaining;
     const qualityAllocation = Math.min(
       Math.max(input.weeklyTargetKm * 0.16, 3),
-      remainingKm,
+      minimumDistanceKm + fairExtraKm,
     );
     const requestedDistanceKm = plan.clubRun == null
-      ? isQuality ? qualityAllocation : remainingKm / plansRemaining
-      : Math.min(plan.clubRun.preferredDistanceKm, remainingKm);
+      ? isQuality
+        ? Math.max(minimumDistanceKm, qualityAllocation)
+        : minimumDistanceKm + fairExtraKm
+      : Math.max(
+        minimumDistanceKm,
+        Math.min(
+          plan.clubRun.preferredDistanceKm,
+          minimumDistanceKm + fairExtraKm,
+        ),
+      );
     const allocatedDistanceKm = Math.min(
       requestedDistanceKm,
       remainingKm,
@@ -794,7 +819,12 @@ function allocateRegularSessions(
     });
     if (!isRunningSession(session)) continue;
     result.push(session);
-    remainingKm = Math.max(0, remainingKm - (session.distanceKm ?? 0));
+    const actualDistanceKm = session.distanceKm ?? 0;
+    remainingKm = Math.max(0, remainingKm - actualDistanceKm);
+    distributableKm = Math.max(
+      0,
+      distributableKm - Math.max(0, actualDistanceKm - minimumDistanceKm),
+    );
     qualityVolumeUsedKm += qualityVolumeKmForSession(
       session,
       input.qualityEasyPaceSecPerKm,
@@ -803,6 +833,52 @@ function allocateRegularSessions(
   }
 
   return reconcileRegularQualityBudget(result, input);
+}
+
+function reserveUsefulRegularPlans(input: {
+  plans: readonly RegularSessionPlan[];
+  availableKm: number;
+  raceType: StandardRaceType;
+  fitness: FitnessModel;
+}): RegularSessionPlan[] {
+  let remainingKm = Math.max(0, input.availableKm);
+  const selected: RegularSessionPlan[] = [];
+  const candidates = [...input.plans].sort((left, right) => {
+    const leftPriority = isQualitySlot(left.slot)
+      ? 0
+      : left.clubRun != null
+      ? 1
+      : 2;
+    const rightPriority = isQualitySlot(right.slot)
+      ? 0
+      : right.clubRun != null
+      ? 1
+      : 2;
+    return leftPriority - rightPriority || left.dayIndex - right.dayIndex;
+  });
+  const selectedPlans = new Set<RegularSessionPlan>();
+  for (const plan of candidates) {
+    const minimumKm = minimumUsefulDistanceForPlan(plan, {
+      raceType: input.raceType,
+      fitness: input.fitness,
+    });
+    if (minimumKm > remainingKm + 1e-9) continue;
+    selectedPlans.add(plan);
+    remainingKm -= minimumKm;
+  }
+  return input.plans.filter((plan) => selectedPlans.has(plan));
+}
+
+function minimumUsefulDistanceForPlan(
+  plan: RegularSessionPlan,
+  input: Pick<RegularSessionAllocationInput, "raceType" | "fitness">,
+): number {
+  return minimumUsefulDistanceKmForSession({
+    raceType: input.raceType,
+    slot: plan.slot,
+    qualityIntent: plan.qualityIntent,
+    targetSource: input.fitness,
+  });
 }
 
 function reconcileRegularQualityBudget(

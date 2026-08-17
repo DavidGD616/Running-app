@@ -5,6 +5,7 @@ import {
   buildSessionParameters,
   type BuildSessionParametersInput,
   estimatedPaceSecPerKm,
+  minimumUsefulDistanceKmForSession,
   qualityVolumeKmForSession,
 } from "./session-params.ts";
 
@@ -225,6 +226,47 @@ Deno.test("small quality allocations remain real workouts at low weekly volume",
   assert.equal(session.type, "tempoRun");
   assert.ok((session.distanceKm ?? 0) > 0);
   assert.ok((session.distanceKm ?? 0) <= 20 * 0.16);
+});
+
+Deno.test("minimum useful distance follows pace and race session profile", () => {
+  const fiveKQuality = minimumUsefulDistanceKmForSession({
+    raceType: "fiveK",
+    slot: "tempo",
+    targetSource: paceTargetSource(),
+  });
+  const marathonEasy = minimumUsefulDistanceKmForSession({
+    raceType: "marathon",
+    slot: "easy",
+    targetSource: paceTargetSource(),
+  });
+  const slowRunner = buildFitnessModel({
+    manualFitness: {
+      benchmark: "benchmark_10k",
+      benchmarkTimeMs: 3_600_000,
+    },
+  });
+  const slowEasy = minimumUsefulDistanceKmForSession({
+    raceType: "fiveK",
+    slot: "easy",
+    targetSource: slowRunner,
+  });
+
+  assert.ok(fiveKQuality > marathonEasy / 2);
+  assert.ok(
+    slowEasy < minimumUsefulDistanceKmForSession({
+      raceType: "fiveK",
+      slot: "easy",
+      targetSource: paceTargetSource(),
+    }),
+  );
+  assert.equal(
+    minimumUsefulDistanceKmForSession({
+      raceType: "fiveK",
+      slot: "longRun",
+      targetSource: paceTargetSource(),
+    }),
+    0,
+  );
 });
 
 Deno.test("effort fallback keeps both workout-target pace endpoints null", () => {
