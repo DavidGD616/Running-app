@@ -42,13 +42,15 @@ const TimeSlotSchema = z.enum([
   "time_2_plus_hours",
 ]);
 
-const PreferredTimeOfDaySchema = z.enum([
+export const PreferredTimeOfDaySchema = z.enum([
   "time_of_day_early_morning",
   "time_of_day_morning",
   "time_of_day_afternoon",
   "time_of_day_evening",
   "time_of_day_no_preference",
 ]);
+
+export type PreferredTimeOfDay = z.infer<typeof PreferredTimeOfDaySchema>;
 
 const GoalRaceSchema = z.enum([
   "race_5k",
@@ -133,12 +135,14 @@ const StrengthCategorySchema = z.enum([
   "full_body",
 ]);
 
-const SameDayOrderSchema = z.enum([
+export const SameDayOrderSchema = z.enum([
   "run_first",
   "lift_first",
   "separate_sessions",
   "it_depends",
 ]);
+
+export type SameDayOrder = z.infer<typeof SameDayOrderSchema>;
 
 const RaceCourseTerrainSchema = z.enum([
   "flat",
@@ -648,6 +652,9 @@ export const GeneratedSessionSchema = z.object({
   isProtectedClubRun: z.boolean().optional(),
   isClubWorkout: z.boolean().optional(),
   countsTowardMaxStressDays: z.boolean().optional(),
+  // Canonical scheduling metadata for a run paired with leg-strength work.
+  // This is intentionally a stable enum, never localized display copy.
+  sameDayOrder: SameDayOrderSchema.nullable().optional(),
 }).superRefine((session, ctx) => {
   requireWorkoutTargetForRunSessions(session, ctx);
   requireLocalizedKeyForArgs(

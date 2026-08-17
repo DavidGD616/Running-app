@@ -11,6 +11,7 @@ import {
 import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
   detectSessionTypePolicyViolations,
+  recoveryHoursBetweenSessions,
   validateGeneratedPlanAgainstCoachingBrief,
   validateGeneratedPlanShape,
   validateGeneratedSchedule,
@@ -41,6 +42,122 @@ function buildFixturePlan(fixture: PlanBuilderFixture) {
   });
   return { plan, coachingBrief };
 }
+
+Deno.test("recovery timing and same-day order change quality placement", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+    candidate.dimensions.race === "race_10k" &&
+    candidate.dimensions.readiness === "raceReady"
+  );
+  assert.ok(fixture, "timing fixture must exist");
+
+  const buildTimingPlan = (
+    preferredTimeOfDay:
+      | "time_of_day_early_morning"
+      | "time_of_day_evening",
+    sameDayOrder: "lift_first" | "run_first",
+    strengthDay: "day_mon" | "day_tue",
+  ) => {
+    const profile = structuredClone(fixture.profile);
+    profile.schedule = {
+      ...profile.schedule,
+      trainingDays: 4,
+      runningDays: ["day_mon", "day_tue", "day_wed", "day_sun"],
+      preferredTimeOfDay,
+      clubRuns: [],
+    };
+    profile.strengthPreferences = {
+      lifts: true,
+      weeklyFrequency: 1,
+      categories: ["lower_body"],
+      preferredDays: [strengthDay],
+      sameDayOrder,
+    };
+    const coachingBrief = buildCoachingBrief({
+      profileData: profile,
+      startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+      raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+      requestedRaceType: fixture.input.goal.race,
+    });
+    return buildPlanFromBrief({
+      profileData: profile,
+      coachingBrief,
+      planStartDate: fixture.dimensions.planStartDate,
+    });
+  };
+
+  const earlyMorningPlan = buildTimingPlan(
+    "time_of_day_early_morning",
+    "lift_first",
+    "day_mon",
+  );
+  const eveningPlan = buildTimingPlan(
+    "time_of_day_evening",
+    "lift_first",
+    "day_mon",
+  );
+  const qualityTypes = new Set([
+    "progressionRun",
+    "intervals",
+    "hillRepeats",
+    "fartlek",
+    "tempoRun",
+    "thresholdRun",
+    "racePaceRun",
+  ]);
+  const qualityDates = (sessions: readonly GeneratedSession[]) =>
+    sessions.filter((session) => qualityTypes.has(session.type)).map((
+      session,
+    ) => session.date);
+  assert.notEqual(
+    qualityDates(earlyMorningPlan.sessions)[0],
+    qualityDates(eveningPlan.sessions)[0],
+    "short post-strength recovery should move the first quality session",
+  );
+
+  const liftFirstPlan = buildTimingPlan(
+    "time_of_day_evening",
+    "lift_first",
+    "day_tue",
+  );
+  const runFirstPlan = buildTimingPlan(
+    "time_of_day_evening",
+    "run_first",
+    "day_tue",
+  );
+  const liftFirstTuesday = liftFirstPlan.sessions.find((session) =>
+    session.weekNumber === 3 && session.date.endsWith("-12")
+  );
+  const runFirstTuesday = runFirstPlan.sessions.find((session) =>
+    session.weekNumber === 3 && session.date.endsWith("-12")
+  );
+  assert.equal(liftFirstTuesday?.type, "easyRun");
+  assert.equal(liftFirstTuesday?.sameDayOrder, "lift_first");
+  assert.equal(runFirstTuesday?.type, "progressionRun");
+  assert.equal(runFirstTuesday?.sameDayOrder, "run_first");
+
+  const timing = {
+    preferredTimeOfDay: "time_of_day_early_morning" as const,
+    sameDayOrder: "lift_first" as const,
+  };
+  assert.equal(
+    recoveryHoursBetweenSessions(
+      "2027-01-11",
+      "2027-01-12",
+      timing,
+      "legStrength",
+    ),
+    11,
+  );
+  assert.equal(
+    recoveryHoursBetweenSessions(
+      "2027-01-11",
+      "2027-01-12",
+      { ...timing, preferredTimeOfDay: "time_of_day_evening" },
+      "legStrength",
+    ),
+    24,
+  );
+});
 
 function weekdayKeyForDate(date: string): GoldenWeekday {
   return [

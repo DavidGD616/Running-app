@@ -1,4 +1,9 @@
-import type { GeneratedPlan, GeneratedSession } from "./schema.ts";
+import type {
+  GeneratedPlan,
+  GeneratedSession,
+  PreferredTimeOfDay,
+  SameDayOrder,
+} from "./schema.ts";
 import type {
   CoachingBrief,
   CoachingRaceType,
@@ -22,6 +27,103 @@ type RuleContext = {
   race: PlanRaceKey | string;
   experience: ExperienceKey | string;
 };
+
+export type RecoveryTiming = {
+  preferredTimeOfDay: PreferredTimeOfDay;
+  sameDayOrder: SameDayOrder;
+};
+
+const DEFAULT_RECOVERY_TIMING: RecoveryTiming = {
+  preferredTimeOfDay: "time_of_day_no_preference",
+  sameDayOrder: "it_depends",
+};
+
+/**
+ * Minimum elapsed time between the end of one stressful run and the start of
+ * the next. The old calendar rule was effectively "not the next day"; this
+ * keeps that safety boundary while allowing the planner to account for
+ * session timing and strength work.
+ */
+export const MINIMUM_STRESS_RECOVERY_HOURS = 36;
+export const MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS = 22;
+
+/**
+ * Calculate elapsed recovery hours between two scheduled sessions. Running
+ * time is a canonical preference, while leg-strength work uses a stable
+ * evening anchor when the runner has not supplied a separate lift time. The
+ * result is deliberately numeric: callers decide whether to place, soften,
+ * or move a session.
+ */
+export function recoveryHoursBetweenSessions(
+  previousDate: string,
+  nextDate: string,
+  timing: RecoveryTiming,
+  previousKind: "run" | "legStrength" = "run",
+): number {
+  const previous = parseDateOnly(previousDate);
+  const next = parseDateOnly(nextDate);
+  if (previous == null || next == null) return Number.NEGATIVE_INFINITY;
+
+  const days = (next.getTime() - previous.getTime()) / 86_400_000;
+  if (days < 0) return Number.NEGATIVE_INFINITY;
+
+  const runStartHour = runStartHourFor(timing.preferredTimeOfDay);
+  const previousEndHour = previousKind === "legStrength"
+    ? strengthEndHourFor(timing)
+    : runStartHour + 1.5;
+  return days * 24 + runStartHour - previousEndHour;
+}
+
+function runStartHourFor(preferredTimeOfDay: PreferredTimeOfDay): number {
+  switch (preferredTimeOfDay) {
+    case "time_of_day_early_morning":
+      return 6;
+    case "time_of_day_morning":
+      return 9;
+    case "time_of_day_afternoon":
+      return 15;
+    case "time_of_day_evening":
+      return 19;
+    case "time_of_day_no_preference":
+      return 12;
+  }
+}
+
+function strengthEndHourFor(timing: RecoveryTiming): number {
+  if (timing.sameDayOrder === "run_first") {
+    // Run, transition, then a compact strength block. Cap at 23:00 so an
+    // evening run never creates an impossible next-day clock value.
+    return Math.min(23, runStartHourFor(timing.preferredTimeOfDay) + 3);
+  }
+
+  // Strength has no independent time-of-day answer in the current product.
+  // A stable early-evening anchor makes morning-vs-evening run preferences
+  // meaningful without inventing persisted display text.
+  return 19;
+}
+
+function recoveryTimingForProfile(
+  profileData: Record<string, unknown>,
+): RecoveryTiming {
+  const schedule = objectOrNull(profileData.schedule);
+  const strength = objectOrNull(profileData.strengthPreferences);
+  const preferredTimeOfDay = typeof schedule?.preferredTimeOfDay === "string" &&
+      [
+        "time_of_day_early_morning",
+        "time_of_day_morning",
+        "time_of_day_afternoon",
+        "time_of_day_evening",
+        "time_of_day_no_preference",
+      ].includes(schedule.preferredTimeOfDay)
+    ? schedule.preferredTimeOfDay as PreferredTimeOfDay
+    : DEFAULT_RECOVERY_TIMING.preferredTimeOfDay;
+  const sameDayOrder = typeof strength?.sameDayOrder === "string" &&
+      ["run_first", "lift_first", "separate_sessions", "it_depends"]
+        .includes(strength.sameDayOrder)
+    ? strength.sameDayOrder as SameDayOrder
+    : DEFAULT_RECOVERY_TIMING.sameDayOrder;
+  return { preferredTimeOfDay, sameDayOrder };
+}
 
 type PeakLongRunRange = {
   minKm: number;
@@ -2015,7 +2117,7 @@ function separateAdjacentStressDays(
     for (let i = 1; i < adjusted.length; i += 1) {
       const previous = adjusted[i - 1];
       const current = adjusted[i];
-      if (!isAdjacentStressPair(previous, current)) continue;
+      if (!isAdjacentStressPair(previous, current, profileData)) continue;
 
       const stressIndex = stressIndexToMove(adjusted, i - 1, i, profileData);
       if (stressIndex == null) continue;
@@ -2024,6 +2126,7 @@ function separateAdjacentStressDays(
         adjusted,
         stressIndex,
         legStrengthDays,
+        profileData,
       );
       if (swapIndex != null) {
         const stressSession = adjusted[stressIndex];
@@ -2202,6 +2305,7 @@ function stressDowngradeScore(session: GeneratedSession): number {
 function isAdjacentStressPair(
   previous: GeneratedSession,
   current: GeneratedSession,
+  profileData: Record<string, unknown> = {},
 ): boolean {
   if (!isStressfulSession(previous) || !isStressfulSession(current)) {
     return false;
@@ -2211,10 +2315,19 @@ function isAdjacentStressPair(
   const currentDate = parseDateOnly(current.date);
   if (previousDate == null || currentDate == null) return false;
 
-  const dayDifference = Math.round(
-    (currentDate.getTime() - previousDate.getTime()) / 86_400_000,
+  const timing = recoveryTimingForProfile(profileData);
+  const previousIsLegStrength = legStrengthDaySetFor(profileData).has(
+    dayKeyForDate(previous.date),
   );
-  return dayDifference === 1;
+  const minimumHours = previousIsLegStrength
+    ? MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS
+    : MINIMUM_STRESS_RECOVERY_HOURS;
+  return recoveryHoursBetweenSessions(
+    previous.date,
+    current.date,
+    timing,
+    previousIsLegStrength ? "legStrength" : "run",
+  ) < minimumHours;
 }
 
 function stressIndexToMove(
@@ -2261,6 +2374,7 @@ function findSpacingSwapIndex(
   sessions: GeneratedSession[],
   stressIndex: number,
   legStrengthDays: Set<string>,
+  profileData: Record<string, unknown> = {},
 ): number | null {
   const stressSession = sessions[stressIndex];
   let bestIndex: number | null = null;
@@ -2272,7 +2386,14 @@ function findSpacingSwapIndex(
     const candidate = sessions[i];
     if (!isLowStressSession(candidate)) continue;
     if (legStrengthDays.has(dayKeyForDate(candidate.date))) continue;
-    if (wouldCreateAdjacentStress(sessions, stressIndex, candidate.date)) {
+    if (
+      wouldCreateAdjacentStress(
+        sessions,
+        stressIndex,
+        candidate.date,
+        profileData,
+      )
+    ) {
       continue;
     }
 
@@ -2290,6 +2411,7 @@ function wouldCreateAdjacentStress(
   sessions: GeneratedSession[],
   stressIndex: number,
   candidateDate: string,
+  profileData: Record<string, unknown> = {},
 ): boolean {
   const stressSession = sessions[stressIndex];
   const movedSession = { ...stressSession, date: candidateDate };
@@ -2297,7 +2419,9 @@ function wouldCreateAdjacentStress(
   return sessions.some((session, index) => {
     if (index === stressIndex) return false;
     if (!isStressfulSession(session)) return false;
-    return areDatesAdjacent(movedSession.date, session.date);
+    const first = movedSession.date <= session.date ? movedSession : session;
+    const second = movedSession.date <= session.date ? session : movedSession;
+    return isAdjacentStressPair(first, second, profileData);
   });
 }
 

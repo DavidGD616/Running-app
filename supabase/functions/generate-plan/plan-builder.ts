@@ -36,7 +36,11 @@ import {
   longRunPeakWindowPolicyFor,
 } from "./long-run-plan.ts";
 import {
+  MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS,
+  MINIMUM_STRESS_RECOVERY_HOURS,
   phaseForWeekFromCoachingBrief,
+  recoveryHoursBetweenSessions,
+  type RecoveryTiming,
   workoutPolicyForPhase,
 } from "./plan-rules.ts";
 import {
@@ -52,7 +56,12 @@ import {
   type SessionParameterFields,
   type SessionSlotKind,
 } from "./session-params.ts";
-import type { GeneratedPlan, GeneratedSession } from "./schema.ts";
+import type {
+  GeneratedPlan,
+  GeneratedSession,
+  PreferredTimeOfDay,
+  SameDayOrder,
+} from "./schema.ts";
 import {
   type QualityIntent,
   selectWeekSlotTemplates,
@@ -116,6 +125,8 @@ type ScheduleFacts = {
   selectedRunningDays: Set<ClubRunDayKey>;
   longRunDay: ClubRunDayKey;
   legStrengthDays: Set<ClubRunDayKey>;
+  preferredTimeOfDay: PreferredTimeOfDay;
+  sameDayOrder: SameDayOrder;
   raceDate: string | null;
   terrain: "flat" | "rolling" | "hilly" | "notSure";
 };
@@ -412,6 +423,8 @@ function buildWeek(input: {
       weeklyTargetKm,
       coachingBrief,
       isLongRunMerge: mergedAnchorIds.has(anchor.anchorId),
+      sameDayOrder: facts.sameDayOrder,
+      isLegStrengthDay: facts.legStrengthDays.has(anchor.dayKey),
     })
   );
   const qualityEasyPaceSecPerKm = estimatedPaceSecPerKm(
@@ -516,6 +529,8 @@ function buildWeek(input: {
       occupiedDates,
       legStrengthDays: facts.legStrengthDays,
       stressDates,
+      preferredTimeOfDay: facts.preferredTimeOfDay,
+      sameDayOrder: facts.sameDayOrder,
       isQuality,
       raceDate: facts.raceDate,
       raceType,
@@ -556,6 +571,8 @@ function buildWeek(input: {
     qualityVolumeUsedKm: protectedQualityVolume,
     qualitySessionsUsed: protectedWorkoutCount,
     qualityEasyPaceSecPerKm,
+    sameDayOrder: facts.sameDayOrder,
+    legStrengthDays: facts.legStrengthDays,
   });
   sessions.push(...sessionPlans);
 
@@ -563,7 +580,15 @@ function buildWeek(input: {
   for (const day of weekDays) {
     if (sessionDates.has(day.date)) continue;
     sessions.push(
-      createRestSession({ day, phase, raceType, fitness, coachingBrief }),
+      createRestSession({
+        day,
+        phase,
+        raceType,
+        fitness,
+        coachingBrief,
+        sameDayOrder: facts.sameDayOrder,
+        isLegStrengthDay: facts.legStrengthDays.has(day.dayKey),
+      }),
     );
   }
 
@@ -725,6 +750,8 @@ type RegularSessionAllocationInput = {
   qualityVolumeUsedKm: number;
   qualitySessionsUsed: number;
   qualityEasyPaceSecPerKm: number;
+  sameDayOrder: SameDayOrder;
+  legStrengthDays: ReadonlySet<ClubRunDayKey>;
 };
 
 function allocateRegularSessions(
@@ -752,6 +779,8 @@ function allocateRegularSessions(
       weekNumber: input.weekNumber,
       qualityVolumeUsedKm,
       qualitySessionsUsed,
+      sameDayOrder: input.sameDayOrder,
+      isLegStrengthDay: input.legStrengthDays.has(longPlan.dayKey),
     });
     if (isRunningSession(session)) {
       result.push(session);
@@ -816,6 +845,8 @@ function allocateRegularSessions(
       weekNumber: input.weekNumber,
       qualityVolumeUsedKm,
       qualitySessionsUsed,
+      sameDayOrder: input.sameDayOrder,
+      isLegStrengthDay: input.legStrengthDays.has(plan.dayKey),
     });
     if (!isRunningSession(session)) continue;
     result.push(session);
@@ -942,6 +973,8 @@ function reconcileRegularQualityBudget(
       weekNumber: input.weekNumber,
       qualityVolumeUsedKm: 0,
       qualitySessionsUsed: 0,
+      sameDayOrder: input.sameDayOrder,
+      isLegStrengthDay: input.legStrengthDays.has(plan.dayKey),
     });
 
     if (qualityWorkKm(reconciled) <= allowedRegularQualityWorkKm + 1e-9) {
@@ -963,6 +996,8 @@ function createRegularSession(
       fitness: FitnessModel;
       coachingBrief: CoachingBrief;
       weekNumber: number;
+      sameDayOrder: SameDayOrder;
+      isLegStrengthDay: boolean;
     }
     & Pick<
       Parameters<typeof buildSessionParameters>[0],
@@ -997,6 +1032,7 @@ function createRegularSession(
     clubRun: input.plan.clubRun == null
       ? undefined
       : { isProtected: false, effort: input.plan.clubRun.effort },
+    sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
   });
 }
 
@@ -1008,6 +1044,8 @@ function createProtectedClubSession(input: {
   weeklyTargetKm: number;
   coachingBrief: CoachingBrief;
   isLongRunMerge: boolean;
+  sameDayOrder: SameDayOrder;
+  isLegStrengthDay: boolean;
 }): GeneratedSession {
   const { anchor, phase, raceType, fitness, weeklyTargetKm, coachingBrief } =
     input;
@@ -1062,6 +1100,7 @@ function createProtectedClubSession(input: {
     metadata,
     clubRun: { isProtected: true, effort: anchor.effort },
     idSuffix: `club-${anchor.commitmentIndex}`,
+    sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
   });
 }
 
@@ -1071,6 +1110,8 @@ function createRestSession(input: {
   raceType: StandardRaceType;
   fitness: FitnessModel;
   coachingBrief: CoachingBrief;
+  sameDayOrder: SameDayOrder;
+  isLegStrengthDay: boolean;
 }): GeneratedSession {
   const parameters = buildSessionParameters({
     raceType: input.raceType,
@@ -1092,6 +1133,7 @@ function createRestSession(input: {
     raceType: input.raceType,
     slot: "rest",
     parameters,
+    sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
   });
 }
 
@@ -1113,6 +1155,7 @@ function createCanonicalSession(input: {
     effort: "easy_social" | "steady" | "workout" | "varies";
   };
   idSuffix?: string;
+  sameDayOrder?: SameDayOrder;
 }): GeneratedSession {
   const parameters = { ...input.parameters, phase: input.phase };
   const copy = coachCopyForSession({
@@ -1139,6 +1182,7 @@ function createCanonicalSession(input: {
     coachNote: null,
     coachNoteKey: copy.cueKey,
     coachNoteArgs: { ...copy.args },
+    ...(input.sameDayOrder == null ? {} : { sameDayOrder: input.sameDayOrder }),
     ...(input.metadata ?? {}),
   };
 }
@@ -1271,6 +1315,8 @@ function selectRegularDay(input: {
   occupiedDates: ReadonlySet<string>;
   legStrengthDays: ReadonlySet<ClubRunDayKey>;
   stressDates: ReadonlySet<string>;
+  preferredTimeOfDay: PreferredTimeOfDay;
+  sameDayOrder: SameDayOrder;
   isQuality: boolean;
   raceDate: string | null;
   raceType: StandardRaceType;
@@ -1284,10 +1330,44 @@ function selectRegularDay(input: {
       if (
         isWithinRaceSafetyWindow(day.date, input.raceDate, input.raceType)
       ) return false;
-      if (input.legStrengthDays.has(day.dayKey)) return false;
-      return ![...input.stressDates].some((date) =>
-        dateDistanceDays(day.date, date) < 2
+      if (
+        input.legStrengthDays.has(day.dayKey) &&
+        input.sameDayOrder !== "run_first"
+      ) return false;
+
+      const timing: RecoveryTiming = {
+        preferredTimeOfDay: input.preferredTimeOfDay,
+        sameDayOrder: input.sameDayOrder,
+      };
+      const followsLegStrengthTooClosely = input.weekDays.some((strengthDay) =>
+        strengthDay.date < day.date &&
+        input.legStrengthDays.has(strengthDay.dayKey) &&
+        recoveryHoursBetweenSessions(
+            strengthDay.date,
+            day.date,
+            timing,
+            "legStrength",
+          ) < MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS
       );
+      if (followsLegStrengthTooClosely) return false;
+
+      return ![...input.stressDates].some((date) => {
+        const dateIsEarlier = date < day.date;
+        const previousDate = dateIsEarlier ? date : day.date;
+        const nextDate = dateIsEarlier ? day.date : date;
+        const previousDayKey = dateIsEarlier ? dayKeyForDate(date) : null;
+        const previousIsLegStrength = previousDayKey != null &&
+          input.legStrengthDays.has(previousDayKey);
+        const minimumHours = previousIsLegStrength
+          ? MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS
+          : MINIMUM_STRESS_RECOVERY_HOURS;
+        return recoveryHoursBetweenSessions(
+          previousDate,
+          nextDate,
+          timing,
+          previousIsLegStrength ? "legStrength" : "run",
+        ) < minimumHours;
+      });
     })
     .sort((left, right) => {
       const leftDistance = Math.abs(left.dayIndex - input.preferredDayIndex);
@@ -1351,19 +1431,52 @@ function scheduleFacts(
     : [];
   const hasLegStrength = strength?.lifts === true &&
     Array.isArray(strength?.categories) &&
-    strength.categories.some((category) => category === "strength_legs");
+    strength.categories.some((category) =>
+      category === "lower_body" || category === "full_body"
+    );
+  const preferredTimeOfDay = preferredTimeOfDayOrDefault(
+    schedule?.preferredTimeOfDay,
+  );
+  const sameDayOrder = sameDayOrderOrDefault(strength?.sameDayOrder);
   const terrainValue = stringAt(profileData, ["raceCourseTerrain"]);
   return {
     trainingDays,
     selectedRunningDays,
     longRunDay,
     legStrengthDays: new Set(hasLegStrength ? preferredDays : []),
+    preferredTimeOfDay,
+    sameDayOrder,
     raceDate: dateOnlyOrNull(stringAt(profileData, ["goal", "raceDate"])),
     terrain: terrainValue === "flat" || terrainValue === "rolling" ||
         terrainValue === "hilly"
       ? terrainValue
       : "notSure",
   };
+}
+
+function preferredTimeOfDayOrDefault(value: unknown): PreferredTimeOfDay {
+  switch (value) {
+    case "time_of_day_early_morning":
+    case "time_of_day_morning":
+    case "time_of_day_afternoon":
+    case "time_of_day_evening":
+    case "time_of_day_no_preference":
+      return value;
+    default:
+      return "time_of_day_no_preference";
+  }
+}
+
+function sameDayOrderOrDefault(value: unknown): SameDayOrder {
+  switch (value) {
+    case "run_first":
+    case "lift_first":
+    case "separate_sessions":
+    case "it_depends":
+      return value;
+    default:
+      return "it_depends";
+  }
 }
 
 function selectedRunningDaysForSchedule(input: {
@@ -1672,6 +1785,14 @@ function dateDistanceDays(left: string, right: string): number {
   const rightDate = parseDateOnly(right);
   if (leftDate == null || rightDate == null) return Number.POSITIVE_INFINITY;
   return Math.abs(leftDate.getTime() - rightDate.getTime()) / 86_400_000;
+}
+
+function dayKeyForDate(date: string): ClubRunDayKey | null {
+  const parsed = parseDateOnly(date);
+  if (parsed == null) return null;
+  return DAY_KEYS_MONDAY_FIRST[
+    parsed.getUTCDay() === 0 ? 6 : parsed.getUTCDay() - 1
+  ] ?? null;
 }
 
 /**
