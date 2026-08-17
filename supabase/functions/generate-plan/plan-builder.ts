@@ -112,6 +112,7 @@ type RegularSessionPlan = PlannedSlot & {
 
 type ScheduleFacts = {
   trainingDays: number;
+  selectedRunningDays: Set<ClubRunDayKey>;
   longRunDay: ClubRunDayKey;
   legStrengthDays: Set<ClubRunDayKey>;
   raceDate: string | null;
@@ -194,8 +195,9 @@ export function buildPlanFromBrief(
       input.coachingBrief.recentLongRunKm,
     ),
     longestPrior30DaysKm: input.coachingBrief.recentLongRunKm,
-    longRunRampPercent: input.coachingBrief.trainingIntent?.longRunRampPercent ??
-      0.1,
+    longRunRampPercent:
+      input.coachingBrief.trainingIntent?.longRunRampPercent ??
+        0.1,
     targetKm: input.coachingBrief.trainingIntent?.longRunTargetKm ??
       input.coachingBrief.longRunCeilingKm,
     volumeCurve: volumeTargets,
@@ -345,6 +347,11 @@ function buildWeek(input: {
   } = input;
   const anchorByDate = groupAnchorsByDate(anchors);
   const protectedDates = new Set(anchorByDate.keys());
+  // Protected commitments may live on a selected day or on a legacy profile's
+  // inferred day. Planner-owned sessions must use only the explicit selection.
+  const plannerWeekDays = weekDays.filter((day) =>
+    facts.selectedRunningDays.has(day.dayKey) || protectedDates.has(day.date)
+  );
   const protectedWorkoutCount =
     anchors.filter((anchor) => anchor.countsTowardMaxStressDays).length;
   const reservedClubKm = anchors.reduce(
@@ -362,7 +369,7 @@ function buildWeek(input: {
     raceKeyFor(raceType),
     experienceForReadiness(coachingBrief.readinessLevel),
   );
-  const weekCalendar = weekDays.map((day) => ({
+  const weekCalendar = plannerWeekDays.map((day) => ({
     date: day.date,
     dayKey: day.dayKey,
     weekNumber,
@@ -436,7 +443,7 @@ function buildWeek(input: {
       dateDistanceDays(day.date, facts.raceDate!) === 1
     )
     : undefined;
-  const raceWeekPlanningDays = weekDays.filter((day) =>
+  const raceWeekPlanningDays = plannerWeekDays.filter((day) =>
     raceEve == null || day.date !== raceEve.date || protectedDates.has(day.date)
   );
   const hasRaceWeekLongRunWindow = facts.raceDate != null &&
@@ -479,7 +486,7 @@ function buildWeek(input: {
   const regularPlans: RegularSessionPlan[] = [];
   if (shouldPlaceRegularLong) {
     const longDay = selectLongRunDay({
-      weekDays,
+      weekDays: plannerWeekDays,
       preferredDay: facts.longRunDay,
       occupiedDates,
       legStrengthDays: facts.legStrengthDays,
@@ -1256,6 +1263,13 @@ function scheduleFacts(
     Math.min(7, Math.round(rawTrainingDays ?? coachingBrief.weeklyRunDays)),
   );
   const longRunDay = dayKeyOrDefault(schedule?.longRunDay, "day_sun");
+  const clubRuns = parseClubRunAnchors(profileData);
+  const selectedRunningDays = selectedRunningDaysForSchedule({
+    rawRunningDays: schedule?.runningDays,
+    trainingDays,
+    longRunDay,
+    clubRuns,
+  });
   const preferredDays = Array.isArray(strength?.preferredDays)
     ? strength.preferredDays.filter(isDayKey)
     : [];
@@ -1265,6 +1279,7 @@ function scheduleFacts(
   const terrainValue = stringAt(profileData, ["raceCourseTerrain"]);
   return {
     trainingDays,
+    selectedRunningDays,
     longRunDay,
     legStrengthDays: new Set(hasLegStrength ? preferredDays : []),
     raceDate: dateOnlyOrNull(stringAt(profileData, ["goal", "raceDate"])),
@@ -1273,6 +1288,68 @@ function scheduleFacts(
       ? terrainValue
       : "notSure",
   };
+}
+
+function selectedRunningDaysForSchedule(input: {
+  rawRunningDays: unknown;
+  trainingDays: number;
+  longRunDay: ClubRunDayKey;
+  clubRuns: readonly ClubRunAnchor[];
+}): Set<ClubRunDayKey> {
+  const protectedClubDays = new Set(
+    input.clubRuns
+      .filter((clubRun) => clubRun.isProtected)
+      .flatMap((clubRun) => clubRun.days),
+  );
+  const raw = input.rawRunningDays;
+
+  if (raw != null && !(Array.isArray(raw) && raw.length === 0)) {
+    if (!Array.isArray(raw) || raw.some((day) => !isDayKey(day))) {
+      throw new Error(
+        "schedule.runningDays must contain only canonical weekday keys.",
+      );
+    }
+    const selected = new Set(raw as ClubRunDayKey[]);
+    if (selected.size !== raw.length) {
+      throw new Error("schedule.runningDays must not contain duplicates.");
+    }
+    if (selected.size !== input.trainingDays) {
+      throw new Error(
+        "schedule.runningDays must contain exactly schedule.trainingDays weekdays.",
+      );
+    }
+    if (!selected.has(input.longRunDay)) {
+      throw new Error(
+        "schedule.longRunDay must be included in schedule.runningDays.",
+      );
+    }
+    for (const day of protectedClubDays) {
+      if (!selected.has(day)) {
+        throw new Error(
+          "Protected club-run days must be included in schedule.runningDays.",
+        );
+      }
+    }
+    return selected;
+  }
+
+  // Legacy profiles did not persist the exact set. Derive a stable set that
+  // always reserves the long-run day and protected commitments, then fill in
+  // Monday-first order to retain the historical calendar shape.
+  const required = new Set<ClubRunDayKey>([
+    input.longRunDay,
+    ...protectedClubDays,
+  ]);
+  if (required.size > input.trainingDays) {
+    throw new Error(
+      "Legacy schedule commitments exceed schedule.trainingDays.",
+    );
+  }
+  for (const day of DAY_KEYS_MONDAY_FIRST) {
+    if (required.size >= input.trainingDays) break;
+    required.add(day);
+  }
+  return required;
 }
 
 function buildCalendar(

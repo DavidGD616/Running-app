@@ -9,6 +9,7 @@ const canonicalSchedule = {
   longRunDay: "day_sun",
   weekdayTime: "time_45_min",
   weekendTime: "time_90_min",
+  runningDays: ["day_mon", "day_wed", "day_sun"],
   preferredTimeOfDay: "time_of_day_morning",
 };
 
@@ -45,6 +46,10 @@ Deno.test("sanitizeProfileForOpenAi preserves valid canonical club runs", () => 
   assert.deepEqual(
     (sanitized.schedule as Record<string, unknown>).clubRuns,
     clubRuns,
+  );
+  assert.deepEqual(
+    (sanitized.schedule as Record<string, unknown>).runningDays,
+    canonicalSchedule.runningDays,
   );
 });
 

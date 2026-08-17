@@ -282,6 +282,24 @@ Deno.test("GeneratePlanRequestSchema accepts schedule.planStartDate in YYYY-MM-D
   );
 });
 
+Deno.test("GeneratePlanRequestSchema preserves selected running weekdays", () => {
+  const parsed = GeneratePlanRequestSchema.parse({
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule: {
+        ...professionalPlanInputStrava.schedule,
+        runningDays: ["day_mon", "day_wed", "day_sun"],
+      },
+    },
+  });
+
+  assert.deepEqual(parsed.professionalPlanInput?.schedule.runningDays, [
+    "day_mon",
+    "day_wed",
+    "day_sun",
+  ]);
+});
+
 Deno.test("GeneratePlanRequestSchema preserves protected and flexible club runs", () => {
   const parsed = GeneratePlanRequestSchema.parse({
     professionalPlanInput: {

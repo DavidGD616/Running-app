@@ -705,6 +705,7 @@ ScheduleProfile? _scheduleForProfessionalInput(
     longRunDay: schedule.longRunDay,
     weekdayTime: schedule.weekdayTime,
     weekendTime: schedule.weekendTime,
+    runningDays: schedule.runningDays,
     clubRuns: schedule.clubRuns,
     preferredTimeOfDay: schedule.preferredTimeOfDay,
     planStartDate: null,
@@ -826,6 +827,10 @@ ScheduleProfile _requiredScheduleProfile(
     context: nestedContext,
     parse: TimeSlot.fromKey,
   );
+  final runningDayKeys = stringListOrEmpty(value['runningDays']);
+  final runningDays = WeekdayChoice.values
+      .where((day) => runningDayKeys.contains(day.key))
+      .toSet();
 
   final preferredTimeOfDay = optionalEnumFromKey(
     value,
@@ -846,6 +851,7 @@ ScheduleProfile _requiredScheduleProfile(
     longRunDay: longRunDay,
     weekdayTime: weekdayTime,
     weekendTime: weekendTime,
+    runningDays: runningDays,
     clubRuns: clubRuns,
     preferredTimeOfDay: preferredTimeOfDay,
     planStartDate: parsedPlanStartDate,
@@ -857,6 +863,7 @@ const _professionalScheduleJsonKeys = <String>{
   'longRunDay',
   'weekdayTime',
   'weekendTime',
+  'runningDays',
   'clubRuns',
   'preferredTimeOfDay',
   'planStartDate',
@@ -971,6 +978,10 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
         'longRunDay': value.longRunDay.key,
         'weekdayTime': value.weekdayTime.key,
         'weekendTime': value.weekendTime.key,
+        if (value.runningDays.isNotEmpty)
+          'runningDays': value.runningDays
+              .map((day) => day.key)
+              .toList(growable: false),
         'clubRuns': value.clubRuns
             .map((clubRun) => clubRun.toJson())
             .toList(growable: false),

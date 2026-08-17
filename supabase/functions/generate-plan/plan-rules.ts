@@ -3948,6 +3948,7 @@ export type ScheduleValidationViolation = {
     | "first_session_is_stressful"
     | "session_before_plan_start"
     | "session_id_date_mismatch"
+    | "session_on_unselected_running_day"
     | "long_run_not_on_preferred_day"
     | "long_run_not_longest_in_week"
     | "session_after_race_date"
@@ -4458,11 +4459,27 @@ export function validateGeneratedSchedule(
 ): ScheduleValidationViolation[] {
   const legStrengthDays = legStrengthDaySetFor(profileData);
   const preferredLongRunDay = preferredLongRunDayFor(profileData);
+  const selectedRunningDays = selectedRunningDaysFor(profileData);
   const violations: ScheduleValidationViolation[] = [];
   const sorted = [...sessions].sort(compareSessionsByDate);
 
   for (const session of sorted) {
     const dayKey = dayKeyForDate(session.date);
+    if (
+      selectedRunningDays != null &&
+      isTrainingDay(session) &&
+      !selectedRunningDays.has(dayKey) &&
+      !isProtectedClubCommitment(session) &&
+      !isGoalRaceSession(session, profileData)
+    ) {
+      violations.push({
+        rule: "session_on_unselected_running_day",
+        sessionId: session.id,
+        date: session.date,
+        message:
+          `${session.type} is scheduled on unselected weekday ${dayKey}.`,
+      });
+    }
     if (
       legStrengthDays.has(dayKey) &&
       isStressfulSession(session) &&
@@ -4654,4 +4671,19 @@ export function validateGeneratedSchedule(
   }
 
   return violations;
+}
+
+function selectedRunningDaysFor(
+  profileData: Record<string, unknown>,
+): Set<string> | null {
+  const schedule = objectOrNull(profileData.schedule);
+  if (
+    !Array.isArray(schedule?.runningDays) || schedule.runningDays.length === 0
+  ) {
+    return null;
+  }
+  const selected = schedule.runningDays.filter((day): day is string =>
+    typeof day === "string" && day.startsWith("day_")
+  );
+  return new Set(selected);
 }

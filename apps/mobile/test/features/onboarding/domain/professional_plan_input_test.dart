@@ -96,6 +96,34 @@ void main() {
       );
     });
 
+    test('professional payload preserves exact selected running weekdays', () {
+      final input = _baseInput(
+        fitnessSource: FitnessSource.strava,
+        stravaCoachingProfile: _stravaProfile(
+          confidence: StravaDataConfidence.medium,
+        ),
+        manualFitness: null,
+        runningDays: {
+          WeekdayChoice.monday,
+          WeekdayChoice.wednesday,
+          WeekdayChoice.sunday,
+        },
+      );
+
+      final scheduleJson = Map<String, dynamic>.from(
+        input.toJson()['schedule'] as Map,
+      );
+      expect(scheduleJson['runningDays'], [
+        WeekdayChoice.monday.key,
+        WeekdayChoice.wednesday.key,
+        WeekdayChoice.sunday.key,
+      ]);
+      expect(
+        ProfessionalPlanInput.fromJson(input.toJson()).schedule.runningDays,
+        input.schedule.runningDays,
+      );
+    });
+
     test(
       'planStartDate uses date-only serialization when included in schedule',
       () {
@@ -623,6 +651,7 @@ ProfessionalPlanInput _baseInput({
   RaceCourseTerrain? raceCourseTerrain = RaceCourseTerrain.rolling,
   DateTime? planStartDate,
   List<ClubRunCommitment> clubRuns = const [],
+  Set<WeekdayChoice> runningDays = const {},
 }) {
   return ProfessionalPlanInput(
     goal: GoalProfile(
@@ -655,6 +684,7 @@ ProfessionalPlanInput _baseInput({
       preferredTimeOfDay: PreferredTimeOfDay.morning,
       planStartDate: planStartDate,
       clubRuns: clubRuns,
+      runningDays: runningDays,
     ),
     health: const HealthProfile(
       painLevel: PainLevelChoice.none,

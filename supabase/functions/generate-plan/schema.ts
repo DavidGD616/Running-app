@@ -300,6 +300,12 @@ const ScheduleProfileSchema = z.object({
   longRunDay: WeekdaySchema,
   weekdayTime: TimeSlotSchema,
   weekendTime: TimeSlotSchema,
+  // Optional for backward compatibility with stored profiles created before
+  // the schedule screen persisted exact weekdays.
+  runningDays: z.array(WeekdaySchema).min(1).max(7).refine(
+    (days) => new Set(days).size === days.length,
+    { message: "schedule.runningDays must not contain duplicate weekdays." },
+  ).optional(),
   // Defaulting preserves backward compatibility for plans generated before
   // club-run commitments were part of the request contract.
   clubRuns: z.array(ClubRunCommitmentSchema).default([]),

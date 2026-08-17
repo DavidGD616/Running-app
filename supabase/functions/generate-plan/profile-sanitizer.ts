@@ -137,6 +137,7 @@ const SAFE_SCHEDULE_KEYS = [
   "longRunDay",
   "weekdayTime",
   "weekendTime",
+  "runningDays",
   "clubRuns",
   "preferredTimeOfDay",
   "planStartDate",

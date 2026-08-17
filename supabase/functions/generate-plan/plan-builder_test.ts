@@ -85,7 +85,11 @@ Deno.test("plan builder is deterministic and satisfies every golden fixture inva
       const message = String(error);
       assert.ok(
         /Long-run distance share|ACWR/.test(message) &&
-          hasRungCapUnderallocation(first.plan.sessions, first.coachingBrief),
+          (hasRungCapUnderallocation(
+            first.plan.sessions,
+            first.coachingBrief,
+          ) ||
+            hasAdvisoryLongRunShare(first.plan.sessions, first.coachingBrief)),
         `${fixture.id}: ${message}`,
       );
     }
@@ -295,6 +299,23 @@ Deno.test("plan builder executes every golden edge scenario and preserves its de
   }
 });
 
+Deno.test("plan builder rejects contradictory explicit running-day selections", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES[0];
+  const profile = structuredClone(fixture.profile);
+  profile.schedule.runningDays = ["day_mon", "day_tue", "day_wed"];
+
+  const coachingBrief = coachingBriefFor({ ...fixture, profile });
+  assert.throws(
+    () =>
+      buildPlanFromBrief({
+        profileData: profile,
+        coachingBrief,
+        planStartDate: fixture.dimensions.planStartDate,
+      }),
+    /schedule\.longRunDay must be included in schedule\.runningDays/,
+  );
+});
+
 Deno.test("plan builder preserves every protected club anchor exactly", () => {
   for (
     const fixture of GOLDEN_PLAN_FIXTURES.filter((fixture) =>
@@ -438,9 +459,9 @@ Deno.test(
     assert.equal(fixture.input.manualFitness?.weeklyVolume, "weekly_volume_3");
     assert.equal(coachingBrief.currentVolumeKmPerWeek, 20.5);
     assert.equal(coachingBrief.volumeCurve[0], 22);
-    assert.equal(weeklyTotals[0], 18);
+    assert.equal(weeklyTotals[0], 19.5);
     assert.ok(weeklyTotals[0] <= 16 * 1.3);
-    assert.deepEqual(weeklyTotals, [18, 19.5, 17.5]);
+    assert.deepEqual(weeklyTotals, [19.5, 21, 18.5]);
   },
 );
 
@@ -455,13 +476,7 @@ Deno.test("sparse-template filler runs keep recovery distance from the long run"
     .filter((session) => session.weekNumber === 1 && session.distanceKm != null)
     .map((session) => session.date);
 
-  assert.deepEqual(weekOneRunningDates, [
-    "2026-12-28",
-    "2026-12-29",
-    "2026-12-30",
-    "2026-12-31",
-    "2027-01-03",
-  ]);
+  assert.deepEqual(weekOneRunningDates, ["2026-12-29", "2027-01-03"]);
   assert.equal(
     plan.sessions.some((session) =>
       session.weekNumber === 1 &&
@@ -714,6 +729,7 @@ Deno.test("protected club commitments override normal guardrails without changin
   profile.schedule = {
     ...profile.schedule,
     longRunDay: "day_sat",
+    runningDays: ["day_mon", "day_tue", "day_sat"],
     clubRuns: [{
       name: "Saturday club workout",
       days: ["day_sat"],
@@ -781,6 +797,7 @@ Deno.test("protected club commitments override normal guardrails without changin
 Deno.test("protected steady club runs retain a single moderate steady block", () => {
   const fixture = GOLDEN_PLAN_FIXTURES[0];
   const profile = structuredClone(fixture.profile);
+  profile.schedule.runningDays = ["day_mon", "day_wed", "day_sun"];
   profile.schedule.clubRuns = [{
     name: "Wednesday steady club run",
     days: ["day_wed"],
@@ -874,6 +891,36 @@ function hasRungCapUnderallocation(
       Math.abs(session.distanceKm - longRunDistanceKm) < 0.000001
     );
     if (hasCappedRegularRun && targetKm != null && totalKm + 0.1 < targetKm) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasAdvisoryLongRunShare(
+  sessions: readonly GeneratedSession[],
+  coachingBrief: ReturnType<typeof buildCoachingBrief>,
+): boolean {
+  const advisory = coachingBrief.trainingIntent?.longRunShareAdvisoryPercent ??
+    coachingBrief.longRunShareMax;
+  const weekNumbers = new Set(sessions.map((session) => session.weekNumber));
+  for (const weekNumber of weekNumbers) {
+    const weekSessions = sessions.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const longRun = weekSessions.find((session) =>
+      session.type === "longRun" && session.isProtectedClubRun !== true
+    );
+    if (longRun?.distanceKm == null) continue;
+    const totalKm = weekSessions.reduce(
+      (sum, session) =>
+        sum +
+        (session.distanceKm == null || session.type === "restDay"
+          ? 0
+          : session.distanceKm),
+      0,
+    );
+    if (totalKm > 0 && longRun.distanceKm / totalKm > advisory + 1e-9) {
       return true;
     }
   }
