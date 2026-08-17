@@ -350,6 +350,30 @@ Deno.test("plan builder preserves every protected club anchor exactly", () => {
   }
 });
 
+Deno.test("planner-owned long runs keep the prior day low stress around protected clubs", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+    candidate.id === "5k-manual-raceReady-3d-protected-20260907"
+  );
+  assert.ok(fixture != null);
+  const { plan } = buildFixturePlan(fixture);
+
+  for (
+    const longRun of plan.sessions.filter((session) =>
+      session.type === "longRun" && session.isProtectedClubRun !== true
+    )
+  ) {
+    assert.equal(weekdayKeyForDate(longRun.date), "day_sun");
+    const previousDate = new Date(`${longRun.date}T00:00:00.000Z`);
+    previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+    const previousSession = plan.sessions.find((session) =>
+      session.date === previousDate.toISOString().slice(0, 10)
+    );
+    assert.ok(previousSession != null);
+    assert.notEqual(previousSession.type, "longRun");
+    assert.equal(isQualitySessionType(previousSession.type), false);
+  }
+});
+
 Deno.test(
   "every golden and scenario plan keeps unprotected regular runs at or below its long run",
   () => {
