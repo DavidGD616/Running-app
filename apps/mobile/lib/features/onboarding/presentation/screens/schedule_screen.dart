@@ -1154,6 +1154,9 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = widget.l10n;
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight =
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
     final runDays = [
       OnboardingValues.dayMon,
       OnboardingValues.dayTue,
@@ -1172,9 +1175,10 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
 
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+        maxHeight: (availableHeight > 0 ? availableHeight : 0) * 0.72,
       ),
       child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1191,6 +1195,8 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
               key: const ValueKey<String>('club-run-name-field'),
               controller: _nameController,
               textInputAction: TextInputAction.next,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               style: AppTypography.bodyLarge,
               decoration: _clubTextFieldDecoration(
                 hint: l10n.scheduleClubNameHint,
@@ -1233,6 +1239,8 @@ class _ClubRunEditorSheetState extends State<_ClubRunEditorSheet> {
                 decimal: true,
               ),
               textInputAction: TextInputAction.done,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               onChanged: (_) => setState(() => _showDistanceError = false),
               onSubmitted: (_) => _save(),
               style: AppTypography.bodyLarge,
