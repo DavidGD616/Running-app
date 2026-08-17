@@ -89,10 +89,8 @@ export function longRunCeilingForWeek(
   // Keep the canonical phase in the API for the taper and ladder behavior that
   // will consume this ceiling next. Task 2.1 applies static caps only.
   const distanceCeiling = targetKm;
-  const weeklyShareCeiling = input.weeklyTargetKm * input.longRunShareMax;
   const minimumCeiling = Math.min(
     distanceCeiling,
-    weeklyShareCeiling,
     input.evidenceCeilingKm,
   );
 
@@ -341,8 +339,11 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
       const holdAwareRungKm = index >= holdStartIndex
         ? Math.max(cycleAwareRungKm, holdTargetKm)
         : cycleAwareRungKm;
+      const recoveryAwareRungKm = recoveryActive && priorCyclePeakKm != null
+        ? Math.min(holdAwareRungKm, priorCyclePeakKm)
+        : holdAwareRungKm;
       rungKm = ladderRungFor(
-        holdAwareRungKm,
+        recoveryAwareRungKm,
         week.ceilingKm,
         previousRungKm,
         longRunRampPercent,

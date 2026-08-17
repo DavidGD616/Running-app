@@ -455,12 +455,11 @@ function distanceForDefinition(
 ): number {
   const allocated = input.allocatedDistanceKm;
   if (definition.type === "longRun") {
-    const maximumLongRunKm = Math.min(
-      input.longRunCeilingKm,
-      input.weeklyTargetKm * input.longRunShareMax,
-    );
-    const requested = allocated ?? maximumLongRunKm;
-    return roundDownToHalf(Math.min(requested, maximumLongRunKm));
+    // The long-run ladder already owns target, history, and ramp bounds. The
+    // weekly share is advisory only; applying it here would re-clamp the
+    // approved ladder against a provisional weekly target.
+    const requested = allocated ?? input.longRunCeilingKm;
+    return roundDownToHalf(Math.min(requested, input.longRunCeilingKm));
   }
 
   if (definition.isQuality) {

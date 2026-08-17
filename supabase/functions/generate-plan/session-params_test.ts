@@ -243,7 +243,7 @@ Deno.test("effort fallback keeps both workout-target pace endpoints null", () =>
   );
 });
 
-Deno.test("long runs respect both the ceiling and the weekly share cap", () => {
+Deno.test("long runs preserve the ladder value instead of applying a weekly share clamp", () => {
   const half = buildSessionParameters(baseInput({
     slot: "longRun",
     weeklyTargetKm: 60,
@@ -253,7 +253,7 @@ Deno.test("long runs respect both the ceiling and the weekly share cap", () => {
   }));
   assert.equal(half.type, "longRun");
   assert.equal(half.distanceKm, 16);
-  assert.ok((half.distanceKm ?? 0) <= 60 * 0.3);
+  assert.equal(half.distanceKm, 16);
 
   const marathon = buildSessionParameters(baseInput({
     raceType: "marathon",
@@ -263,11 +263,10 @@ Deno.test("long runs respect both the ceiling and the weekly share cap", () => {
     longRunShareMax: 0.35,
     allocatedDistanceKm: 30,
   }));
-  assert.equal(marathon.distanceKm, 21);
-  assert.ok((marathon.distanceKm ?? 0) <= 60 * 0.35);
+  assert.equal(marathon.distanceKm, 30);
 });
 
-Deno.test("marathon long-run share max remains the active direct-generation bound", () => {
+Deno.test("marathon long-run share is advisory in direct session generation", () => {
   const thirtyPercent = buildSessionParameters(baseInput({
     raceType: "marathon",
     slot: "longRun",
@@ -283,9 +282,9 @@ Deno.test("marathon long-run share max remains the active direct-generation boun
     longRunShareMax: 0.35,
   }));
 
-  assert.equal(thirtyPercent.distanceKm, 15);
-  assert.equal(thirtyFivePercent.distanceKm, 17.5);
-  assert.notEqual(thirtyPercent.distanceKm, thirtyFivePercent.distanceKm);
+  assert.equal(thirtyPercent.distanceKm, 32);
+  assert.equal(thirtyFivePercent.distanceKm, 32);
+  assert.equal(thirtyPercent.distanceKm, thirtyFivePercent.distanceKm);
 });
 
 Deno.test("week-template aliases yield concrete stride and quality sessions", () => {

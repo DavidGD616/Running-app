@@ -1254,7 +1254,7 @@ function taperFor(
   if (planLengthWeeks <= 1) {
     return {
       weeks: 1,
-      volumeReductionPercent: 35,
+      volumeReductionPercent: 50,
       finalWeekFocus: "Freshen up; no fitness-building workouts remain.",
     };
   }
@@ -1263,25 +1263,25 @@ function taperFor(
     case "fiveK":
       return {
         weeks: 1,
-        volumeReductionPercent: 25,
+        volumeReductionPercent: 50,
         finalWeekFocus: "Keep strides sharp and reduce total volume.",
       };
     case "tenK":
       return {
-        weeks: 1,
-        volumeReductionPercent: 30,
+        weeks: planLengthWeeks >= 10 ? 2 : 1,
+        volumeReductionPercent: 50,
         finalWeekFocus: "Keep one light 10K-rhythm touch and arrive fresh.",
       };
     case "halfMarathon":
       return {
         weeks: planLengthWeeks >= 8 ? 2 : 1,
-        volumeReductionPercent: 35,
+        volumeReductionPercent: 50,
         finalWeekFocus: "Reduce long-run load and preserve threshold feel.",
       };
     case "marathon":
       return {
         weeks: planLengthWeeks >= 12 ? 3 : planLengthWeeks >= 6 ? 2 : 1,
-        volumeReductionPercent: 70,
+        volumeReductionPercent: 50,
         finalWeekFocus: "Protect freshness, fueling, sleep, and easy movement.",
       };
   }

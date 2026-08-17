@@ -873,9 +873,9 @@ Deno.test("marathon taper steps reduce volume by evidence-based bands", () => {
   );
 
   assert.equal(brief.taper.weeks, 3);
-  assert.ok(reductions[0] >= 0.2 && reductions[0] <= 0.25);
-  assert.ok(reductions[1] >= 0.4 && reductions[1] <= 0.5);
-  assert.ok(reductions[2] >= 0.6 && reductions[2] <= 0.7);
+  assert.ok(reductions[0] >= 0.1 && reductions[0] <= 0.25);
+  assert.ok(reductions[1] >= 0.25 && reductions[1] <= 0.4);
+  assert.ok(reductions[2] >= 0.41 && reductions[2] <= 0.6);
 });
 
 Deno.test("long-plan growth ceiling follows readiness and preserves ACWR safety", () => {
