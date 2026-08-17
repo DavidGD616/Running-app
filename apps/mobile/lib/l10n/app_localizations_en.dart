@@ -1069,28 +1069,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planPreferenceLabel => 'Plan preference';
 
   @override
-  String get planSafest => 'Safest possible';
+  String get planSafest => 'Steady';
 
   @override
-  String get planSafestSub => 'Prioritize injury prevention';
+  String get planSafestSub =>
+      'Build slowly, protect against injury. One hard session a week.';
 
   @override
-  String get planBalanced => 'Balanced';
+  String get planBalanced => 'Standard';
 
   @override
-  String get planBalancedSub => 'Mix of safety and progression';
+  String get planBalancedSub =>
+      'Classic race training. Two hard sessions a week.';
 
   @override
-  String get planPerformance => 'Performance-focused';
+  String get planPerformance => 'All-In';
 
   @override
-  String get planPerformanceSub => 'Push for results';
+  String get planPerformanceSub =>
+      'Highest load you can absorb. Longer long runs, faster build-up.';
 
   @override
   String get trainingPrefsTitle => 'Training Preferences';
 
   @override
-  String get trainingPrefsSubtitle => 'Choose how you want your plan to feel.';
+  String get trainingPrefsSubtitle =>
+      'Choose the training load you want to absorb.';
 
   @override
   String get guidanceModeLabel => 'Preferred guidance mode';

@@ -2014,37 +2014,37 @@ abstract class AppLocalizations {
   /// Plan preference option label
   ///
   /// In en, this message translates to:
-  /// **'Safest possible'**
+  /// **'Steady'**
   String get planSafest;
 
   /// Plan preference option subtitle
   ///
   /// In en, this message translates to:
-  /// **'Prioritize injury prevention'**
+  /// **'Build slowly, protect against injury. One hard session a week.'**
   String get planSafestSub;
 
   /// Plan preference option label
   ///
   /// In en, this message translates to:
-  /// **'Balanced'**
+  /// **'Standard'**
   String get planBalanced;
 
   /// Plan preference option subtitle
   ///
   /// In en, this message translates to:
-  /// **'Mix of safety and progression'**
+  /// **'Classic race training. Two hard sessions a week.'**
   String get planBalancedSub;
 
   /// Plan preference option label
   ///
   /// In en, this message translates to:
-  /// **'Performance-focused'**
+  /// **'All-In'**
   String get planPerformance;
 
   /// Plan preference option subtitle
   ///
   /// In en, this message translates to:
-  /// **'Push for results'**
+  /// **'Highest load you can absorb. Longer long runs, faster build-up.'**
   String get planPerformanceSub;
 
   /// Heading on the training preferences screen
@@ -2056,7 +2056,7 @@ abstract class AppLocalizations {
   /// Subtitle on the training preferences screen
   ///
   /// In en, this message translates to:
-  /// **'Choose how you want your plan to feel.'**
+  /// **'Choose the training load you want to absorb.'**
   String get trainingPrefsSubtitle;
 
   /// Section label on training preferences screen

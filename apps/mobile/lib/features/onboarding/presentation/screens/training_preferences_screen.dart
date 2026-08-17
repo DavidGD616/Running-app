@@ -133,7 +133,7 @@ class _TrainingPreferencesScreenState
                         ),
                         Text(
                           l10n.onboardingStep(7, 9),
-                          style: AppTypography.textTheme.labelSmall?.copyWith(
+                          style: AppTypography.labelSmall.copyWith(
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
                           ),

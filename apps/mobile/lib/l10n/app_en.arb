@@ -912,28 +912,28 @@
   "planPreferenceLabel": "Plan preference",
   "@planPreferenceLabel": { "description": "Section label on health screen" },
 
-  "planSafest": "Safest possible",
+  "planSafest": "Steady",
   "@planSafest": { "description": "Plan preference option label" },
 
-  "planSafestSub": "Prioritize injury prevention",
+  "planSafestSub": "Build slowly, protect against injury. One hard session a week.",
   "@planSafestSub": { "description": "Plan preference option subtitle" },
 
-  "planBalanced": "Balanced",
+  "planBalanced": "Standard",
   "@planBalanced": { "description": "Plan preference option label" },
 
-  "planBalancedSub": "Mix of safety and progression",
+  "planBalancedSub": "Classic race training. Two hard sessions a week.",
   "@planBalancedSub": { "description": "Plan preference option subtitle" },
 
-  "planPerformance": "Performance-focused",
+  "planPerformance": "All-In",
   "@planPerformance": { "description": "Plan preference option label" },
 
-  "planPerformanceSub": "Push for results",
+  "planPerformanceSub": "Highest load you can absorb. Longer long runs, faster build-up.",
   "@planPerformanceSub": { "description": "Plan preference option subtitle" },
 
   "trainingPrefsTitle": "Training Preferences",
   "@trainingPrefsTitle": { "description": "Heading on the training preferences screen" },
 
-  "trainingPrefsSubtitle": "Choose how you want your plan to feel.",
+  "trainingPrefsSubtitle": "Choose the training load you want to absorb.",
   "@trainingPrefsSubtitle": { "description": "Subtitle on the training preferences screen" },
 
   "guidanceModeLabel": "Preferred guidance mode",
