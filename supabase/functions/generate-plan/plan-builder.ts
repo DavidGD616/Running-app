@@ -59,8 +59,10 @@ import {
 import type {
   GeneratedPlan,
   GeneratedSession,
+  LocalizedArgs,
   PreferredTimeOfDay,
   SameDayOrder,
+  SessionChangeReasonKey,
 } from "./schema.ts";
 import {
   type QualityIntent,
@@ -129,6 +131,11 @@ type ScheduleFacts = {
   sameDayOrder: SameDayOrder;
   raceDate: string | null;
   terrain: "flat" | "rolling" | "hilly" | "notSure";
+};
+
+type SessionChangeReason = {
+  key: SessionChangeReasonKey;
+  args: LocalizedArgs;
 };
 
 const DAY_KEYS_MONDAY_FIRST: readonly ClubRunDayKey[] = [
@@ -451,6 +458,9 @@ function buildWeek(input: {
   );
   const isRaceWeek = facts.raceDate != null &&
     weekDays.some((day) => day.date === facts.raceDate);
+  const isDeloadWeek = deloadWeekFor(coachingBrief, weekNumber);
+  const hasHealthGuardrail = healthGuardrailFor(coachingBrief);
+  const hasRecoveryGuardrail = recoveryGuardrailFor(coachingBrief);
   const raceEve = facts.raceDate != null
     ? weekDays.find((day) =>
       day.date < facts.raceDate! &&
@@ -573,12 +583,23 @@ function buildWeek(input: {
     qualityEasyPaceSecPerKm,
     sameDayOrder: facts.sameDayOrder,
     legStrengthDays: facts.legStrengthDays,
+    isRaceWeek,
+    isDeloadWeek,
+    hasHealthGuardrail,
+    hasRecoveryGuardrail,
   });
   sessions.push(...sessionPlans);
 
   const sessionDates = new Set(sessions.map((session) => session.date));
+  const regularLongRunDate = regularPlans.find((plan) => plan.isLongRun)
+    ?.date ?? null;
+  const isInfeasibleWeek = reservedClubKm > weeklyTargetKm + 0.1 ||
+    (remainingTargetKm >= 0.5 && targetRegularRunDays > 0 &&
+      !sessionPlans.some(isRunningSession));
   for (const day of weekDays) {
     if (sessionDates.has(day.date)) continue;
+    const isBeforeLongRun = regularLongRunDate != null &&
+      dateDistanceDays(day.date, regularLongRunDate) === 1;
     sessions.push(
       createRestSession({
         day,
@@ -588,6 +609,18 @@ function buildWeek(input: {
         coachingBrief,
         sameDayOrder: facts.sameDayOrder,
         isLegStrengthDay: facts.legStrengthDays.has(day.dayKey),
+        changeReason: changeReasonForRestDay({
+          day,
+          phase,
+          isRaceWeek,
+          isDeloadWeek,
+          isUnselected: !facts.selectedRunningDays.has(day.dayKey) &&
+            !protectedDates.has(day.date),
+          isBeforeLongRun,
+          isInfeasibleWeek,
+          hasHealthGuardrail,
+          hasRecoveryGuardrail,
+        }),
       }),
     );
   }
@@ -752,6 +785,10 @@ type RegularSessionAllocationInput = {
   qualityEasyPaceSecPerKm: number;
   sameDayOrder: SameDayOrder;
   legStrengthDays: ReadonlySet<ClubRunDayKey>;
+  isRaceWeek: boolean;
+  isDeloadWeek: boolean;
+  hasHealthGuardrail: boolean;
+  hasRecoveryGuardrail: boolean;
 };
 
 function allocateRegularSessions(
@@ -781,6 +818,16 @@ function allocateRegularSessions(
       qualitySessionsUsed,
       sameDayOrder: input.sameDayOrder,
       isLegStrengthDay: input.legStrengthDays.has(longPlan.dayKey),
+      changeReason: changeReasonForRegularSession({
+        phase: input.phase,
+        isRaceWeek: input.isRaceWeek,
+        isDeloadWeek: input.isDeloadWeek,
+        hasHealthGuardrail: input.hasHealthGuardrail,
+        hasRecoveryGuardrail: input.hasRecoveryGuardrail,
+        isReduced: allocatedDistanceKm + 0.1 < input.longRunDistanceKm,
+        isQuality: false,
+        isBeforeLongRun: false,
+      }),
     });
     if (isRunningSession(session)) {
       result.push(session);
@@ -847,6 +894,20 @@ function allocateRegularSessions(
       qualitySessionsUsed,
       sameDayOrder: input.sameDayOrder,
       isLegStrengthDay: input.legStrengthDays.has(plan.dayKey),
+      changeReason: changeReasonForRegularSession({
+        phase: input.phase,
+        isRaceWeek: input.isRaceWeek,
+        isDeloadWeek: input.isDeloadWeek,
+        hasHealthGuardrail: input.hasHealthGuardrail,
+        hasRecoveryGuardrail: input.hasRecoveryGuardrail,
+        isReduced: allocatedDistanceKm + 0.1 <
+          Math.min(requestedDistanceKm, nonLongDistanceCapKm),
+        isQuality,
+        isBeforeLongRun: input.plans.some((candidate) =>
+          candidate.isLongRun &&
+          dateDistanceDays(plan.date, candidate.date) === 1
+        ),
+      }),
     });
     if (!isRunningSession(session)) continue;
     result.push(session);
@@ -975,6 +1036,10 @@ function reconcileRegularQualityBudget(
       qualitySessionsUsed: 0,
       sameDayOrder: input.sameDayOrder,
       isLegStrengthDay: input.legStrengthDays.has(plan.dayKey),
+      changeReason: {
+        key: "changeReasonQualityBudget",
+        args: { weekNumber: input.weekNumber },
+      },
     });
 
     if (qualityWorkKm(reconciled) <= allowedRegularQualityWorkKm + 1e-9) {
@@ -998,6 +1063,7 @@ function createRegularSession(
       weekNumber: number;
       sameDayOrder: SameDayOrder;
       isLegStrengthDay: boolean;
+      changeReason?: SessionChangeReason;
     }
     & Pick<
       Parameters<typeof buildSessionParameters>[0],
@@ -1033,6 +1099,7 @@ function createRegularSession(
       ? undefined
       : { isProtected: false, effort: input.plan.clubRun.effort },
     sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
+    changeReason: input.changeReason,
   });
 }
 
@@ -1046,6 +1113,7 @@ function createProtectedClubSession(input: {
   isLongRunMerge: boolean;
   sameDayOrder: SameDayOrder;
   isLegStrengthDay: boolean;
+  changeReason?: SessionChangeReason;
 }): GeneratedSession {
   const { anchor, phase, raceType, fitness, weeklyTargetKm, coachingBrief } =
     input;
@@ -1101,6 +1169,7 @@ function createProtectedClubSession(input: {
     clubRun: { isProtected: true, effort: anchor.effort },
     idSuffix: `club-${anchor.commitmentIndex}`,
     sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
+    changeReason: input.changeReason,
   });
 }
 
@@ -1112,6 +1181,7 @@ function createRestSession(input: {
   coachingBrief: CoachingBrief;
   sameDayOrder: SameDayOrder;
   isLegStrengthDay: boolean;
+  changeReason: SessionChangeReason;
 }): GeneratedSession {
   const parameters = buildSessionParameters({
     raceType: input.raceType,
@@ -1134,6 +1204,7 @@ function createRestSession(input: {
     slot: "rest",
     parameters,
     sameDayOrder: input.isLegStrengthDay ? input.sameDayOrder : undefined,
+    changeReason: input.changeReason,
   });
 }
 
@@ -1156,6 +1227,7 @@ function createCanonicalSession(input: {
   };
   idSuffix?: string;
   sameDayOrder?: SameDayOrder;
+  changeReason?: SessionChangeReason;
 }): GeneratedSession {
   const parameters = { ...input.parameters, phase: input.phase };
   const copy = coachCopyForSession({
@@ -1183,6 +1255,10 @@ function createCanonicalSession(input: {
     coachNoteKey: copy.cueKey,
     coachNoteArgs: { ...copy.args },
     ...(input.sameDayOrder == null ? {} : { sameDayOrder: input.sameDayOrder }),
+    ...(input.changeReason == null ? {} : {
+      changeReasonKey: input.changeReason.key,
+      changeReasonArgs: { ...input.changeReason.args },
+    }),
     ...(input.metadata ?? {}),
   };
 }
@@ -1227,6 +1303,11 @@ function ensureFirstSessionIsSafe(
       targetSource: input.fitness,
       allocatedDistanceKm: firstRunning.distanceKm ?? 0.5,
     }),
+    sameDayOrder: firstRunning.sameDayOrder,
+    changeReason: {
+      key: "changeReasonRecoveryGuardrail",
+      args: {},
+    },
   });
   sorted[index] = fallback;
   return sorted;
@@ -1750,6 +1831,135 @@ function isQualitySlot(slot: SessionSlotKind): boolean {
 
 function isRunningSession(session: GeneratedSession): boolean {
   return RUNNING_TYPES.has(session.type);
+}
+
+function deloadWeekFor(
+  coachingBrief: CoachingBrief,
+  weekNumber: number,
+): boolean {
+  const taperStartWeek = Math.max(
+    1,
+    coachingBrief.planLengthWeeks - coachingBrief.taper.weeks + 1,
+  );
+  if (weekNumber >= taperStartWeek) return false;
+
+  const loadingWeeks = coachingBrief.readinessLevel === "underprepared"
+    ? 2
+    : Math.max(1, coachingBrief.trainingIntent.deloadEveryWeeks - 1);
+  return weekNumber % (loadingWeeks + 1) === 0;
+}
+
+function healthGuardrailFor(coachingBrief: CoachingBrief): boolean {
+  return coachingBrief.trainingIntent.qualityCappedByHealth ||
+    coachingBrief.trainingIntent.downgradeReason === "health_current_pain" ||
+    coachingBrief.trainingIntent.downgradeReason ===
+      "health_multiple_injuries" ||
+    coachingBrief.trainingIntent.downgradeReason ===
+      "health_condition_reported";
+}
+
+function recoveryGuardrailFor(coachingBrief: CoachingBrief): boolean {
+  return coachingBrief.trainingIntent.downgradeReason ===
+    "strava_recovery_guardrail";
+}
+
+function changeReasonForRestDay(input: {
+  day: CalendarDay;
+  phase: CanonicalPhase;
+  isRaceWeek: boolean;
+  isDeloadWeek: boolean;
+  isUnselected: boolean;
+  isBeforeLongRun: boolean;
+  isInfeasibleWeek: boolean;
+  hasHealthGuardrail: boolean;
+  hasRecoveryGuardrail: boolean;
+}): SessionChangeReason {
+  if (input.isRaceWeek) {
+    return {
+      key: "changeReasonRaceWeek",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.phase === "taperRace") {
+    return {
+      key: "changeReasonTaper",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.isDeloadWeek) {
+    return {
+      key: "changeReasonDeload",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.isUnselected) {
+    return {
+      key: "changeReasonUnselectedWeekday",
+      args: { day: input.day.dayKey },
+    };
+  }
+  if (input.isBeforeLongRun) {
+    return {
+      key: "changeReasonBeforeLongRun",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.hasHealthGuardrail) {
+    return {
+      key: "changeReasonHealthGuardrail",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.hasRecoveryGuardrail) {
+    return {
+      key: "changeReasonRecoveryGuardrail",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  if (input.isInfeasibleWeek) {
+    return {
+      key: "changeReasonInfeasibleWeek",
+      args: { weekNumber: input.day.weekNumber },
+    };
+  }
+  return {
+    key: "changeReasonScheduledRest",
+    args: { weekNumber: input.day.weekNumber },
+  };
+}
+
+function changeReasonForRegularSession(input: {
+  phase: CanonicalPhase;
+  isRaceWeek: boolean;
+  isDeloadWeek: boolean;
+  hasHealthGuardrail: boolean;
+  hasRecoveryGuardrail: boolean;
+  isReduced: boolean;
+  isQuality: boolean;
+  isBeforeLongRun: boolean;
+}): SessionChangeReason | undefined {
+  if (input.isRaceWeek && input.isReduced) {
+    return { key: "changeReasonRaceWeek", args: {} };
+  }
+  if (input.phase === "taperRace") {
+    return { key: "changeReasonTaper", args: {} };
+  }
+  if (input.isDeloadWeek && (input.isReduced || input.isQuality)) {
+    return { key: "changeReasonDeload", args: {} };
+  }
+  if (input.hasHealthGuardrail && (input.isReduced || input.isQuality)) {
+    return { key: "changeReasonHealthGuardrail", args: {} };
+  }
+  if (input.hasRecoveryGuardrail && (input.isReduced || input.isQuality)) {
+    return { key: "changeReasonRecoveryGuardrail", args: {} };
+  }
+  if (input.isReduced) {
+    return { key: "changeReasonInfeasibleWeek", args: {} };
+  }
+  if (input.isBeforeLongRun) {
+    return { key: "changeReasonBeforeLongRun", args: {} };
+  }
+  return undefined;
 }
 
 function boundedCurrentWeek(value: number | null | undefined): number {

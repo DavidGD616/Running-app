@@ -144,6 +144,23 @@ export const SameDayOrderSchema = z.enum([
 
 export type SameDayOrder = z.infer<typeof SameDayOrderSchema>;
 
+export const SessionChangeReasonKeySchema = z.enum([
+  "changeReasonRaceWeek",
+  "changeReasonTaper",
+  "changeReasonDeload",
+  "changeReasonUnselectedWeekday",
+  "changeReasonHealthGuardrail",
+  "changeReasonRecoveryGuardrail",
+  "changeReasonInfeasibleWeek",
+  "changeReasonBeforeLongRun",
+  "changeReasonScheduledRest",
+  "changeReasonQualityBudget",
+]);
+
+export type SessionChangeReasonKey = z.infer<
+  typeof SessionChangeReasonKeySchema
+>;
+
 const RaceCourseTerrainSchema = z.enum([
   "flat",
   "rolling",
@@ -638,6 +655,8 @@ export const GeneratedSessionSchema = z.object({
   coachNote: z.string().nullable().default(null),
   coachNoteKey: LocalizedMessageKeySchema.nullable().optional(),
   coachNoteArgs: LocalizedArgsSchema.nullable().optional(),
+  changeReasonKey: SessionChangeReasonKeySchema.nullable().optional(),
+  changeReasonArgs: LocalizedArgsSchema.nullable().optional(),
   targetZone: TargetZoneSchema.nullable(),
   warmUpMinutes: z.number().int().nullable(),
   coolDownMinutes: z.number().int().nullable(),
@@ -662,6 +681,12 @@ export const GeneratedSessionSchema = z.object({
     session.coachNoteArgs,
     ctx,
     "coachNoteArgs",
+  );
+  requireLocalizedKeyForArgs(
+    session.changeReasonKey,
+    session.changeReasonArgs,
+    ctx,
+    "changeReasonArgs",
   );
 });
 

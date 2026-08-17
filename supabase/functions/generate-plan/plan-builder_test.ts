@@ -159,6 +159,49 @@ Deno.test("recovery timing and same-day order change quality placement", () => {
   );
 });
 
+Deno.test("planner-created rest and reduced sessions carry canonical reasons", () => {
+  const fixture = GOLDEN_PLAN_FIXTURES.find((candidate) =>
+    candidate.dimensions.race === "race_10k" &&
+    candidate.dimensions.readiness === "prepared"
+  );
+  assert.ok(fixture, "reason fixture must exist");
+  const coachingBrief = coachingBriefFor(fixture);
+  const plan = buildPlanFromBrief({
+    profileData: fixture.profile,
+    coachingBrief,
+    planStartDate: fixture.dimensions.planStartDate,
+  });
+
+  const restDays = plan.sessions.filter((session) =>
+    session.type === "restDay"
+  );
+  assert.ok(restDays.length > 0);
+  for (const session of restDays) {
+    GeneratedSessionSchema.parse(session);
+    assert.ok(session.changeReasonKey, session.id);
+    assert.ok(session.changeReasonArgs, session.id);
+  }
+
+  assert.ok(
+    plan.sessions.some((session) =>
+      session.changeReasonKey === "changeReasonUnselectedWeekday"
+    ),
+    "unselected weekdays should explain their generated rest days",
+  );
+  assert.ok(
+    plan.sessions.some((session) =>
+      session.phase === "taperRace" && session.changeReasonKey ===
+        "changeReasonTaper"
+    ),
+    "taper reductions or rest days should carry a taper reason",
+  );
+  for (const session of plan.sessions) {
+    if (session.changeReasonKey == null) continue;
+    assert.ok(session.changeReasonArgs != null, session.id);
+    assert.equal(typeof session.changeReasonKey, "string");
+  }
+});
+
 function weekdayKeyForDate(date: string): GoldenWeekday {
   return [
     "day_sun",
