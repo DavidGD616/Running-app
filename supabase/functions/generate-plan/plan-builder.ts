@@ -186,10 +186,6 @@ export function buildPlanFromBrief(
     input.coachingBrief,
     input.profileData,
   );
-  const longRunPaceSecPerKm = estimatedPaceSecPerKm(
-    { raceType, targetSource: fitness },
-    "longRun",
-  );
   const longRunCurveInput: LongRunCurveInput = {
     raceType,
     planLengthWeeks: totalWeeks,
@@ -197,6 +193,11 @@ export function buildPlanFromBrief(
       input.profileData,
       input.coachingBrief.recentLongRunKm,
     ),
+    longestPrior30DaysKm: input.coachingBrief.recentLongRunKm,
+    longRunRampPercent: input.coachingBrief.trainingIntent?.longRunRampPercent ??
+      0.1,
+    targetKm: input.coachingBrief.trainingIntent?.longRunTargetKm ??
+      input.coachingBrief.longRunCeilingKm,
     volumeCurve: volumeTargets,
     phaseForWeek: (weekNumber, planLengthWeeks) =>
       canonicalPhaseForWeek(
@@ -215,8 +216,9 @@ export function buildPlanFromBrief(
         weeklyTargetKm: Math.max(0.5, weeklyTargetKm),
         phase,
         longRunShareMax: input.coachingBrief.longRunShareMax,
-        paceSecPerKm: longRunPaceSecPerKm,
         evidenceCeilingKm: input.coachingBrief.longRunCeilingKm,
+        targetKm: input.coachingBrief.trainingIntent?.longRunTargetKm ??
+          input.coachingBrief.longRunCeilingKm,
       }),
   };
   const peakWindowPolicy = longRunPeakWindowPolicyFor(longRunCurveInput);

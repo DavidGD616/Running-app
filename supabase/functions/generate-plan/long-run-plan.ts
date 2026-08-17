@@ -2,12 +2,12 @@ import type { CoachingPhase, StandardRaceType } from "./coaching-brief.ts";
 
 export const LONG_RUN_TARGETS: Record<
   StandardRaceType,
-  { targetKm: number; maxMinutes: number }
+  { targetKm: number }
 > = {
-  marathon: { targetKm: 32, maxMinutes: 180 },
-  halfMarathon: { targetKm: 20, maxMinutes: 150 },
-  tenK: { targetKm: 15, maxMinutes: 105 },
-  fiveK: { targetKm: 11, maxMinutes: 90 },
+  marathon: { targetKm: 32 },
+  halfMarathon: { targetKm: 21 },
+  tenK: { targetKm: 15 },
+  fiveK: { targetKm: 11 },
 };
 
 type LongRunCeilingInput = {
@@ -15,8 +15,8 @@ type LongRunCeilingInput = {
   weeklyTargetKm: number;
   phase: CoachingPhase;
   longRunShareMax: number;
-  paceSecPerKm: number;
   evidenceCeilingKm: number;
+  targetKm?: number;
 };
 
 export type LongRunPhaseForWeek = (
@@ -30,6 +30,7 @@ export type LongRunCeilingForWeekInput = {
   planLengthWeeks: number;
   phase: CoachingPhase;
   weeklyTargetKm: number;
+  targetKm?: number;
 };
 
 export type LongRunCeilingForWeek = (
@@ -40,6 +41,12 @@ export type LongRunCurveInput = {
   raceType: StandardRaceType;
   planLengthWeeks: number;
   recentLongRunKm: number;
+  /** Longest single run observed in the preceding 30 days, when available. */
+  longestPrior30DaysKm?: number | null;
+  /** Intent-specific bound for a new long-run step. */
+  longRunRampPercent?: number;
+  /** Intent-specific race target; Standard is the compatibility default. */
+  targetKm?: number;
   volumeCurve: readonly number[];
   phaseForWeek: LongRunPhaseForWeek;
   ceilingForWeek: LongRunCeilingForWeek;
@@ -73,17 +80,18 @@ export function longRunCeilingForWeek(
 
   assertFinitePositive(input.weeklyTargetKm, "weeklyTargetKm");
   assertShare(input.longRunShareMax, "longRunShareMax");
-  assertFinitePositive(input.paceSecPerKm, "paceSecPerKm");
   assertFiniteNonNegative(input.evidenceCeilingKm, "evidenceCeilingKm");
+  const targetKm = finitePositiveOrDefault(
+    input.targetKm,
+    LONG_RUN_TARGETS[input.raceType].targetKm,
+  );
 
   // Keep the canonical phase in the API for the taper and ladder behavior that
   // will consume this ceiling next. Task 2.1 applies static caps only.
-  const distanceCeiling = target.targetKm;
-  const durationCeiling = target.maxMinutes * 60 / input.paceSecPerKm;
+  const distanceCeiling = targetKm;
   const weeklyShareCeiling = input.weeklyTargetKm * input.longRunShareMax;
   const minimumCeiling = Math.min(
     distanceCeiling,
-    durationCeiling,
     weeklyShareCeiling,
     input.evidenceCeilingKm,
   );
@@ -100,10 +108,11 @@ export function longRunCeilingForWeek(
 export function longRunPeakWindowPolicyFor(
   input: LongRunCurveInput,
 ): LongRunPeakWindowPolicy {
-  const target = LONG_RUN_TARGETS[input.raceType];
-  if (target == null) {
+  const standardTarget = LONG_RUN_TARGETS[input.raceType];
+  if (standardTarget == null) {
     throw new RangeError(`Unsupported race type: ${input.raceType}.`);
   }
+  const targetKm = finitePositiveOrDefault(input.targetKm, standardTarget.targetKm);
   const totalWeeks = finiteIntegerAtLeast(
     input.planLengthWeeks,
     "planLengthWeeks",
@@ -130,7 +139,7 @@ export function longRunPeakWindowPolicyFor(
             weeklyTargetKm: input.volumeCurve[weekNumber - 1],
           });
           return Math.min(
-            target.targetKm,
+            targetKm,
             finiteNonNegativeOrZero(callbackCeilingKm),
           );
         },
@@ -160,8 +169,7 @@ export function longRunPeakWindowPolicyFor(
       Math.min(peakWindow.endIndex, loadingEndIndex) + 1,
     ),
   );
-  const targetReachable = maximumWindowCeilingKm + LADDER_TOLERANCE >=
-    target.targetKm;
+  const targetReachable = maximumWindowCeilingKm + LADDER_TOLERANCE >= targetKm;
   const peakCanBePlaced = windowPeakKm + LADDER_TOLERANCE >= loadingPeakKm;
 
   return {
@@ -181,16 +189,25 @@ export function longRunPeakWindowPolicyFor(
  * this function owns progression, recovery, taper, and rounding.
  */
 export function longRunCurveFor(input: LongRunCurveInput): number[] {
-  const target = LONG_RUN_TARGETS[input.raceType];
-  if (target == null) {
+  const standardTarget = LONG_RUN_TARGETS[input.raceType];
+  if (standardTarget == null) {
     throw new RangeError(`Unsupported race type: ${input.raceType}.`);
   }
+  const targetKm = finitePositiveOrDefault(input.targetKm, standardTarget.targetKm);
 
   const totalWeeks = finiteIntegerAtLeast(
     input.planLengthWeeks,
     "planLengthWeeks",
   );
   assertFiniteNonNegative(input.recentLongRunKm, "recentLongRunKm");
+  const longestPrior30DaysKm = input.longestPrior30DaysKm == null
+    ? input.recentLongRunKm
+    : input.longestPrior30DaysKm;
+  assertFiniteNonNegative(longestPrior30DaysKm, "longestPrior30DaysKm");
+  const longRunRampPercent = input.longRunRampPercent ?? 0.1;
+  if (!Number.isFinite(longRunRampPercent) || longRunRampPercent <= 0 || longRunRampPercent > 1) {
+    throw new RangeError("longRunRampPercent must be greater than 0 and at most 1.");
+  }
   if (input.volumeCurve.length < totalWeeks) {
     throw new RangeError(
       `volumeCurve must contain at least ${totalWeeks} weeks.`,
@@ -216,7 +233,7 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
       weeklyTargetKm,
       ceilingKm: roundDownToHalf(
         Math.min(
-          target.targetKm,
+          targetKm,
           finiteNonNegativeOrZero(callbackCeilingKm),
         ),
       ),
@@ -246,12 +263,12 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
     ? Number.POSITIVE_INFINITY
     : holdIndexes[0];
   const holdTargetKm = holdIndexes.length === 0 ? 0 : Math.min(
-    target.targetKm,
+    targetKm,
     Math.max(...peakIndexes.map((index) => weeks[index].ceilingKm)),
   );
   const initialCeilingKm = weeks[0]?.ceilingKm ?? 0;
   const initialRungKm = initialRungFor(
-    input.recentLongRunKm,
+    Math.min(input.recentLongRunKm, longestPrior30DaysKm),
     initialCeilingKm,
   );
   const peakCeilingKm = peakIndexes.length === 0
@@ -261,7 +278,7 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
     )
     : holdTargetKm;
   const effectivePeakCeilingKm = Math.min(
-    target.targetKm,
+    targetKm,
     peakCeilingKm,
   );
   const deloadCandidates = deloadCandidatesFor(weeks, loadingEndIndex);
@@ -328,10 +345,18 @@ export function longRunCurveFor(input: LongRunCurveInput): number[] {
         holdAwareRungKm,
         week.ceilingKm,
         previousRungKm,
+        longRunRampPercent,
+        recoveryActive ? priorCyclePeakKm : null,
       );
     }
 
-    rungKm = ladderRungFor(rungKm, week.ceilingKm, previousRungKm);
+    rungKm = ladderRungFor(
+      rungKm,
+      week.ceilingKm,
+      previousRungKm,
+      longRunRampPercent,
+      recoveryActive ? priorCyclePeakKm : null,
+    );
 
     curve.push(rungKm);
     previousRungKm = rungKm;
@@ -440,11 +465,20 @@ function ladderRungFor(
   desiredRungKm: number,
   ceilingKm: number,
   previousRungKm: number,
+  rampPercent: number,
+  recoveryAnchorKm: number | null = null,
 ): number {
   let rungKm = roundDownToHalf(Math.min(ceilingKm, desiredRungKm));
   if (rungKm > previousRungKm) {
+    if (
+      recoveryAnchorKm != null &&
+      recoveryAnchorKm > previousRungKm &&
+      rungKm <= recoveryAnchorKm + LADDER_TOLERANCE
+    ) {
+      return rungKm;
+    }
     rungKm = roundDownToHalf(
-      Math.min(rungKm, previousRungKm + upwardStepLimitKm(previousRungKm)),
+      Math.min(rungKm, previousRungKm + upwardStepLimitKm(previousRungKm, rampPercent)),
     );
   }
   if (rungKm <= 0 && ceilingKm > 0 && previousRungKm > 0) {
@@ -521,10 +555,10 @@ function initialRungFor(recentLongRunKm: number, ceilingKm: number): number {
   return minimumSafeRungKm(ceilingKm);
 }
 
-function upwardStepLimitKm(previousRungKm: number): number {
-  // Preserve the stated smaller-of-2-km-or-10% rule. If no half-kilometre rung
+function upwardStepLimitKm(previousRungKm: number, rampPercent: number): number {
+  // Preserve the stated smaller-of-2-km-or-tier-percentage rule. If no half-kilometre rung
   // fits under that bound, the ladder holds until a later legal rung exists.
-  return Math.min(2, previousRungKm * 0.1);
+  return Math.min(2, previousRungKm * rampPercent);
 }
 
 function minimumSafeRungKm(ceilingKm: number): number {
@@ -548,6 +582,21 @@ function finiteIntegerAtLeast(value: number, name: string): number {
 
 function finiteNonNegativeOrZero(value: number): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function targetKmFor(
+  raceType: StandardRaceType,
+  targetKm: number | undefined,
+): number {
+  const standardTarget = LONG_RUN_TARGETS[raceType];
+  if (standardTarget == null) {
+    throw new RangeError(`Unsupported race type: ${raceType}.`);
+  }
+  return finitePositiveOrDefault(targetKm, standardTarget.targetKm);
+}
+
+function finitePositiveOrDefault(value: number | undefined, fallback: number): number {
+  return value != null && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function roundDownToHalf(value: number): number {

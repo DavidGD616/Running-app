@@ -36,83 +36,36 @@ function input(
 
 Deno.test("LONG_RUN_TARGETS contains the canonical race caps", () => {
   assert.deepEqual(LONG_RUN_TARGETS, {
-    marathon: { targetKm: 32, maxMinutes: 180 },
-    halfMarathon: { targetKm: 20, maxMinutes: 150 },
-    tenK: { targetKm: 15, maxMinutes: 105 },
-    fiveK: { targetKm: 11, maxMinutes: 90 },
+    marathon: { targetKm: 32 },
+    halfMarathon: { targetKm: 21 },
+    tenK: { targetKm: 15 },
+    fiveK: { targetKm: 11 },
   });
 });
 
-Deno.test("fast and slow pace ceilings cover every standard race type", () => {
+Deno.test("distance ceilings cover every standard race type", () => {
   const expected = {
-    marathon: { fast: 32, slow: 24 },
-    halfMarathon: { fast: 20, slow: 20 },
-    tenK: { fast: 15, slow: 14 },
-    fiveK: { fast: 11, slow: 11 },
-  } satisfies Record<StandardRaceType, { fast: number; slow: number }>;
+    marathon: 32,
+    halfMarathon: 21,
+    tenK: 15,
+    fiveK: 11,
+  } satisfies Record<StandardRaceType, number>;
 
   for (const raceType of RACE_TYPES) {
-    const fast = longRunCeilingForWeek(input({ raceType }));
-    const slow = longRunCeilingForWeek(
-      input({ raceType, paceSecPerKm: 450 }),
-    );
-
-    assert.equal(fast, expected[raceType].fast, `${raceType} fast pace`);
-    assert.equal(slow, expected[raceType].slow, `${raceType} slow pace`);
+    const result = longRunCeilingForWeek(input({ raceType }));
+    assert.equal(result, expected[raceType], raceType);
   }
 });
 
-Deno.test("slow marathon pace binds duration while fast pace binds distance", () => {
-  const fast = longRunCeilingForWeek(input({
-    raceType: "marathon",
-    paceSecPerKm: 300,
-  }));
-  const slow = longRunCeilingForWeek(input({
-    raceType: "marathon",
-    paceSecPerKm: 450,
-  }));
-
-  assert.equal(fast, 32);
-  assert.ok(
-    32 < LONG_RUN_TARGETS.marathon.maxMinutes * 60 / 300,
-    "the fast marathon result must be distance-bound",
-  );
-  assert.equal(slow, 24);
-  assert.equal(
-    slow,
-    LONG_RUN_TARGETS.marathon.maxMinutes * 60 / 450,
-    "the slow marathon result must be duration-bound",
-  );
-});
-
-Deno.test("deliberately slow pace binds duration for every standard race type", () => {
-  const paceSecPerKm = 600;
-
+Deno.test("pace does not impose a hidden long-run duration ceiling", () => {
   for (const raceType of RACE_TYPES) {
-    const target = LONG_RUN_TARGETS[raceType];
-    const durationCeilingKm = target.maxMinutes * 60 / paceSecPerKm;
-    const roundedDurationCeilingKm = Math.floor(durationCeilingKm * 2) / 2;
     const result = longRunCeilingForWeek(input({
       raceType,
       weeklyTargetKm: 100,
       longRunShareMax: 1,
-      paceSecPerKm,
       evidenceCeilingKm: 100,
     }));
-
-    assert.ok(
-      result < target.targetKm,
-      `${raceType} result must remain below the distance target`,
-    );
-    assert.ok(
-      result <= roundedDurationCeilingKm,
-      `${raceType} result must remain within the rounded duration ceiling`,
-    );
-    assert.equal(
-      result,
-      roundedDurationCeilingKm,
-      `${raceType} duration ceiling should be the active binding cap`,
-    );
+    assert.equal(result, LONG_RUN_TARGETS[raceType].targetKm, raceType);
   }
 });
 
@@ -151,8 +104,6 @@ Deno.test("invalid pace and volume inputs are rejected", () => {
       { weeklyTargetKm: Number.NaN },
       { longRunShareMax: 0 },
       { longRunShareMax: 1.1 },
-      { paceSecPerKm: 0 },
-      { paceSecPerKm: Number.POSITIVE_INFINITY },
       { evidenceCeilingKm: -1 },
       { evidenceCeilingKm: Number.NaN },
     ]
@@ -258,7 +209,7 @@ Deno.test("half-marathon ladder reaches at least 17 km", () => {
   assertHalfKilometreCurve(curve);
 });
 
-Deno.test("slow pace produces a lower race ladder than fast pace", () => {
+Deno.test("pace does not change the race ladder", () => {
   const fast = longRunCurveFor(curveInput({
     ceilingForWeek: ceilingFor({ paceSecPerKm: 300 }),
   }));
@@ -266,10 +217,22 @@ Deno.test("slow pace produces a lower race ladder than fast pace", () => {
     ceilingForWeek: ceilingFor({ paceSecPerKm: 450 }),
   }));
 
-  assert.ok(
-    Math.max(...slow) < Math.max(...fast),
-    `slow=${Math.max(...slow)} fast=${Math.max(...fast)}`,
-  );
+  assert.deepEqual(slow, fast);
+});
+
+Deno.test("a 30-day history maximum and tier ramp bound prevent a sudden jump", () => {
+  const curve = longRunCurveFor(curveInput({
+    recentLongRunKm: 14,
+    longestPrior30DaysKm: 14,
+    targetKm: 20,
+    longRunRampPercent: 0.1,
+    volumeCurve: Array.from({ length: 18 }, () => 100),
+    ceilingForWeek: () => 20,
+  }));
+
+  assert.equal(curve[0], 14);
+  assert.ok(curve[1] <= 15.5);
+  assert.ok(Math.max(...curve) <= 20);
 });
 
 Deno.test("upward ladder steps stay within the 2 km and 10% bounds", () => {
