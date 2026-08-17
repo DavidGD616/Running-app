@@ -8,6 +8,7 @@
  */
 import {
   type CoachingBrief,
+  type ExperienceLevel,
   longRunHistorySeedKmFor,
   type ReadinessLevel,
   type StandardRaceType,
@@ -386,7 +387,7 @@ function buildWeek(input: {
   const policy = workoutPolicyForPhase(
     phase,
     raceKeyFor(raceType),
-    experienceForReadiness(coachingBrief.readinessLevel),
+    experienceForPlan(coachingBrief),
   );
   const weekCalendar = plannerWeekDays.map((day) => ({
     date: day.date,
@@ -1738,7 +1739,15 @@ function templateReadiness(readiness: ReadinessLevel): ReadinessLevel {
   return readiness;
 }
 
-function experienceForReadiness(readiness: ReadinessLevel): string {
+function experienceForPlan(coachingBrief: CoachingBrief): ExperienceLevel {
+  return coachingBrief.experience ?? experienceForReadinessFallback(
+    coachingBrief.readinessLevel,
+  );
+}
+
+function experienceForReadinessFallback(
+  readiness: ReadinessLevel,
+): ExperienceLevel {
   switch (readiness) {
     case "raceReady":
       return "experience_experienced";
@@ -1845,21 +1854,21 @@ function deloadWeekFor(
 
   const loadingWeeks = coachingBrief.readinessLevel === "underprepared"
     ? 2
-    : Math.max(1, coachingBrief.trainingIntent.deloadEveryWeeks - 1);
+    : Math.max(1, (coachingBrief.trainingIntent?.deloadEveryWeeks ?? 4) - 1);
   return weekNumber % (loadingWeeks + 1) === 0;
 }
 
 function healthGuardrailFor(coachingBrief: CoachingBrief): boolean {
-  return coachingBrief.trainingIntent.qualityCappedByHealth ||
-    coachingBrief.trainingIntent.downgradeReason === "health_current_pain" ||
-    coachingBrief.trainingIntent.downgradeReason ===
+  return coachingBrief.trainingIntent?.qualityCappedByHealth === true ||
+    coachingBrief.trainingIntent?.downgradeReason === "health_current_pain" ||
+    coachingBrief.trainingIntent?.downgradeReason ===
       "health_multiple_injuries" ||
-    coachingBrief.trainingIntent.downgradeReason ===
+    coachingBrief.trainingIntent?.downgradeReason ===
       "health_condition_reported";
 }
 
 function recoveryGuardrailFor(coachingBrief: CoachingBrief): boolean {
-  return coachingBrief.trainingIntent.downgradeReason ===
+  return coachingBrief.trainingIntent?.downgradeReason ===
     "strava_recovery_guardrail";
 }
 

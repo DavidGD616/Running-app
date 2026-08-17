@@ -228,6 +228,7 @@ function experienceKeyFromCoachingBrief(
   coachingBrief: CoachingBrief | null | undefined,
 ): ExperienceKey | null {
   if (coachingBrief == null) return null;
+  if (coachingBrief.experience != null) return coachingBrief.experience;
   return experienceKeyFromReadinessLevel(coachingBrief.readinessLevel);
 }
 

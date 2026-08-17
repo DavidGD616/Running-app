@@ -1,7 +1,7 @@
 import {
-  trainingIntentPolicyFor,
   type TrainingIntentHealth,
   type TrainingIntentPolicy,
+  trainingIntentPolicyFor,
 } from "./training-intent.ts";
 
 export type StandardRaceType =
@@ -18,6 +18,12 @@ export type ReadinessLevel =
   | "developing"
   | "underprepared"
   | "unsupported";
+
+export type ExperienceLevel =
+  | "experience_brand_new"
+  | "experience_beginner"
+  | "experience_intermediate"
+  | "experience_experienced";
 
 export type CoachingConfidence = "high" | "medium" | "limited";
 
@@ -88,6 +94,7 @@ export type CoachingBrief = {
   raceType: CoachingRaceType;
   readinessLevel: ReadinessLevel;
   confidence: CoachingConfidence;
+  experience: ExperienceLevel;
   source: CoachingSource;
   currentVolumeKmPerWeek: number;
   currentRunsPerWeek: number;
@@ -335,6 +342,15 @@ export function buildCoachingBrief(
     planLengthWeeks: planLengthFor(raceType, weeksUntilRace),
     weeklyRunDays,
   });
+  const experience = experienceForCoachingBrief({
+    profileData: input.profileData,
+    readinessLevel,
+    currentVolumeKmPerWeek,
+    currentRunsPerWeek,
+    recentLongRunKm,
+    hasPaceEvidence: extracted.hasPaceEvidence,
+    trainingIntent,
+  });
   const taper = taperFor(raceType, planLengthWeeks);
   const phaseStrategy = phaseStrategyFor({
     raceType,
@@ -422,6 +438,7 @@ export function buildCoachingBrief(
     raceType,
     readinessLevel,
     confidence,
+    experience,
     source,
     currentVolumeKmPerWeek,
     currentRunsPerWeek,
@@ -525,6 +542,7 @@ function unsupportedBrief(options: {
     raceType: "other",
     readinessLevel: "unsupported",
     confidence: options.confidence,
+    experience: "experience_brand_new",
     source: options.source,
     currentVolumeKmPerWeek: options.currentVolumeKmPerWeek,
     currentRunsPerWeek: options.currentRunsPerWeek,
@@ -1105,6 +1123,143 @@ function readinessFor(input: {
   return "underprepared";
 }
 
+type ExperienceDerivationInput = {
+  profileData: Record<string, unknown>;
+  readinessLevel: ReadinessLevel;
+  currentVolumeKmPerWeek: number;
+  currentRunsPerWeek: number;
+  recentLongRunKm: number;
+  hasPaceEvidence: boolean;
+  trainingIntent: TrainingIntentPolicy;
+};
+
+/**
+ * Experience controls workout complexity; readiness controls how much load a
+ * runner can absorb. The evidence score is deliberately conservative and the
+ * self-reported answer is only allowed to move it by one tier.
+ */
+export function experienceForCoachingBrief(
+  input: ExperienceDerivationInput,
+): ExperienceLevel {
+  if (input.readinessLevel === "unsupported") {
+    return "experience_brand_new";
+  }
+
+  const evidencePoints = [
+    ...evidenceFromProfile(stravaProfile(input.profileData)),
+    ...evidenceFromFutureFields(input.profileData),
+  ];
+  const strava = stravaProfile(input.profileData);
+  const provenance = objectFromPath(strava ?? {}, ["provenance"]);
+  const runActivityCount = numberFromRecord(provenance, "runActivityCount") ??
+    0;
+  const activeWeeks = activeEvidenceWeeks(evidencePoints);
+  const dataWindowDays = dataWindowDaysFor(provenance);
+  const historyWeeks = Math.max(activeWeeks, Math.floor(dataWindowDays / 7));
+  const hasAnyHistory = input.currentVolumeKmPerWeek > 0 ||
+    input.currentRunsPerWeek > 0 || input.recentLongRunKm > 0 ||
+    runActivityCount > 0;
+  const sparse = !hasAnyHistory ||
+    input.currentVolumeKmPerWeek <= 8 &&
+      input.recentLongRunKm <= 3 &&
+      runActivityCount <= 8 &&
+      historyWeeks < 4;
+
+  let evidenceRank = 0;
+  if (!sparse) {
+    const experiencedEvidence = input.currentRunsPerWeek >= 4 &&
+      input.currentVolumeKmPerWeek >= 28 &&
+      input.recentLongRunKm >= 10 &&
+      (runActivityCount >= 30 || historyWeeks >= 12);
+    const intermediateEvidence = input.currentRunsPerWeek >= 3 &&
+      input.currentVolumeKmPerWeek >= 15 &&
+      input.recentLongRunKm >= 8;
+
+    if (experiencedEvidence) {
+      evidenceRank = 3;
+    } else if (
+      intermediateEvidence ||
+      input.hasPaceEvidence && input.currentRunsPerWeek >= 3 &&
+        input.recentLongRunKm >= 6
+    ) {
+      evidenceRank = 2;
+    } else {
+      evidenceRank = 1;
+    }
+  }
+
+  const selfReportedRank = selfReportedExperienceRank(input.profileData);
+  let resolvedRank = sparse || selfReportedRank == null
+    ? evidenceRank
+    : clampInt(
+      selfReportedRank,
+      Math.max(0, evidenceRank - 1),
+      Math.min(3, evidenceRank + 1),
+    );
+
+  if (
+    input.trainingIntent.qualityCappedByHealth ||
+    input.trainingIntent.downgradeReason === "strava_recovery_guardrail" ||
+    input.trainingIntent.downgradeReason === "health_current_pain" ||
+    input.trainingIntent.downgradeReason === "health_multiple_injuries" ||
+    input.trainingIntent.downgradeReason === "health_condition_reported"
+  ) {
+    resolvedRank = Math.max(0, resolvedRank - 1);
+  }
+
+  return experienceLevelForRank(resolvedRank);
+}
+
+function selfReportedExperienceRank(
+  profileData: Record<string, unknown>,
+): number | null {
+  const manual = objectFromPath(profileData, ["manualFitness"]) ??
+    objectFromPath(profileData, ["fitness"]);
+  const value = stringFromRecord(manual, "experience");
+  switch (value) {
+    case "experience_brand_new":
+      return 0;
+    case "experience_beginner":
+      return 1;
+    case "experience_intermediate":
+      return 2;
+    case "experience_experienced":
+      return 3;
+    default:
+      return null;
+  }
+}
+
+function activeEvidenceWeeks(points: readonly EvidencePoint[]): number {
+  const weekKeys = new Set<string>();
+  for (const point of points) {
+    const date = point.date == null ? null : new Date(point.date);
+    if (date == null || Number.isNaN(date.getTime())) continue;
+    weekKeys.add(String(Math.floor(date.getTime() / (7 * 86_400_000))));
+  }
+  return weekKeys.size;
+}
+
+function dataWindowDaysFor(provenance: Record<string, unknown> | null): number {
+  const dataWindow = stringFromRecord(provenance, "dataWindow");
+  if (dataWindow == null) return 0;
+  const match = dataWindow.match(/(\d+)\s*d/i);
+  return match == null ? 0 : Number.parseInt(match[1], 10);
+}
+
+function experienceLevelForRank(rank: number): ExperienceLevel {
+  switch (clampInt(rank, 0, 3)) {
+    case 3:
+      return "experience_experienced";
+    case 2:
+      return "experience_intermediate";
+    case 1:
+      return "experience_beginner";
+    default:
+      return "experience_brand_new";
+  }
+}
+
 function constraintsFor(input: {
   raceType: StandardRaceType;
   readinessLevel: ReadinessLevel;
@@ -1526,9 +1681,7 @@ function intensityPolicyFor(input: {
     maxQualitySessions: canSafelySupportQuality
       ? Math.min(
         input.trainingIntent.maxQualitySessions,
-        input.weeklyRunDays >= 6
-          ? input.trainingIntent.maxQualitySessions
-          : 2,
+        input.weeklyRunDays >= 6 ? input.trainingIntent.maxQualitySessions : 2,
       )
       : 1,
   };

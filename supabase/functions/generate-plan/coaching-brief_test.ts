@@ -123,7 +123,9 @@ function assertAcwrBounded(brief: ReturnType<typeof buildCoachingBrief>): void {
     ) / Math.min(4, trailingVolumes.length);
     assert.ok(
       volume <= trailingMean * brief.trainingIntent.acwrBound + 0.000001,
-      `week ${index + 1} exceeds its ${brief.trainingIntent.acwrBound} ACWR cap`,
+      `week ${
+        index + 1
+      } exceeds its ${brief.trainingIntent.acwrBound} ACWR cap`,
     );
     trailingVolumes.push(volume);
   }
@@ -451,6 +453,104 @@ Deno.test("zero-volume manual beginner 5K gets safe nonzero max weekly volume", 
     brief.maxWeeklyVolumeKm <= 10.5,
     `zero-volume 5K floor should remain conservative, got ${brief.maxWeeklyVolumeKm}`,
   );
+});
+
+Deno.test("experience is independently derived and bounded by sparse evidence", () => {
+  const developingExperienced = buildCoachingBrief({
+    startDate: new Date("2026-06-01T00:00:00Z"),
+    raceDate: new Date("2026-10-12T00:00:00Z"),
+    requestedRaceType: "10K",
+    profileData: {
+      goal: { race: "race_10k" },
+      schedule: { trainingDays: 3 },
+      manualFitness: {
+        experience: "experience_experienced",
+        weeklyVolume: "weekly_volume_2",
+        longestRun: "longest_run_2",
+        benchmark: "benchmark_skip",
+      },
+    },
+  });
+  assert.equal(developingExperienced.readinessLevel, "developing");
+  assert.equal(
+    developingExperienced.experience,
+    "experience_intermediate",
+    "self-report may move developing load evidence up one complexity tier",
+  );
+
+  const sparseClaim = buildCoachingBrief({
+    startDate: new Date("2026-06-01T00:00:00Z"),
+    raceDate: new Date("2026-10-12T00:00:00Z"),
+    requestedRaceType: "10K",
+    profileData: {
+      goal: { race: "race_10k" },
+      schedule: { trainingDays: 5 },
+      manualFitness: {
+        experience: "experience_experienced",
+        weeklyVolume: "weekly_volume_1",
+        longestRun: "longest_run_1",
+        benchmark: "benchmark_skip",
+      },
+    },
+  });
+  assert.equal(
+    sparseClaim.experience,
+    "experience_brand_new",
+    "a sparse base must not unlock advanced workouts through self-report",
+  );
+});
+
+Deno.test("health and Strava recovery guardrails reduce workout complexity", () => {
+  const withoutGuardrail = stravaGrowthBrief({
+    requestedRaceType: "10K",
+    planLengthWeeks: 12,
+    weeklyVolumeKm: 22,
+    runsPerWeek: 3,
+    longRunKm: 8,
+  });
+  const withGuardrail = buildCoachingBrief({
+    startDate: new Date("2026-06-01T00:00:00Z"),
+    raceDate: new Date("2026-08-24T00:00:00Z"),
+    requestedRaceType: "10K",
+    profileData: {
+      goal: { race: "race_10k" },
+      schedule: { trainingDays: 3 },
+      planIntensity: "ambitious",
+      stravaCoachingProfile: {
+        hasUsableRunHistory: true,
+        hasPaceEvidence: true,
+        currentBase: [
+          {
+            metric: "current_base_median_weekly_km",
+            value: 22,
+            unit: "km_per_week",
+          },
+          {
+            metric: "current_base_median_runs_per_week",
+            value: 3,
+            unit: "runs_per_week",
+          },
+          {
+            metric: "current_base_typical_long_run_km",
+            value: 8,
+            unit: "km",
+          },
+        ],
+        recoveryGuardrails: [{
+          priority: 1,
+          category: "recovery_load_spike",
+          message: "Recent load is elevated.",
+        }],
+      },
+    },
+  });
+
+  assert.equal(withoutGuardrail.experience, "experience_intermediate");
+  assert.equal(
+    withGuardrail.trainingIntent.downgradeReason,
+    "strava_recovery_guardrail",
+  );
+  assert.equal(withGuardrail.experience, "experience_beginner");
 });
 
 Deno.test("empty high-confidence Strava profile falls back to manual confidence", () => {

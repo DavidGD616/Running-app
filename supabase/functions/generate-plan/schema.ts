@@ -900,6 +900,7 @@ export const CoachingBriefSnapshotSchema = z.object({
   ]),
   readinessLevel: ReadinessLevelSchema,
   confidence: AcceptedConfidenceSchema,
+  experience: ExperienceSchema.optional(),
   source: CoachingSourceSchema,
   currentVolumeKmPerWeek: z.number().nonnegative(),
   currentRunsPerWeek: z.number().int().min(1).max(7),
