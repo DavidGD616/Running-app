@@ -45,6 +45,7 @@ export type QualityIntent =
   | "steady"
   | "tempo"
   | "threshold"
+  | "hillRepeats"
   | "intervals"
   | "racePace"
   | "sharpener";
@@ -208,23 +209,74 @@ function sixDay(
   );
 }
 
-const phaseQualityIntent: Record<TemplatePhase, QualityIntent | null> = {
-  base: null,
-  build: "threshold",
-  specific: "racePace",
-  peak: "threshold",
-  taperRace: "sharpener",
+type PhaseIntentCatalogue = Record<TemplatePhase, QualityIntent | null>;
+
+const phaseQualityIntentByRace: Record<
+  TemplateRaceType,
+  PhaseIntentCatalogue
+> = {
+  fiveK: {
+    base: null,
+    build: "intervals",
+    specific: "intervals",
+    peak: "intervals",
+    taperRace: "racePace",
+  },
+  tenK: {
+    base: null,
+    build: "threshold",
+    specific: "intervals",
+    peak: "intervals",
+    taperRace: "racePace",
+  },
+  halfMarathon: {
+    base: null,
+    build: "threshold",
+    specific: "tempo",
+    peak: "tempo",
+    taperRace: "racePace",
+  },
+  marathon: {
+    base: null,
+    build: "hillRepeats",
+    specific: "racePace",
+    peak: "racePace",
+    taperRace: "racePace",
+  },
 };
 
-const phaseSecondaryQualityIntent: Record<
-  TemplatePhase,
-  QualityIntent | null
+const phaseSecondaryQualityIntentByRace: Record<
+  TemplateRaceType,
+  PhaseIntentCatalogue
 > = {
-  base: null,
-  build: "tempo",
-  specific: "tempo",
-  peak: "tempo",
-  taperRace: null,
+  fiveK: {
+    base: null,
+    build: "hillRepeats",
+    specific: "tempo",
+    peak: null,
+    taperRace: null,
+  },
+  tenK: {
+    base: null,
+    build: "intervals",
+    specific: "tempo",
+    peak: null,
+    taperRace: null,
+  },
+  halfMarathon: {
+    base: null,
+    build: "hillRepeats",
+    specific: "racePace",
+    peak: "racePace",
+    taperRace: null,
+  },
+  marathon: {
+    base: null,
+    build: "threshold",
+    specific: "tempo",
+    peak: null,
+    taperRace: null,
+  },
 };
 
 function template(
@@ -255,7 +307,9 @@ function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
       "taperRace",
     ] as const
   ) {
-    const qualityIntent = phaseQualityIntent[phase];
+    const qualityIntent = phaseQualityIntentByRace[raceType][phase];
+    const secondaryQualityIntent =
+      phaseSecondaryQualityIntentByRace[raceType][phase];
     templates.push(
       template(raceType, phase, "underprepared", 2, twoDay()),
       template(raceType, phase, "developing", 3, threeDay(qualityIntent)),
@@ -271,14 +325,14 @@ function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
         phase,
         "raceReady",
         5,
-        fiveDay(qualityIntent, phaseSecondaryQualityIntent[phase]),
+        fiveDay(qualityIntent, secondaryQualityIntent),
       ),
       template(
         raceType,
         phase,
         "raceReady",
         6,
-        sixDay(qualityIntent, phaseSecondaryQualityIntent[phase]),
+        sixDay(qualityIntent, secondaryQualityIntent),
       ),
     );
   }
@@ -294,9 +348,9 @@ function raceTemplates(raceType: TemplateRaceType): SparseTemplate[] {
  * Half-marathon four-day patterns are intentionally fixed as follows:
  * - base: Tue easy, Thu strides, Sat easy, Sun long run
  * - build: Tue threshold, Thu easy, Sat strides, Sun long run
- * - specific: Tue race pace, Thu easy, Sat strides, Sun long run
- * - peak: Tue threshold, Thu easy, Sat easy, Sun long run
- * - taperRace: Tue sharpener, Thu easy, Sat strides, Sun long run
+ * - specific: Tue tempo, Thu easy, Sat strides, Sun long run
+ * - peak: Tue tempo, Thu easy, Sat easy, Sun long run
+ * - taperRace: Tue race pace, Thu easy, Sat strides, Sun long run
  */
 export const WEEK_SLOT_TEMPLATES: readonly WeekTemplateCatalogEntry[] = Object
   .freeze(

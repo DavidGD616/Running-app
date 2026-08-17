@@ -447,7 +447,7 @@ export function workoutPolicyForPhase(
     case "base":
       return basePhasePolicy(experience);
     case "build":
-      return buildPhasePolicy(experience);
+      return buildPhasePolicy(experience, raceType);
     case "specific":
       return specificPhasePolicy(experience, raceType);
     case "peak":
@@ -1087,7 +1087,7 @@ function basePhasePolicy(experience: string): WorkoutPolicy {
   return base;
 }
 
-function buildPhasePolicy(experience: string): WorkoutPolicy {
+function buildPhasePolicy(experience: string, raceType: string): WorkoutPolicy {
   const policy: WorkoutPolicy = {
     allowedTypes: [
       "easyRun",
@@ -1110,12 +1110,26 @@ function buildPhasePolicy(experience: string): WorkoutPolicy {
     return policy;
   }
 
+  const policyRace = normalizeRaceForPolicy(raceType);
   policy.allowedTypes.push("progressionRun", "tempoRun", "hillRepeats");
   if (isIntermediateExperience(experience)) {
+    if (policyRace === "race_5k" || policyRace === "race_10k") {
+      policy.allowedTypes.push("intervals");
+    }
+    if (
+      policyRace === "race_10k" || policyRace === "race_half_marathon" ||
+      policyRace === "race_marathon"
+    ) {
+      policy.allowedTypes.push("thresholdRun");
+    }
     return policy;
   }
 
-  policy.allowedTypes.push("intervals", "racePaceRun");
+  policy.allowedTypes.push(
+    "intervals",
+    "racePaceRun",
+    "thresholdRun",
+  );
   return policy;
 }
 

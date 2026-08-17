@@ -1381,6 +1381,43 @@ Deno.test("workoutPolicyForPhase build phase adds tempo, hills, fartlek for inte
   );
 });
 
+Deno.test("workoutPolicyForPhase build phase follows race-specific emphasis", () => {
+  const fiveK = workoutPolicyForPhase(
+    "build",
+    "race_5k",
+    "experience_intermediate",
+  );
+  const tenK = workoutPolicyForPhase(
+    "build",
+    "race_10k",
+    "experience_intermediate",
+  );
+  const halfMarathon = workoutPolicyForPhase(
+    "build",
+    "race_half_marathon",
+    "experience_intermediate",
+  );
+  const marathon = workoutPolicyForPhase(
+    "build",
+    "race_marathon",
+    "experience_intermediate",
+  );
+
+  assert.ok(fiveK.allowedTypes.includes("intervals"));
+  assert.ok(tenK.allowedTypes.includes("thresholdRun"));
+  assert.ok(tenK.allowedTypes.includes("intervals"));
+  assert.ok(halfMarathon.allowedTypes.includes("thresholdRun"));
+  assert.ok(marathon.allowedTypes.includes("hillRepeats"));
+  assert.equal(
+    workoutPolicyForPhase(
+      "build",
+      "race_5k",
+      "experience_beginner",
+    ).allowedTypes.includes("intervals"),
+    false,
+  );
+});
+
 Deno.test("workoutPolicyForPhase build phase allows progressionRun for experienced", () => {
   const policy = workoutPolicyForPhase(
     "build",

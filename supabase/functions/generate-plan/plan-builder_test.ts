@@ -132,7 +132,7 @@ Deno.test("recovery timing and same-day order change quality placement", () => {
   );
   assert.equal(liftFirstTuesday?.type, "easyRun");
   assert.equal(liftFirstTuesday?.sameDayOrder, "lift_first");
-  assert.equal(runFirstTuesday?.type, "progressionRun");
+  assert.equal(runFirstTuesday?.type, "thresholdRun");
   assert.equal(runFirstTuesday?.sameDayOrder, "run_first");
 
   const timing = {

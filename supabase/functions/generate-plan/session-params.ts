@@ -60,6 +60,7 @@ export type SessionQualityIntent =
   | "steady"
   | "tempo"
   | "threshold"
+  | "hillRepeats"
   | "intervals"
   | "racePace"
   | "sharpener";
@@ -399,6 +400,8 @@ function resolveSessionSlot(
       return "tempo";
     case "threshold":
       return "threshold";
+    case "hillRepeats":
+      return "hillRepeats";
     case "intervals":
       return "intervals";
     case "racePace":

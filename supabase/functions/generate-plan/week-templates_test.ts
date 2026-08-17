@@ -83,9 +83,9 @@ Deno.test("half-marathon four-day patterns are stable for every phase", () => {
     Record<TemplatePhase, string>
   > = {
     build: "threshold",
-    specific: "racePace",
-    peak: "threshold",
-    taperRace: "sharpener",
+    specific: "tempo",
+    peak: "tempo",
+    taperRace: "racePace",
   };
 
   for (const phase of phases) {
@@ -106,6 +106,72 @@ Deno.test("half-marathon four-day patterns are stable for every phase", () => {
       selection.slots.find((slot) => slot.kind === "quality")?.qualityIntent,
       expectedQualityIntentByPhase[phase],
     );
+  }
+});
+
+Deno.test("race catalogues rotate their primary and secondary emphasis", () => {
+  const expected: Record<
+    TemplateRaceType,
+    Partial<Record<TemplatePhase, readonly string[]>>
+  > = {
+    fiveK: {
+      build: ["intervals", "hillRepeats"],
+      specific: ["intervals", "tempo"],
+      peak: ["intervals"],
+      taperRace: ["racePace"],
+    },
+    tenK: {
+      build: ["threshold", "intervals"],
+      specific: ["intervals", "tempo"],
+      peak: ["intervals"],
+      taperRace: ["racePace"],
+    },
+    halfMarathon: {
+      build: ["threshold", "hillRepeats"],
+      specific: ["tempo", "racePace"],
+      peak: ["tempo", "racePace"],
+      taperRace: ["racePace"],
+    },
+    marathon: {
+      build: ["hillRepeats", "threshold"],
+      specific: ["racePace", "tempo"],
+      peak: ["racePace"],
+      taperRace: ["racePace"],
+    },
+  };
+
+  for (const [raceType, phasesForRace] of Object.entries(expected)) {
+    for (const [phase, intents] of Object.entries(phasesForRace)) {
+      const selection = selectWeekTemplate({
+        raceType: raceType as TemplateRaceType,
+        phase: phase as TemplatePhase,
+        runDays: 5,
+        readinessLevel: "raceReady",
+      });
+      assert.deepEqual(
+        selection.slots
+          .filter((slot) => slot.kind === "quality")
+          .map((slot) => slot.qualityIntent),
+        intents,
+        `${raceType} ${phase}`,
+      );
+    }
+  }
+});
+
+Deno.test("race catalogues do not reuse one quality type through every phase", () => {
+  for (const raceType of races) {
+    const intents = phases.flatMap((phase) =>
+      selectWeekTemplate({
+        raceType,
+        phase,
+        runDays: 5,
+        readinessLevel: "raceReady",
+      }).slots
+        .filter((slot) => slot.kind === "quality")
+        .map((slot) => slot.qualityIntent)
+    );
+    assert.ok(new Set(intents).size >= 3, raceType);
   }
 });
 
