@@ -40,7 +40,7 @@ name: New Goal Replace Current Plan Smoke
 - tapOn:
     text: "5"
 - tapOn:
-    text: "Saturday|Sábado"
+    text: "Sat|Sáb"
 - tapOn:
     text: "Continue|Continuar"
 - extendedWaitUntil:
