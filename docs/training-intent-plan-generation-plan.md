@@ -687,16 +687,18 @@ runner commits.
   - **Description**: Deploy only after 7.1, record previous and new versions, health check
     before any account mutation.
   - **Validation**: `supabase functions deploy generate-plan --project-ref hedwyrmfeaqcqqwbexzf`
-    succeeded; `supabase functions list` reports `generate-plan` as `ACTIVE`, version `64`.
+    succeeded; `supabase functions list` reports `generate-plan` as `ACTIVE`, version
+    `65`, and `new-goal` as `ACTIVE`, version `7`.
 
 - [x] 7.3 QA the deterministic race/tier matrix and the signed-in full-plan path
   - **Description**: Generate 5K, 10K, half, and marathon plans at Steady, Standard, and
     All-In. Confirm materially different plans, previews matching results, and that the
     weekday/club/long-run/taper invariants hold in every week. Use the existing Google
-    account for a non-mutating full-plan smoke path.
-  - **Validation**: The local generator matrix and Flutter suite passed; the corrected
-    `full_plan_phase_chip.yaml` Maestro flow passed on the iPhone 17 Pro simulator,
-    including Google sign-in, Plan, Full Plan, phase-chip, and week-distance assertions.
+    account for a signed-in replacement smoke path, including the explicit confirmation
+    that completed progress is preserved.
+  - **Validation**: The local generator matrix and Flutter suite passed. The committed
+    `new_goal_replace_smoke.yaml` Maestro flow passed 35 commands on the iPhone 17 Pro
+    simulator, covering New Goal → preview → Replace current plan? → Yes → full plan.
 
 ---
 
@@ -781,8 +783,9 @@ generated output; Maestro covers preference → preview → generation → full 
 - [x] `preferredTimeOfDay` and `sameDayOrder` affect scheduling.
 - [x] Preference screen previews the result and matches it within the policy-shaped preview contract.
 - [x] Deno, Flutter, and localization verification pass.
-- [x] Signed-in Maestro full-plan verification passes; the smoke read the existing plan
-  without creating, replacing, or deleting account data.
+- [x] Signed-in Maestro replacement verification passes; the smoke replaces the active
+  plan through the confirmation step and lands on the full plan without deleting the
+  account or completed progress.
 
 ## Notes
 
@@ -795,6 +798,18 @@ generated output; Maestro covers preference → preview → generation → full 
 - 2026-08-17: The first full-plan smoke assertion failed because the button was below the
   initial Plan viewport. The committed flow fix scrolls to the button; the rerun passed
   through Full Plan and verified the localized phase and week-distance labels.
+- 2026-08-17 (Pacific): The final replacement QA used the existing Google account and
+  selected Marathon, no fixed race date, 5 training days, Saturday long run, and Standard
+  training preference. The 18-week/127-session proposal was accepted through the app's
+  explicit replacement confirmation. Remote read-back showed the new `new_goal` plan
+  active and the prior onboarding plan inactive; completed progress was retained.
+- 2026-08-17 (Pacific): The QA uncovered and fixed two runtime contract issues: unsupported
+  accepted race-pace targets now downgrade to effort-led sessions before invariant
+  validation, and preview candidates receive a temporary plan id for mobile parsing.
+  The Flutter proposal parser also normalizes decoded summary maps. The final deployed
+  versions are `generate-plan` 65 and `new-goal` 7.
+- 2026-08-17 (Pacific): Final verification recorded 446 generator tests, 22 new-goal
+  function tests, `flutter analyze` with no issues, and 852 Flutter tests passing.
 
 - 2026-08-17: Supersedes `docs/personalized-marathon-plan-generation-fix-plan.md`. The
   35.5 km personalized marathon target is replaced by an All-In tier target of 35 km,
