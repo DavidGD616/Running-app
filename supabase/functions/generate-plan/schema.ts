@@ -319,8 +319,10 @@ const GoalProfileSchema = z.object({
 const ScheduleProfileSchema = z.object({
   trainingDays: z.number().int().min(1).max(7),
   longRunDay: WeekdaySchema,
-  weekdayTime: TimeSlotSchema,
-  weekendTime: TimeSlotSchema,
+  // Optional because plan duration is derived from training intent and race
+  // constraints; legacy profiles may still contain the retired time fields.
+  weekdayTime: TimeSlotSchema.optional(),
+  weekendTime: TimeSlotSchema.optional(),
   // Optional for backward compatibility with stored profiles created before
   // the schedule screen persisted exact weekdays.
   runningDays: z.array(WeekdaySchema).min(1).max(7).refine(

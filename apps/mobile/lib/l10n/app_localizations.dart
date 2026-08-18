@@ -1831,12 +1831,6 @@ abstract class AppLocalizations {
   /// **'Sunday'**
   String get weekdaySunday;
 
-  /// Section label on schedule screen
-  ///
-  /// In en, this message translates to:
-  /// **'Weekday time available'**
-  String get weekdayTimeLabel;
-
   /// 20 minute time chip
   ///
   /// In en, this message translates to:
@@ -1866,12 +1860,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'75+ min'**
   String get time75plusMin;
-
-  /// Section label on schedule screen
-  ///
-  /// In en, this message translates to:
-  /// **'Weekend time available'**
-  String get weekendTimeLabel;
 
   /// 90 minute time chip
   ///
@@ -3194,8 +3182,8 @@ abstract class AppLocalizations {
   /// Schedule detail in summary
   ///
   /// In en, this message translates to:
-  /// **'Long run {longRun} · Weekdays {weekday}'**
-  String summaryScheduleDetail(String longRun, String weekday);
+  /// **'Long run {longRun}'**
+  String summaryScheduleDetail(String longRun);
 
   /// Club run count shown in the onboarding schedule summary
   ///

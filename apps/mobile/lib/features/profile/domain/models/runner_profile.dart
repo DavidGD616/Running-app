@@ -1130,8 +1130,8 @@ class ScheduleProfile {
   const ScheduleProfile({
     required this.trainingDays,
     required this.longRunDay,
-    required this.weekdayTime,
-    required this.weekendTime,
+    this.weekdayTime,
+    this.weekendTime,
     this.runningDays = const {},
     this.clubRuns = const [],
     this.preferredTimeOfDay,
@@ -1140,8 +1140,8 @@ class ScheduleProfile {
 
   final int trainingDays;
   final WeekdayChoice longRunDay;
-  final TimeSlot weekdayTime;
-  final TimeSlot weekendTime;
+  final TimeSlot? weekdayTime;
+  final TimeSlot? weekendTime;
   final Set<WeekdayChoice> runningDays;
   final List<ClubRunCommitment> clubRuns;
   final PreferredTimeOfDay? preferredTimeOfDay;
@@ -1179,18 +1179,15 @@ class ScheduleProfileDraft {
   String? get preferredTimeOfDayKey => preferredTimeOfDay?.key;
 
   ScheduleProfile? toProfileOrNull() {
-    if (trainingDays == null ||
-        longRunDay == null ||
-        weekdayTime == null ||
-        weekendTime == null) {
+    if (trainingDays == null || longRunDay == null) {
       return null;
     }
 
     return ScheduleProfile(
       trainingDays: trainingDays!,
       longRunDay: longRunDay!,
-      weekdayTime: weekdayTime!,
-      weekendTime: weekendTime!,
+      weekdayTime: weekdayTime,
+      weekendTime: weekendTime,
       runningDays: runningDays,
       clubRuns: clubRuns,
       preferredTimeOfDay: preferredTimeOfDay,
@@ -1765,8 +1762,8 @@ class RunnerProfileDraft {
     required String trainingDays,
     List<String>? runningDays,
     required String longRunDay,
-    required String weekdayTime,
-    required String weekendTime,
+    String? weekdayTime,
+    String? weekendTime,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
     List<ClubRunCommitment>? clubRuns,
@@ -2083,8 +2080,8 @@ Map<String, dynamic> _scheduleProfileDraftToJson(ScheduleProfileDraft value) {
   return {
     'trainingDays': value.trainingDays,
     'longRunDay': value.longRunDayKey,
-    'weekdayTime': value.weekdayTimeKey,
-    'weekendTime': value.weekendTimeKey,
+    if (value.weekdayTimeKey != null) 'weekdayTime': value.weekdayTimeKey,
+    if (value.weekendTimeKey != null) 'weekendTime': value.weekendTimeKey,
     'runningDays': value.runningDayKeys,
     'preferredTimeOfDay': value.preferredTimeOfDayKey,
     if (value.clubRuns.isNotEmpty)
@@ -2152,8 +2149,8 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
   return {
     'trainingDays': value.trainingDays,
     'longRunDay': value.longRunDay.key,
-    'weekdayTime': value.weekdayTime.key,
-    'weekendTime': value.weekendTime.key,
+    if (value.weekdayTime != null) 'weekdayTime': value.weekdayTime!.key,
+    if (value.weekendTime != null) 'weekendTime': value.weekendTime!.key,
     'runningDays': _sortedCanonicalKeys(value.runningDays),
     'clubRuns': value.clubRuns
         .map((run) => run.toJson())

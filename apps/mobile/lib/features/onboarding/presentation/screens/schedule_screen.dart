@@ -134,8 +134,6 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   bool _initialized = false;
   String? _longRunDay;
-  String? _weekdayTime;
-  String? _weekendTime;
   DateTime? _planStartDate;
   String? _selectedStartDateKey;
   final Set<String> _manualRunningDays = {};
@@ -155,8 +153,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   void _initFromDraft(RunnerProfileDraft draft) {
     _longRunDay = draft.schedule.longRunDayKey;
-    _weekdayTime = draft.schedule.weekdayTimeKey;
-    _weekendTime = draft.schedule.weekendTimeKey;
     _planStartDate = draft.schedule.planStartDate == null
         ? null
         : planStartDateOnly(draft.schedule.planStartDate!);
@@ -178,8 +174,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   }) =>
       _selectedRunningDayKeys.isNotEmpty &&
       _longRunDay != null &&
-      _weekdayTime != null &&
-      _weekendTime != null &&
       (!requirePlanStartDate || selectedStartDateKey != null);
 
   Set<String> get _clubRunDayKeys => {
@@ -356,22 +350,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       OnboardingValues.dayFri,
       OnboardingValues.daySat,
       OnboardingValues.daySun,
-    ];
-
-    final weekdayTimeOptions = [
-      OnboardingValues.time20min,
-      OnboardingValues.time30min,
-      OnboardingValues.time45min,
-      OnboardingValues.time60min,
-      OnboardingValues.time75plusMin,
-    ];
-
-    final weekendTimeOptions = [
-      OnboardingValues.time30min,
-      OnboardingValues.time45min,
-      OnboardingValues.time60min,
-      OnboardingValues.time90min,
-      OnboardingValues.time2plusHours,
     ];
 
     return Scaffold(
@@ -602,70 +580,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       ),
                     ],
 
-                    // ── 4. Weekday time available ─────────────────────────────
+                    // ── 4. Protected club runs ────────────────────────────────
                     if (_longRunDay != null) ...[
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        l10n.weekdayTimeLabel,
-                        style: AppTypography.labelLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: weekdayTimeOptions
-                            .map(
-                              (t) => _Chip(
-                                key: ValueKey('schedule-weekday-time-$t'),
-                                label: OnboardingValues.localizeTimeSlot(
-                                  t,
-                                  l10n,
-                                ),
-                                isSelected: _weekdayTime == t,
-                                onTap: () {
-                                  setState(() {
-                                    _weekdayTime = t;
-                                  });
-                                  _scrollToBottom();
-                                },
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ],
-
-                    // ── 5. Weekend time available ─────────────────────────────
-                    if (_weekdayTime != null) ...[
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        l10n.weekendTimeLabel,
-                        style: AppTypography.labelLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: weekendTimeOptions
-                            .map(
-                              (t) => _Chip(
-                                key: ValueKey('schedule-weekend-time-$t'),
-                                label: OnboardingValues.localizeTimeSlot(
-                                  t,
-                                  l10n,
-                                ),
-                                isSelected: _weekendTime == t,
-                                onTap: () {
-                                  setState(() => _weekendTime = t);
-                                  _scrollToBottom();
-                                },
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ],
-
-                    // ── 6. Protected club runs ────────────────────────────────
-                    if (_weekendTime != null) ...[
                       const SizedBox(height: AppSpacing.xl),
                       Row(
                         children: [
@@ -751,8 +667,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                               trainingDays: selectedRunningDayKeys.length
                                   .toString(),
                               longRunDay: _longRunDay!,
-                              weekdayTime: _weekdayTime!,
-                              weekendTime: _weekendTime!,
                               runningDays: selectedRunningDayKeys.toList(
                                 growable: false,
                               ),

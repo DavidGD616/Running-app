@@ -120,10 +120,8 @@ class SummaryScreen extends ConsumerWidget {
 
   String _scheduleDetail(RunnerProfileDraft a, AppLocalizations l10n) {
     final longRun = a.schedule.longRunDayKey;
-    final weekday = a.schedule.weekdayTimeKey;
     final scheduleDetail = l10n.summaryScheduleDetail(
       longRun != null ? OnboardingValues.localizeDay(longRun, l10n) : '—',
-      weekday != null ? OnboardingValues.localizeTimeSlot(weekday, l10n) : '—',
     );
     if (a.schedule.clubRuns.isEmpty) return scheduleDetail;
     return l10n.summaryScheduleDetailWithClubs(

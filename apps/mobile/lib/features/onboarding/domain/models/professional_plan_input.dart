@@ -815,17 +815,19 @@ ScheduleProfile _requiredScheduleProfile(
     context: nestedContext,
     parse: WeekdayChoice.fromKey,
   );
-  final weekdayTime = requiredEnumFromKey(
+  final weekdayTime = optionalEnumFromKey(
     value,
     'weekdayTime',
     context: nestedContext,
     parse: TimeSlot.fromKey,
+    fieldLabel: 'weekdayTime',
   );
-  final weekendTime = requiredEnumFromKey(
+  final weekendTime = optionalEnumFromKey(
     value,
     'weekendTime',
     context: nestedContext,
     parse: TimeSlot.fromKey,
+    fieldLabel: 'weekendTime',
   );
   final runningDayKeys = stringListOrEmpty(value['runningDays']);
   final runningDays = WeekdayChoice.values
@@ -976,8 +978,8 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
   return removeNullValues({
         'trainingDays': value.trainingDays,
         'longRunDay': value.longRunDay.key,
-        'weekdayTime': value.weekdayTime.key,
-        'weekendTime': value.weekendTime.key,
+        'weekdayTime': value.weekdayTime?.key,
+        'weekendTime': value.weekendTime?.key,
         if (value.runningDays.isNotEmpty)
           'runningDays': value.runningDays
               .map((day) => day.key)

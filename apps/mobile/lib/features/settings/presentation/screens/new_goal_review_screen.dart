@@ -560,20 +560,6 @@ class _DraftSummaryScreen extends StatelessWidget {
                             ),
                           ),
                           _LoadingRow(
-                            label: l10n.weekdayTimeLabel,
-                            value: OnboardingValues.localizeTimeSlot(
-                              draft.schedule.weekdayTime.key,
-                              l10n,
-                            ),
-                          ),
-                          _LoadingRow(
-                            label: l10n.weekendTimeLabel,
-                            value: OnboardingValues.localizeTimeSlot(
-                              draft.schedule.weekendTime.key,
-                              l10n,
-                            ),
-                          ),
-                          _LoadingRow(
                             label: l10n.planPreferenceLabel,
                             value: OnboardingValues.localizePlanPreference(
                               draft.planPreference.key,

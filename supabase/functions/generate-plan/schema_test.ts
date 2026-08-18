@@ -299,6 +299,24 @@ Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   );
 });
 
+Deno.test("GeneratePlanRequestSchema accepts profiles without retired time fields", () => {
+  const { weekdayTime: _weekdayTime, weekendTime: _weekendTime, ...schedule } =
+    professionalPlanInputStrava.schedule;
+  const parsed = GeneratePlanRequestSchema.parse({
+    requestedBy: "onboarding",
+    locale: "en",
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule,
+    },
+  });
+
+  assert.deepEqual(
+    Object.keys(parsed.professionalPlanInput?.schedule ?? {}).sort(),
+    ["clubRuns", "longRunDay", "preferredTimeOfDay", "trainingDays"],
+  );
+});
+
 Deno.test("GeneratePlanRequestSchema accepts manual source with manualFitness", () => {
   const parsed = GeneratePlanRequestSchema.parse({
     professionalPlanInput: manualProfessionalPlanInput,

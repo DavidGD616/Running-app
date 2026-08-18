@@ -84,6 +84,43 @@ void main() {
     expect(restored.schedule.clubRuns, isEmpty);
   });
 
+  test('schedule JSON without retired time fields remains valid', () {
+    final draftJson = buildRunnerProfileDraft().toJson();
+    final draftSchedule =
+        Map<String, dynamic>.from(draftJson['schedule'] as Map)
+          ..remove('weekdayTime')
+          ..remove('weekendTime');
+    draftJson['schedule'] = draftSchedule;
+
+    final restoredDraft = RunnerProfileDraft.fromJson(draftJson);
+
+    expect(restoredDraft.schedule.weekdayTime, isNull);
+    expect(restoredDraft.schedule.weekendTime, isNull);
+    expect(
+      restoredDraft.toJson()['schedule'],
+      isNot(containsPair('weekdayTime', anything)),
+    );
+    expect(
+      restoredDraft.toJson()['schedule'],
+      isNot(containsPair('weekendTime', anything)),
+    );
+
+    final profileJson = buildRunnerProfile(
+      clock: DateTime(2026, 4, 7, 8),
+    ).toJson();
+    final profileSchedule =
+        Map<String, dynamic>.from(profileJson['schedule'] as Map)
+          ..remove('weekdayTime')
+          ..remove('weekendTime');
+    profileJson['schedule'] = profileSchedule;
+
+    final restoredProfile = RunnerProfile.fromJson(profileJson);
+
+    expect(restoredProfile, isNotNull);
+    expect(restoredProfile!.schedule.weekdayTime, isNull);
+    expect(restoredProfile.schedule.weekendTime, isNull);
+  });
+
   test('schedule JSON rejects unrecognized keys', () {
     final draftJson = buildRunnerProfileDraft().toJson();
     final draftSchedule = Map<String, dynamic>.from(

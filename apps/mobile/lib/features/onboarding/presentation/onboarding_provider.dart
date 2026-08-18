@@ -296,8 +296,8 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
   void setSchedule({
     required String trainingDays,
     required String longRunDay,
-    required String weekdayTime,
-    required String weekendTime,
+    String? weekdayTime,
+    String? weekendTime,
     List<String>? runningDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
@@ -314,8 +314,8 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
         schedule: RunnerProfileDraft.scheduleFromInput(
           trainingDays: trainingDays,
           longRunDay: longRunDay,
-          weekdayTime: weekdayTime,
-          weekendTime: weekendTime,
+          weekdayTime: weekdayTime ?? currentDraft.schedule.weekdayTimeKey,
+          weekendTime: weekendTime ?? currentDraft.schedule.weekendTimeKey,
           runningDays: runningDays,
           preferredTimeOfDay: preferredTimeOfDay,
           planStartDate: nextPlanStartDate,

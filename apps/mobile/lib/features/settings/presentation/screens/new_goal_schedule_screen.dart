@@ -31,8 +31,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
   bool _isSubmitting = false;
   String? _trainingDays;
   String? _longRunDay;
-  String? _weekdayTime;
-  String? _weekendTime;
   DateTime? _planStartDate;
   DateTime? _raceDate;
   String? _preferredTimeOfDay;
@@ -54,8 +52,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
   void _applyFromDraft(NewGoalDraft draft) {
     _trainingDays = draft.schedule.trainingDays.toString();
     _longRunDay = draft.schedule.longRunDay.key;
-    _weekdayTime = draft.schedule.weekdayTime.key;
-    _weekendTime = draft.schedule.weekendTime.key;
     _planStartDate = draft.planStartDate;
     _raceDate = draft.hasRaceDate ? draft.raceDate : null;
     _preferredTimeOfDay = draft.schedule.preferredTimeOfDay?.key;
@@ -75,10 +71,7 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
     final raceDate = _raceDate;
     if (raceDate != null && start.isAfter(raceDate)) return false;
 
-    return _trainingDays != null &&
-        _longRunDay != null &&
-        _weekdayTime != null &&
-        _weekendTime != null;
+    return _trainingDays != null && _longRunDay != null;
   }
 
   Future<void> _pickPlanStartDate() async {
@@ -127,10 +120,7 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
     if (!_canContinue || _isSubmitting) return;
     final trainingDays = int.tryParse(_trainingDays ?? '');
     if (trainingDays == null) return;
-    if (_longRunDay == null ||
-        _weekdayTime == null ||
-        _weekendTime == null ||
-        _planStartDate == null) {
+    if (_longRunDay == null || _planStartDate == null) {
       return;
     }
 
@@ -138,8 +128,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
     final schedule = NewGoalSchedule(
       trainingDays: trainingDays,
       longRunDay: WeekdayChoice.fromKey(_longRunDay!)!,
-      weekdayTime: TimeSlot.fromKey(_weekdayTime!)!,
-      weekendTime: TimeSlot.fromKey(_weekendTime!)!,
       preferredTimeOfDay: _preferredTimeOfDay == null
           ? null
           : PreferredTimeOfDay.fromKey(_preferredTimeOfDay!),
@@ -193,22 +181,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
       OnboardingValues.daySun,
     ];
     final trainingDayOptions = ['2', '3', '4', '5', '6', '7'];
-    final weekdayTimeOptions = [
-      OnboardingValues.time20min,
-      OnboardingValues.time30min,
-      OnboardingValues.time45min,
-      OnboardingValues.time60min,
-      OnboardingValues.time75plusMin,
-      OnboardingValues.time90min,
-      OnboardingValues.time2plusHours,
-    ];
-    final weekendTimeOptions = [
-      OnboardingValues.time30min,
-      OnboardingValues.time45min,
-      OnboardingValues.time60min,
-      OnboardingValues.time90min,
-      OnboardingValues.time2plusHours,
-    ];
     final timeOfDayOptions = [
       PreferredTimeOfDay.earlyMorning.key,
       PreferredTimeOfDay.morning.key,
@@ -271,52 +243,6 @@ class _NewGoalScheduleScreenState extends ConsumerState<NewGoalScheduleScreen> {
                                 label: OnboardingValues.localizeDay(day, l10n),
                                 selected: _longRunDay == day,
                                 onTap: () => setState(() => _longRunDay = day),
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        l10n.weekdayTimeLabel,
-                        style: AppTypography.labelLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: weekdayTimeOptions
-                            .map(
-                              (time) => _SelectChip(
-                                label: OnboardingValues.localizeTimeSlot(
-                                  time,
-                                  l10n,
-                                ),
-                                selected: _weekdayTime == time,
-                                onTap: () =>
-                                    setState(() => _weekdayTime = time),
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        l10n.weekendTimeLabel,
-                        style: AppTypography.labelLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: weekendTimeOptions
-                            .map(
-                              (time) => _SelectChip(
-                                label: OnboardingValues.localizeTimeSlot(
-                                  time,
-                                  l10n,
-                                ),
-                                selected: _weekendTime == time,
-                                onTap: () =>
-                                    setState(() => _weekendTime = time),
                               ),
                             )
                             .toList(growable: false),

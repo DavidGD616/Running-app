@@ -41,8 +41,8 @@ class _TestOnboardingNotifier extends OnboardingNotifier {
   void setSchedule({
     required String trainingDays,
     required String longRunDay,
-    required String weekdayTime,
-    required String weekendTime,
+    String? weekdayTime,
+    String? weekendTime,
     List<String>? runningDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
@@ -96,26 +96,6 @@ Future<void> completeRequiredScheduleFields(WidgetTester tester) async {
     scrollable: find.byType(Scrollable),
   );
   await tester.tap(longRunDay);
-  await tester.pumpAndSettle();
-  final weekdayTime = find.byKey(
-    const ValueKey<String>('schedule-weekday-time-time_45_min'),
-  );
-  await tester.scrollUntilVisible(
-    weekdayTime,
-    100,
-    scrollable: find.byType(Scrollable),
-  );
-  await tester.tap(weekdayTime);
-  await tester.pumpAndSettle();
-  final weekendTime = find.byKey(
-    const ValueKey<String>('schedule-weekend-time-time_90_min'),
-  );
-  await tester.scrollUntilVisible(
-    weekendTime,
-    100,
-    scrollable: find.byType(Scrollable),
-  );
-  await tester.tap(weekendTime);
   await tester.pumpAndSettle();
 }
 

@@ -987,9 +987,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get weekdaySunday => 'Domingo';
 
   @override
-  String get weekdayTimeLabel => 'Tiempo disponible entre semana';
-
-  @override
   String get time20min => '20 min';
 
   @override
@@ -1003,9 +1000,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get time75plusMin => '75+ min';
-
-  @override
-  String get weekendTimeLabel => 'Tiempo disponible el fin de semana';
 
   @override
   String get time90min => '90 min';
@@ -1726,8 +1720,8 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String summaryScheduleDetail(String longRun, String weekday) {
-    return 'Tirada larga $longRun · Entre semana $weekday';
+  String summaryScheduleDetail(String longRun) {
+    return 'Tirada larga $longRun';
   }
 
   @override

@@ -822,9 +822,6 @@
   "weekdaySunday": "Sunday",
   "@weekdaySunday": { "description": "Full weekday label for Sunday" },
 
-  "weekdayTimeLabel": "Weekday time available",
-  "@weekdayTimeLabel": { "description": "Section label on schedule screen" },
-
   "time20min": "20 min",
   "@time20min": { "description": "20 minute time chip" },
 
@@ -839,9 +836,6 @@
 
   "time75plusMin": "75+ min",
   "@time75plusMin": { "description": "75+ minute time chip" },
-
-  "weekendTimeLabel": "Weekend time available",
-  "@weekendTimeLabel": { "description": "Section label on schedule screen" },
 
   "time90min": "90 min",
   "@time90min": { "description": "90 minute time chip" },
@@ -1520,10 +1514,10 @@
     "description": "Fallback schedule summary value when a legacy profile has a count but no weekday selection",
     "placeholders": { "days": { "type": "String" } }
   },
-  "summaryScheduleDetail": "Long run {longRun} · Weekdays {weekday}",
+  "summaryScheduleDetail": "Long run {longRun}",
   "@summaryScheduleDetail": {
     "description": "Schedule detail in summary",
-    "placeholders": { "longRun": { "type": "String" }, "weekday": { "type": "String" } }
+    "placeholders": { "longRun": { "type": "String" } }
   },
   "summaryClubRunsCount": "{count, plural, =1{1 club run} other{{count} club runs}}",
   "@summaryClubRunsCount": {

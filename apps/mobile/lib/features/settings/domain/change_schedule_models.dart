@@ -1540,23 +1540,32 @@ int _weekdayToInt(WeekdayChoice value) => switch (value) {
 };
 
 Map<int, int> _weekdayTimesFromSchedule(ScheduleProfile schedule) {
-  final weekdayMinutes = _minutesFromTimeSlot(schedule.weekdayTime);
-  final weekendMinutes = _minutesFromTimeSlot(schedule.weekendTime);
+  final weekdayMinutes = _minutesFromTimeSlot(
+    schedule.weekdayTime,
+    weekend: false,
+  );
+  final weekendMinutes = _minutesFromTimeSlot(
+    schedule.weekendTime,
+    weekend: true,
+  );
   return {
     for (final day in _allWeekdaysInOrder())
       day: day <= 5 ? weekdayMinutes : weekendMinutes,
   };
 }
 
-int _minutesFromTimeSlot(TimeSlot value) => switch (value) {
-  TimeSlot.min20 => 20,
-  TimeSlot.min30 => 30,
-  TimeSlot.min45 => 45,
-  TimeSlot.min60 => 60,
-  TimeSlot.min75Plus => 75,
-  TimeSlot.min90 => 90,
-  TimeSlot.hours2Plus => 120,
-};
+int _minutesFromTimeSlot(TimeSlot? value, {required bool weekend}) {
+  if (value == null) return weekend ? 90 : 45;
+  return switch (value) {
+    TimeSlot.min20 => 20,
+    TimeSlot.min30 => 30,
+    TimeSlot.min45 => 45,
+    TimeSlot.min60 => 60,
+    TimeSlot.min75Plus => 75,
+    TimeSlot.min90 => 90,
+    TimeSlot.hours2Plus => 120,
+  };
+}
 
 int _clampPositive(int value, int min, int max) {
   if (value < min) return min;
