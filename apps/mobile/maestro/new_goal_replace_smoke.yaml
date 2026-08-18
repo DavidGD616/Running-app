@@ -48,7 +48,7 @@ name: New Goal Replace Current Plan Smoke
       text: "Training Preferences|Preferencias de entrenamiento"
     timeout: 10000
 - tapOn:
-    text: "Standard|Estándar"
+    text: ".*Standard.*|.*Estándar.*"
 - tapOn:
     text: "Continue|Continuar"
 - extendedWaitUntil:
