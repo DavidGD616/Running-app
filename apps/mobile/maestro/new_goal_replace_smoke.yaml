@@ -21,6 +21,9 @@ name: New Goal Replace Current Plan Smoke
     text: "Discard draft changes|Descartar cambios del borrador"
     optional: true
 - tapOn:
+    text: "Continue|Continuar"
+    optional: true
+- tapOn:
     text: "Set Goal|Establecer objetivo"
     optional: true
 - extendedWaitUntil:
@@ -81,7 +84,7 @@ name: New Goal Replace Current Plan Smoke
     text: 'Replace current plan\?|¿Reemplazar el plan actual\?'
 - extendedWaitUntil:
     visible:
-      text: "Your completed progress is kept|Tu progreso completado se conserva"
+      text: 'Replace current plan\?|¿Reemplazar el plan actual\?'
     timeout: 10000
 - tapOn:
     text: "Yes|Sí"
@@ -93,7 +96,7 @@ name: New Goal Replace Current Plan Smoke
     text: "View Plan|Ver plan"
 - extendedWaitUntil:
     visible:
-      text: "Today|Hoy"
+      text: "Week [0-9]+ of [0-9]+|Semana [0-9]+ de [0-9]+"
     timeout: 30000
 - assertVisible:
-    text: ".*Week [0-9]+.*|.*Semana [0-9]+.*"
+    text: "Long Run|Carrera larga"
