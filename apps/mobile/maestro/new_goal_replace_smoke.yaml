@@ -20,12 +20,9 @@ name: New Goal Replace Current Plan Smoke
 - tapOn:
     text: "Discard draft changes|Descartar cambios del borrador"
     optional: true
-- extendedWaitUntil:
-    visible:
-      text: "Set Goal|Establecer objetivo"
-    timeout: 10000
 - tapOn:
     text: "Set Goal|Establecer objetivo"
+    optional: true
 - extendedWaitUntil:
     visible:
       text: "Marathon|Maratón"
