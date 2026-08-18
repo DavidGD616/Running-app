@@ -35,6 +35,12 @@ name: Full Plan Phase Chip Smoke
     timeout: 30000
 - tapOn:
     text: "Plan"
+- scrollUntilVisible:
+    element:
+      text: "View Full Plan|Ver Plan Completo"
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 80
 - extendedWaitUntil:
     visible:
       text: "View Full Plan|Ver Plan Completo"
