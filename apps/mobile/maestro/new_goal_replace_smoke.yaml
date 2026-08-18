@@ -17,12 +17,20 @@ name: New Goal Replace Current Plan Smoke
     text: "Update Plan Info|Actualizar información del plan"
 - tapOn:
     text: "New Goal|Nuevo objetivo"
-- tapOn:
-    text: "Continue|Continuar"
-    optional: true
-- tapOn:
-    text: "Set Goal|Establecer objetivo"
-    optional: true
+- runFlow:
+    when:
+      visible:
+        text: "Continue|Continuar"
+    commands:
+      - tapOn:
+          text: "Continue|Continuar"
+- runFlow:
+    when:
+      visible:
+        text: "Set Goal|Establecer objetivo"
+    commands:
+      - tapOn:
+          text: "Set Goal|Establecer objetivo"
 - extendedWaitUntil:
     visible:
       text: "Marathon|Maratón"
