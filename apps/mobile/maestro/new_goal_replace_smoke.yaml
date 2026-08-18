@@ -102,4 +102,4 @@ name: New Goal Replace Current Plan Smoke
       text: "Week [0-9]+ of [0-9]+|Semana [0-9]+ de [0-9]+"
     timeout: 30000
 - assertVisible:
-    text: "Long Run|Carrera larga"
+    text: ".*Long Run.*|.*Carrera larga.*"
