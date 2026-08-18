@@ -2085,6 +2085,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get planMetadataPhaseUnsupportedFallback => 'Alternativa';
 
   @override
+  String get planMetadataTaperFocusLabel => 'Enfoque de descarga';
+
+  @override
+  String get planMetadataTaperFocusShortPlan =>
+      'Recupera frescura; ya no quedan sesiones para desarrollar forma.';
+
+  @override
+  String get planMetadataTaperFocusFiveK =>
+      'Mantén las progresiones rápidas y reduce el volumen total.';
+
+  @override
+  String get planMetadataTaperFocusTenK =>
+      'Mantén un toque ligero de ritmo de 10K y llega con frescura.';
+
+  @override
+  String get planMetadataTaperFocusHalfMarathon =>
+      'Reduce la carga de la tirada larga y conserva la sensación de umbral.';
+
+  @override
+  String get planMetadataTaperFocusMarathon =>
+      'Protege la frescura, la alimentación, el sueño y el movimiento suave.';
+
+  @override
+  String get planMetadataTaperFocusUnsupported =>
+      'Reduce el volumen y mantén todas las carreras cómodas.';
+
+  @override
   String get planGuidancePaceZonesTitle => 'Zonas de ritmo';
 
   @override

@@ -1875,6 +1875,21 @@
   "planMetadataPhaseUnsupportedFallback": "Fallback",
   "@planMetadataPhaseUnsupportedFallback": { "description": "Plan phase label: unsupported fallback" },
 
+  "planMetadataTaperFocusLabel": "Taper focus",
+  "@planMetadataTaperFocusLabel": { "description": "Label for the canonical final-week taper focus" },
+  "planMetadataTaperFocusShortPlan": "Freshen up; no fitness-building workouts remain.",
+  "@planMetadataTaperFocusShortPlan": { "description": "Taper focus for plans one week long" },
+  "planMetadataTaperFocusFiveK": "Keep strides sharp and reduce total volume.",
+  "@planMetadataTaperFocusFiveK": { "description": "Taper focus for a 5K plan" },
+  "planMetadataTaperFocusTenK": "Keep one light 10K-rhythm touch and arrive fresh.",
+  "@planMetadataTaperFocusTenK": { "description": "Taper focus for a 10K plan" },
+  "planMetadataTaperFocusHalfMarathon": "Reduce long-run load and preserve threshold feel.",
+  "@planMetadataTaperFocusHalfMarathon": { "description": "Taper focus for a half-marathon plan" },
+  "planMetadataTaperFocusMarathon": "Protect freshness, fueling, sleep, and easy movement.",
+  "@planMetadataTaperFocusMarathon": { "description": "Taper focus for a marathon plan" },
+  "planMetadataTaperFocusUnsupported": "Reduce volume and keep all running comfortable.",
+  "@planMetadataTaperFocusUnsupported": { "description": "Taper focus for unsupported race distances" },
+
   "planGuidancePaceZonesTitle": "Pace Zones",
   "@planGuidancePaceZonesTitle": {
     "description": "Heading for pace zones section in plan guidance"

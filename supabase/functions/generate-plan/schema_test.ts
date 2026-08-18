@@ -763,7 +763,8 @@ Deno.test("GeneratedPlanSchema accepts coaching brief metadata fields", () => {
       taper: {
         weeks: 2,
         volumeReductionPercent: 35,
-        finalWeekFocus: "Fresh legs.",
+        finalWeekFocusKey: "taperFinalWeekFocusHalfMarathon",
+        finalWeekFocusArgs: {},
       },
       workoutEmphasis: ["aerobic volume", "threshold"],
       evidenceTarget: coachingTarget,
@@ -797,6 +798,22 @@ Deno.test("GeneratedPlanSchema accepts coaching brief metadata fields", () => {
   assert.equal(parsed.ambitiousTarget?.supported, false);
   assert.equal(parsed.confidence, "high");
   assert.equal(parsed.phaseStrategy?.at(-1)?.phase, "taperRace");
+
+  const legacyParsed = GeneratedPlanSchema.parse({
+    ...generatedPlan,
+    coachingBriefSnapshot: {
+      ...parsed.coachingBriefSnapshot,
+      taper: {
+        weeks: 2,
+        volumeReductionPercent: 35,
+        finalWeekFocus: "Fresh legs.",
+      },
+    },
+  });
+  assert.equal(
+    legacyParsed.coachingBriefSnapshot?.taper.finalWeekFocus,
+    "Fresh legs.",
+  );
 });
 
 Deno.test("GeneratedPlanSchema rejects generated supportSessions output", () => {

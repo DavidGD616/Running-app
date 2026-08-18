@@ -30,6 +30,7 @@ List<ProfessionalPlanMetadataRow> professionalPlanMetadataRows({
   final phaseStrategy = plan.phaseStrategy.isNotEmpty
       ? plan.phaseStrategy
       : brief?.phaseStrategy ?? const <PhaseStrategy>[];
+  final taperFocus = localizedCoachingTaperFocus(brief?.taper, l10n);
   final evidenceTarget = plan.evidenceTarget ?? brief?.evidenceTarget;
   final ambitiousTarget = plan.ambitiousTarget ?? brief?.ambitiousTarget;
   final rationale = plan.planRationale.isNotEmpty
@@ -98,6 +99,15 @@ List<ProfessionalPlanMetadataRow> professionalPlanMetadataRows({
               ),
             )
             .join(' · '),
+      ),
+    );
+  }
+
+  if (taperFocus != null) {
+    rows.add(
+      ProfessionalPlanMetadataRow(
+        label: l10n.planMetadataTaperFocusLabel,
+        value: taperFocus,
       ),
     );
   }

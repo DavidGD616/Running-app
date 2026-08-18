@@ -145,6 +145,18 @@ void main() {
       },
     );
 
+    test('legacy raw taper focus remains readable', () {
+      final taper = CoachingTaper.fromJson(const {
+        'weeks': 2,
+        'volumeReductionPercent': 35,
+        'finalWeekFocus': 'Fresh legs.',
+      });
+
+      expect(taper.finalWeekFocus, 'Fresh legs.');
+      expect(taper.finalWeekFocusKey, isNull);
+      expect(taper.finalWeekFocusArgs, isEmpty);
+    });
+
     test('WorkoutTarget with pace range round-trips', () {
       const target = WorkoutTarget.pace(
         TargetZone.tempo,
@@ -462,7 +474,8 @@ CoachingBriefSnapshot _coachingBriefSnapshot() {
     taper: CoachingTaper(
       weeks: 2,
       volumeReductionPercent: 35,
-      finalWeekFocus: 'Fresh legs.',
+      finalWeekFocusKey: 'taperFinalWeekFocusHalfMarathon',
+      finalWeekFocusArgs: const {},
     ),
     workoutEmphasis: ['aerobic volume', 'threshold'],
     evidenceTarget: evidenceTarget,

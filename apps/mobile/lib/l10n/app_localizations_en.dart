@@ -2067,6 +2067,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planMetadataPhaseUnsupportedFallback => 'Fallback';
 
   @override
+  String get planMetadataTaperFocusLabel => 'Taper focus';
+
+  @override
+  String get planMetadataTaperFocusShortPlan =>
+      'Freshen up; no fitness-building workouts remain.';
+
+  @override
+  String get planMetadataTaperFocusFiveK =>
+      'Keep strides sharp and reduce total volume.';
+
+  @override
+  String get planMetadataTaperFocusTenK =>
+      'Keep one light 10K-rhythm touch and arrive fresh.';
+
+  @override
+  String get planMetadataTaperFocusHalfMarathon =>
+      'Reduce long-run load and preserve threshold feel.';
+
+  @override
+  String get planMetadataTaperFocusMarathon =>
+      'Protect freshness, fueling, sleep, and easy movement.';
+
+  @override
+  String get planMetadataTaperFocusUnsupported =>
+      'Reduce volume and keep all running comfortable.';
+
+  @override
   String get planGuidancePaceZonesTitle => 'Pace Zones';
 
   @override

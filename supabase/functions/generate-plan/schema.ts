@@ -161,6 +161,15 @@ export type SessionChangeReasonKey = z.infer<
   typeof SessionChangeReasonKeySchema
 >;
 
+const CoachingTaperFocusKeySchema = z.enum([
+  "taperFinalWeekFocusShortPlan",
+  "taperFinalWeekFocusFiveK",
+  "taperFinalWeekFocusTenK",
+  "taperFinalWeekFocusHalfMarathon",
+  "taperFinalWeekFocusMarathon",
+  "taperFinalWeekFocusUnsupported",
+]);
+
 const RaceCourseTerrainSchema = z.enum([
   "flat",
   "rolling",
@@ -855,8 +864,27 @@ const CoachingTargetSchema = z.object({
 const CoachingTaperSchema = z.object({
   weeks: z.number().int().min(1),
   volumeReductionPercent: z.number().nonnegative(),
-  finalWeekFocus: z.string(),
-}).strict();
+  // Legacy generated prose remains accepted for older persisted snapshots.
+  finalWeekFocus: z.string().optional(),
+  finalWeekFocusKey: CoachingTaperFocusKeySchema.optional(),
+  finalWeekFocusArgs: LocalizedArgsSchema.nullable().optional(),
+}).strict().superRefine((taper, ctx) => {
+  const hasLegacyFocus = taper.finalWeekFocus?.trim().length;
+  if (taper.finalWeekFocusKey == null && !hasLegacyFocus) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "taper requires finalWeekFocusKey or legacy finalWeekFocus.",
+      path: ["finalWeekFocusKey"],
+    });
+  }
+  if (taper.finalWeekFocusArgs != null && taper.finalWeekFocusKey == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "finalWeekFocusArgs requires finalWeekFocusKey.",
+      path: ["finalWeekFocusArgs"],
+    });
+  }
+});
 
 const CoachingIntensityPolicySchema = z.object({
   easyVolumeShareMin: z.number().min(0).max(1),

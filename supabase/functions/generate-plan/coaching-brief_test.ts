@@ -110,6 +110,31 @@ function briefForScenario(id: string) {
   return briefForScenarioFixture(fixture);
 }
 
+Deno.test("taper focus is emitted as a canonical localization key", () => {
+  const cases = [
+    { requestedRaceType: "5K", raceDate: "2026-06-29T00:00:00Z" },
+    { requestedRaceType: "10K", raceDate: "2026-09-07T00:00:00Z" },
+    {
+      requestedRaceType: "half marathon",
+      raceDate: "2026-08-03T00:00:00Z",
+    },
+    { requestedRaceType: "marathon", raceDate: "2026-10-01T00:00:00Z" },
+  ] as const;
+
+  for (const testCase of cases) {
+    const brief = manualBrief({
+      requestedRaceType: testCase.requestedRaceType,
+      weeklyVolume: "weekly_volume_3",
+      longestRun: "longest_run_3",
+      raceDate: new Date(testCase.raceDate),
+    });
+
+    assert.ok(brief.taper.finalWeekFocusKey);
+    assert.deepEqual(brief.taper.finalWeekFocusArgs, {});
+    assert.equal(brief.taper.finalWeekFocus, undefined);
+  }
+});
+
 function assertAcwrBounded(brief: ReturnType<typeof buildCoachingBrief>): void {
   const trailingVolumes = Array.from(
     { length: 4 },

@@ -140,17 +140,27 @@ class CoachingTaper {
     this.weeks,
     this.volumeReductionPercent,
     this.finalWeekFocus,
+    this.finalWeekFocusKey,
+    this.finalWeekFocusArgs = const {},
   });
 
   final int? weeks;
   final int? volumeReductionPercent;
+
+  /// Legacy generated prose. Canonical plans use [finalWeekFocusKey] and
+  /// [finalWeekFocusArgs], then resolve the translated copy at presentation.
   final String? finalWeekFocus;
+  final String? finalWeekFocusKey;
+  final Map<String, Object?> finalWeekFocusArgs;
 
   Map<String, dynamic> toJson() {
     return removeNullValues({
           'weeks': weeks,
           'volumeReductionPercent': volumeReductionPercent,
-          'finalWeekFocus': finalWeekFocus,
+          if (finalWeekFocus != null) 'finalWeekFocus': finalWeekFocus,
+          'finalWeekFocusKey': finalWeekFocusKey,
+          if (finalWeekFocusArgs.isNotEmpty)
+            'finalWeekFocusArgs': finalWeekFocusArgs,
         })
         as Map<String, dynamic>;
   }
@@ -160,6 +170,8 @@ class CoachingTaper {
       weeks: optionalInt(json['weeks']),
       volumeReductionPercent: optionalInt(json['volumeReductionPercent']),
       finalWeekFocus: stringOrNull(json['finalWeekFocus']),
+      finalWeekFocusKey: stringOrNull(json['finalWeekFocusKey']),
+      finalWeekFocusArgs: _localizedArgsOrEmpty(json['finalWeekFocusArgs']),
     );
   }
 }
@@ -424,3 +436,20 @@ CoachingTaper? _optionalTaper(Object? value) {
 }
 
 CoachingTarget? _optionalTarget(Object? value) => coachingTargetOrNull(value);
+
+Map<String, Object?> _localizedArgsOrEmpty(Object? value) {
+  if (value is! Map) return const {};
+
+  final args = <String, Object?>{};
+  for (final entry in value.entries) {
+    final key = entry.key;
+    final argument = entry.value;
+    if (key is! String || key.trim().isEmpty) continue;
+    if (argument == null || argument is String || argument is bool) {
+      args[key] = argument;
+      continue;
+    }
+    if (argument is num && argument.isFinite) args[key] = argument;
+  }
+  return Map.unmodifiable(args);
+}

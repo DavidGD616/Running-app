@@ -194,6 +194,11 @@ void main() {
           PhaseStrategy(phase: CoachingPhase.build, weeks: 4),
           PhaseStrategy(phase: CoachingPhase.taperRace, weeks: 2),
         ],
+        taper: CoachingTaper(
+          weeks: 2,
+          volumeReductionPercent: 50,
+          finalWeekFocusKey: 'taperFinalWeekFocusHalfMarathon',
+        ),
         trainingIntent: TrainingIntentPolicySnapshot(
           requestedTier: 'plan_performance',
           appliedTier: 'plan_balanced',
@@ -249,6 +254,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text(l10n.planMetadataTaperFocusLabel), findsOneWidget);
+    expect(find.text(l10n.planMetadataTaperFocusHalfMarathon), findsOneWidget);
     expect(find.text(l10n.planMetadataTrainingIntentLabel), findsOneWidget);
     expect(
       find.text(
@@ -261,6 +268,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Used measured Strava evidence.'), findsOneWidget);
+  });
+
+  testWidgets('plan ready renders legacy taper focus without crashing', (
+    tester,
+  ) async {
+    final goal = buildHalfMarathonTimeGoal();
+    final draft = buildRunnerProfileDraft();
+    final plan = TrainingPlan(
+      id: 'plan-ready-legacy-taper',
+      raceType: TrainingPlanRaceType.halfMarathon,
+      totalWeeks: 8,
+      currentWeekNumber: 1,
+      sessions: [
+        TrainingSession(
+          id: 'run-1',
+          date: DateTime(2026, 6, 1),
+          type: SessionType.easyRun,
+          status: SessionStatus.upcoming,
+          weekNumber: 1,
+        ),
+      ],
+      coachingBriefSnapshot: const CoachingBriefSnapshot(
+        taper: CoachingTaper(finalWeekFocus: 'Fresh legs.'),
+      ),
+    );
+
+    await tester.pumpWidget(wrap(plan: plan, draft: draft, goal: goal));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(PlanReadyScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.text(l10n.planMetadataTaperFocusLabel), findsOneWidget);
+    expect(find.text('Fresh legs.'), findsOneWidget);
   });
 
   testWidgets('plan ready details read in Spanish without guidance sections', (
@@ -288,6 +328,7 @@ void main() {
       coachingBriefSnapshot: const CoachingBriefSnapshot(
         currentVolumeKmPerWeek: 42.5,
         currentRunsPerWeek: 4.5,
+        taper: CoachingTaper(finalWeekFocusKey: 'taperFinalWeekFocusMarathon'),
       ),
     );
 
@@ -317,6 +358,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text(l10n.planMetadataTaperFocusLabel), findsOneWidget);
+    expect(find.text(l10n.planMetadataTaperFocusMarathon), findsOneWidget);
     expect(find.text(l10n.planReadyStartPlan), findsOneWidget);
   });
 }

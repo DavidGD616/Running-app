@@ -54,10 +54,23 @@ export type CoachingTarget = {
   reason: string;
 };
 
+export type CoachingTaperFocusKey =
+  | "taperFinalWeekFocusShortPlan"
+  | "taperFinalWeekFocusFiveK"
+  | "taperFinalWeekFocusTenK"
+  | "taperFinalWeekFocusHalfMarathon"
+  | "taperFinalWeekFocusMarathon"
+  | "taperFinalWeekFocusUnsupported";
+
 export type CoachingTaper = {
   weeks: number;
   volumeReductionPercent: number;
-  finalWeekFocus: string;
+  finalWeekFocusKey?: CoachingTaperFocusKey;
+  finalWeekFocusArgs?: Readonly<
+    Record<string, string | number | boolean | null>
+  >;
+  /** Legacy generated prose accepted only for older stored plan snapshots. */
+  finalWeekFocus?: string;
 };
 
 export type FeasibilityVerdict =
@@ -535,7 +548,8 @@ function unsupportedBrief(options: {
   const taper: CoachingTaper = {
     weeks: 1,
     volumeReductionPercent: 25,
-    finalWeekFocus: "Reduce volume and keep all running comfortable.",
+    finalWeekFocusKey: "taperFinalWeekFocusUnsupported",
+    finalWeekFocusArgs: {},
   };
 
   return {
@@ -1410,7 +1424,8 @@ function taperFor(
     return {
       weeks: 1,
       volumeReductionPercent: 50,
-      finalWeekFocus: "Freshen up; no fitness-building workouts remain.",
+      finalWeekFocusKey: "taperFinalWeekFocusShortPlan",
+      finalWeekFocusArgs: {},
     };
   }
 
@@ -1419,25 +1434,29 @@ function taperFor(
       return {
         weeks: 1,
         volumeReductionPercent: 50,
-        finalWeekFocus: "Keep strides sharp and reduce total volume.",
+        finalWeekFocusKey: "taperFinalWeekFocusFiveK",
+        finalWeekFocusArgs: {},
       };
     case "tenK":
       return {
         weeks: planLengthWeeks >= 10 ? 2 : 1,
         volumeReductionPercent: 50,
-        finalWeekFocus: "Keep one light 10K-rhythm touch and arrive fresh.",
+        finalWeekFocusKey: "taperFinalWeekFocusTenK",
+        finalWeekFocusArgs: {},
       };
     case "halfMarathon":
       return {
         weeks: planLengthWeeks >= 8 ? 2 : 1,
         volumeReductionPercent: 50,
-        finalWeekFocus: "Reduce long-run load and preserve threshold feel.",
+        finalWeekFocusKey: "taperFinalWeekFocusHalfMarathon",
+        finalWeekFocusArgs: {},
       };
     case "marathon":
       return {
         weeks: planLengthWeeks >= 12 ? 3 : planLengthWeeks >= 6 ? 2 : 1,
         volumeReductionPercent: 50,
-        finalWeekFocus: "Protect freshness, fueling, sleep, and easy movement.",
+        finalWeekFocusKey: "taperFinalWeekFocusMarathon",
+        finalWeekFocusArgs: {},
       };
   }
 }

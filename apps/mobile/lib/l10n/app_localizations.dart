@@ -3771,6 +3771,48 @@ abstract class AppLocalizations {
   /// **'Fallback'**
   String get planMetadataPhaseUnsupportedFallback;
 
+  /// Label for the canonical final-week taper focus
+  ///
+  /// In en, this message translates to:
+  /// **'Taper focus'**
+  String get planMetadataTaperFocusLabel;
+
+  /// Taper focus for plans one week long
+  ///
+  /// In en, this message translates to:
+  /// **'Freshen up; no fitness-building workouts remain.'**
+  String get planMetadataTaperFocusShortPlan;
+
+  /// Taper focus for a 5K plan
+  ///
+  /// In en, this message translates to:
+  /// **'Keep strides sharp and reduce total volume.'**
+  String get planMetadataTaperFocusFiveK;
+
+  /// Taper focus for a 10K plan
+  ///
+  /// In en, this message translates to:
+  /// **'Keep one light 10K-rhythm touch and arrive fresh.'**
+  String get planMetadataTaperFocusTenK;
+
+  /// Taper focus for a half-marathon plan
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce long-run load and preserve threshold feel.'**
+  String get planMetadataTaperFocusHalfMarathon;
+
+  /// Taper focus for a marathon plan
+  ///
+  /// In en, this message translates to:
+  /// **'Protect freshness, fueling, sleep, and easy movement.'**
+  String get planMetadataTaperFocusMarathon;
+
+  /// Taper focus for unsupported race distances
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce volume and keep all running comfortable.'**
+  String get planMetadataTaperFocusUnsupported;
+
   /// Heading for pace zones section in plan guidance
   ///
   /// In en, this message translates to:

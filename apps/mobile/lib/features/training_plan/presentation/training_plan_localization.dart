@@ -34,6 +34,34 @@ String coachingPhaseLabel(CoachingPhase phase, AppLocalizations l10n) {
   };
 }
 
+/// Resolves the generated taper focus at the UI boundary.
+///
+/// Older plans may contain only [CoachingTaper.finalWeekFocus]. Unknown
+/// canonical keys intentionally return null so internal identifiers never
+/// appear in the interface.
+String? localizedCoachingTaperFocus(
+  CoachingTaper? taper,
+  AppLocalizations l10n,
+) {
+  if (taper == null) return null;
+  final key = taper.finalWeekFocusKey?.trim();
+  if (key == null || key.isEmpty) {
+    final legacy = taper.finalWeekFocus?.trim();
+    return legacy == null || legacy.isEmpty ? null : legacy;
+  }
+
+  return switch (key) {
+    'taperFinalWeekFocusShortPlan' => l10n.planMetadataTaperFocusShortPlan,
+    'taperFinalWeekFocusFiveK' => l10n.planMetadataTaperFocusFiveK,
+    'taperFinalWeekFocusTenK' => l10n.planMetadataTaperFocusTenK,
+    'taperFinalWeekFocusHalfMarathon' =>
+      l10n.planMetadataTaperFocusHalfMarathon,
+    'taperFinalWeekFocusMarathon' => l10n.planMetadataTaperFocusMarathon,
+    'taperFinalWeekFocusUnsupported' => l10n.planMetadataTaperFocusUnsupported,
+    _ => null,
+  };
+}
+
 String localizedTrainingPlanRace(
   TrainingPlanRaceType raceType,
   AppLocalizations l10n,

@@ -724,6 +724,14 @@
   "planMetadataPhaseSafeBuild": "Construcción segura",
   "planMetadataPhaseUnsupportedFallback": "Alternativa",
 
+  "planMetadataTaperFocusLabel": "Enfoque de descarga",
+  "planMetadataTaperFocusShortPlan": "Recupera frescura; ya no quedan sesiones para desarrollar forma.",
+  "planMetadataTaperFocusFiveK": "Mantén las progresiones rápidas y reduce el volumen total.",
+  "planMetadataTaperFocusTenK": "Mantén un toque ligero de ritmo de 10K y llega con frescura.",
+  "planMetadataTaperFocusHalfMarathon": "Reduce la carga de la tirada larga y conserva la sensación de umbral.",
+  "planMetadataTaperFocusMarathon": "Protege la frescura, la alimentación, el sueño y el movimiento suave.",
+  "planMetadataTaperFocusUnsupported": "Reduce el volumen y mantén todas las carreras cómodas.",
+
   "planGuidancePaceZonesTitle": "Zonas de ritmo",
   "planGuidanceRaceGuidanceTitle": "Guía del día de carrera",
   "raceDayInfoTitle": "Día de carrera",
