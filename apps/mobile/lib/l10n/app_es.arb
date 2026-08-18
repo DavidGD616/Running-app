@@ -993,6 +993,17 @@
   "trainingPlanEffortModerate": "Moderado",
   "trainingPlanEffortHard": "Duro",
   "trainingPlanEffortVeryEasy": "Muy fácil",
+  "sessionChangeReasonLabel": "Por qué cambió esta sesión",
+  "changeReasonRaceWeek": "Se redujo por la semana de la carrera.",
+  "changeReasonTaper": "Se redujo para la puesta a punto y llegar listo a la carrera.",
+  "changeReasonDeload": "Se redujo para una semana de recuperación.",
+  "changeReasonUnselectedWeekday": "Día de descanso: {day} no está entre tus días de running seleccionados.",
+  "changeReasonHealthGuardrail": "Se redujo para respetar tus límites de salud.",
+  "changeReasonRecoveryGuardrail": "Se redujo para proteger tu recuperación.",
+  "changeReasonInfeasibleWeek": "Se ajustó para mantener esta semana manejable.",
+  "changeReasonBeforeLongRun": "Descanso antes de tu tirada larga.",
+  "changeReasonScheduledRest": "El descanso planificado mantiene equilibrado tu entrenamiento.",
+  "changeReasonQualityBudget": "El trabajo suave o el descanso mantiene la calidad dentro del límite semanal.",
   "sessionCompletedAt": "Completado · {time}",
   "@sessionCompletedAt": {
     "placeholders": {

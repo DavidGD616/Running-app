@@ -4621,6 +4621,72 @@ abstract class AppLocalizations {
   /// **'Very Easy'**
   String get trainingPlanEffortVeryEasy;
 
+  /// Label for a canonical generated session change reason
+  ///
+  /// In en, this message translates to:
+  /// **'Why this session changed'**
+  String get sessionChangeReasonLabel;
+
+  /// Canonical reason for a race-week session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced for race week.'**
+  String get changeReasonRaceWeek;
+
+  /// Canonical reason for a taper session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced for taper and race readiness.'**
+  String get changeReasonTaper;
+
+  /// Canonical reason for a deload session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced for a recovery week.'**
+  String get changeReasonDeload;
+
+  /// Canonical reason for rest on an unselected weekday
+  ///
+  /// In en, this message translates to:
+  /// **'Rest day: {day} is not one of your selected running days.'**
+  String changeReasonUnselectedWeekday(String day);
+
+  /// Canonical reason for a health-based session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced to respect your health guardrails.'**
+  String get changeReasonHealthGuardrail;
+
+  /// Canonical reason for a recovery-based session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced to protect your recovery.'**
+  String get changeReasonRecoveryGuardrail;
+
+  /// Canonical reason for an infeasible-week session adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Adjusted to keep this week manageable.'**
+  String get changeReasonInfeasibleWeek;
+
+  /// Canonical reason for rest before a long run
+  ///
+  /// In en, this message translates to:
+  /// **'Rest before your long run.'**
+  String get changeReasonBeforeLongRun;
+
+  /// Canonical reason for a scheduled rest session
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rest supports your training balance.'**
+  String get changeReasonScheduledRest;
+
+  /// Canonical reason for a quality-work budget adjustment
+  ///
+  /// In en, this message translates to:
+  /// **'Easy or rest work keeps quality training within this week\'s limit.'**
+  String get changeReasonQualityBudget;
+
   /// Completed session subtitle with completion time
   ///
   /// In en, this message translates to:

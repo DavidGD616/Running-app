@@ -2429,6 +2429,32 @@
   "trainingPlanEffortVeryEasy": "Very Easy",
   "@trainingPlanEffortVeryEasy": { "description": "Training plan effort label: very easy" },
 
+  "sessionChangeReasonLabel": "Why this session changed",
+  "@sessionChangeReasonLabel": { "description": "Label for a canonical generated session change reason" },
+  "changeReasonRaceWeek": "Reduced for race week.",
+  "@changeReasonRaceWeek": { "description": "Canonical reason for a race-week session adjustment" },
+  "changeReasonTaper": "Reduced for taper and race readiness.",
+  "@changeReasonTaper": { "description": "Canonical reason for a taper session adjustment" },
+  "changeReasonDeload": "Reduced for a recovery week.",
+  "@changeReasonDeload": { "description": "Canonical reason for a deload session adjustment" },
+  "changeReasonUnselectedWeekday": "Rest day: {day} is not one of your selected running days.",
+  "@changeReasonUnselectedWeekday": {
+    "description": "Canonical reason for rest on an unselected weekday",
+    "placeholders": { "day": { "type": "String" } }
+  },
+  "changeReasonHealthGuardrail": "Reduced to respect your health guardrails.",
+  "@changeReasonHealthGuardrail": { "description": "Canonical reason for a health-based session adjustment" },
+  "changeReasonRecoveryGuardrail": "Reduced to protect your recovery.",
+  "@changeReasonRecoveryGuardrail": { "description": "Canonical reason for a recovery-based session adjustment" },
+  "changeReasonInfeasibleWeek": "Adjusted to keep this week manageable.",
+  "@changeReasonInfeasibleWeek": { "description": "Canonical reason for an infeasible-week session adjustment" },
+  "changeReasonBeforeLongRun": "Rest before your long run.",
+  "@changeReasonBeforeLongRun": { "description": "Canonical reason for rest before a long run" },
+  "changeReasonScheduledRest": "Scheduled rest supports your training balance.",
+  "@changeReasonScheduledRest": { "description": "Canonical reason for a scheduled rest session" },
+  "changeReasonQualityBudget": "Easy or rest work keeps quality training within this week's limit.",
+  "@changeReasonQualityBudget": { "description": "Canonical reason for a quality-work budget adjustment" },
+
   "sessionCompletedAt": "Completed · {time}",
   "@sessionCompletedAt": {
     "description": "Completed session subtitle with completion time",

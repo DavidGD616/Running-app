@@ -990,6 +990,10 @@ class SessionDetailScreen extends ConsumerWidget {
           unitSystem: unitSystem,
         ) ??
         _sessionDescription(freshSession, unitSystem, l10n);
+    final changeReason = localizedTrainingSessionChangeReason(
+      freshSession,
+      l10n,
+    );
     final coachedGuidance = WorkoutGuidancePresenter(
       l10n: l10n,
       unitSystem: unitSystem,
@@ -1064,6 +1068,31 @@ class SessionDetailScreen extends ConsumerWidget {
                         color: AppColors.textSecondary,
                       ),
                     ),
+                  if (changeReason != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      decoration: BoxDecoration(
+                        color: AppColors.backgroundSecondary,
+                        borderRadius: AppRadius.borderMd,
+                        border: Border.all(color: AppColors.backgroundCard),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.sessionChangeReasonLabel,
+                            style: AppTypography.labelMedium.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(changeReason, style: AppTypography.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
 
                   CoachedWorkoutGuidanceView(guidance: coachedGuidance),

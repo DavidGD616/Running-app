@@ -2552,6 +2552,47 @@ class AppLocalizationsEs extends AppLocalizations {
   String get trainingPlanEffortVeryEasy => 'Muy fácil';
 
   @override
+  String get sessionChangeReasonLabel => 'Por qué cambió esta sesión';
+
+  @override
+  String get changeReasonRaceWeek => 'Se redujo por la semana de la carrera.';
+
+  @override
+  String get changeReasonTaper =>
+      'Se redujo para la puesta a punto y llegar listo a la carrera.';
+
+  @override
+  String get changeReasonDeload => 'Se redujo para una semana de recuperación.';
+
+  @override
+  String changeReasonUnselectedWeekday(String day) {
+    return 'Día de descanso: $day no está entre tus días de running seleccionados.';
+  }
+
+  @override
+  String get changeReasonHealthGuardrail =>
+      'Se redujo para respetar tus límites de salud.';
+
+  @override
+  String get changeReasonRecoveryGuardrail =>
+      'Se redujo para proteger tu recuperación.';
+
+  @override
+  String get changeReasonInfeasibleWeek =>
+      'Se ajustó para mantener esta semana manejable.';
+
+  @override
+  String get changeReasonBeforeLongRun => 'Descanso antes de tu tirada larga.';
+
+  @override
+  String get changeReasonScheduledRest =>
+      'El descanso planificado mantiene equilibrado tu entrenamiento.';
+
+  @override
+  String get changeReasonQualityBudget =>
+      'El trabajo suave o el descanso mantiene la calidad dentro del límite semanal.';
+
+  @override
   String sessionCompletedAt(String time) {
     return 'Completado · $time';
   }

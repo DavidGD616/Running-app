@@ -466,6 +466,10 @@ class _WeekCardState extends State<_WeekCard> {
                               : row.session.type.isRest
                               ? l10n.weeklyPlanRestSubtitle
                               : null,
+                          changeReason: localizedTrainingSessionChangeReason(
+                            row.session,
+                            l10n,
+                          ),
                           distance: row.session.distanceKm != null
                               ? UnitFormatter.formatDistanceLabel(
                                   row.session.distanceKm!,

@@ -79,6 +79,47 @@ String localizedTrainingSessionEffort(
   }
 }
 
+/// Resolves a generated schedule-adjustment reason at the UI boundary.
+///
+/// Unknown keys intentionally return null so legacy plans and future backend
+/// keys never leak internal identifiers into the interface.
+String? localizedTrainingSessionChangeReason(
+  TrainingSession session,
+  AppLocalizations l10n,
+) {
+  final key = session.changeReasonKey;
+  if (key == null || key.isEmpty) return null;
+
+  return switch (key) {
+    'changeReasonRaceWeek' => l10n.changeReasonRaceWeek,
+    'changeReasonTaper' => l10n.changeReasonTaper,
+    'changeReasonDeload' => l10n.changeReasonDeload,
+    'changeReasonUnselectedWeekday' => l10n.changeReasonUnselectedWeekday(
+      _localizedWeekday(session.changeReasonArgs['day'], l10n),
+    ),
+    'changeReasonHealthGuardrail' => l10n.changeReasonHealthGuardrail,
+    'changeReasonRecoveryGuardrail' => l10n.changeReasonRecoveryGuardrail,
+    'changeReasonInfeasibleWeek' => l10n.changeReasonInfeasibleWeek,
+    'changeReasonBeforeLongRun' => l10n.changeReasonBeforeLongRun,
+    'changeReasonScheduledRest' => l10n.changeReasonScheduledRest,
+    'changeReasonQualityBudget' => l10n.changeReasonQualityBudget,
+    _ => null,
+  };
+}
+
+String _localizedWeekday(Object? value, AppLocalizations l10n) {
+  return switch (value) {
+    'day_mon' => l10n.weekdayMonday,
+    'day_tue' => l10n.weekdayTuesday,
+    'day_wed' => l10n.weekdayWednesday,
+    'day_thu' => l10n.weekdayThursday,
+    'day_fri' => l10n.weekdayFriday,
+    'day_sat' => l10n.weekdaySaturday,
+    'day_sun' => l10n.weekdaySunday,
+    _ => l10n.weeklyPlanScheduleLabel,
+  };
+}
+
 List<String> localizedSupportSessionSubtitles(
   SupportSession session,
   AppLocalizations l10n,

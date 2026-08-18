@@ -155,6 +155,37 @@ void main() {
     expect(rowTitles, contains(l10n.weeklyPlanSessionEasyRun));
   });
 
+  testWidgets('weekly and full plan rows show canonical change reasons', (
+    tester,
+  ) async {
+    final weekStart = currentWeekStart();
+    final session = TrainingSession(
+      id: 'change-reason-row',
+      date: weekStart.add(const Duration(days: 1)),
+      type: SessionType.easyRun,
+      status: SessionStatus.upcoming,
+      weekNumber: 1,
+      distanceKm: 8,
+      durationMinutes: 45,
+      changeReasonKey: 'changeReasonRecoveryGuardrail',
+    );
+    final plan = TrainingPlan(
+      id: 'change-reason-row-plan',
+      raceType: TrainingPlanRaceType.halfMarathon,
+      totalWeeks: 12,
+      currentWeekNumber: 1,
+      sessions: [session],
+    );
+
+    await tester.pumpWidget(wrapWithPlan(plan, const FullPlanScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Reduced to protect your recovery.'), findsOneWidget);
+
+    await tester.pumpWidget(wrapWithPlan(plan, const WeeklyPlanScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Reduced to protect your recovery.'), findsOneWidget);
+  });
+
   testWidgets('full plan does not render legacy support sessions', (
     tester,
   ) async {

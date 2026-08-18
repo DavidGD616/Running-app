@@ -2531,6 +2531,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trainingPlanEffortVeryEasy => 'Very Easy';
 
   @override
+  String get sessionChangeReasonLabel => 'Why this session changed';
+
+  @override
+  String get changeReasonRaceWeek => 'Reduced for race week.';
+
+  @override
+  String get changeReasonTaper => 'Reduced for taper and race readiness.';
+
+  @override
+  String get changeReasonDeload => 'Reduced for a recovery week.';
+
+  @override
+  String changeReasonUnselectedWeekday(String day) {
+    return 'Rest day: $day is not one of your selected running days.';
+  }
+
+  @override
+  String get changeReasonHealthGuardrail =>
+      'Reduced to respect your health guardrails.';
+
+  @override
+  String get changeReasonRecoveryGuardrail =>
+      'Reduced to protect your recovery.';
+
+  @override
+  String get changeReasonInfeasibleWeek =>
+      'Adjusted to keep this week manageable.';
+
+  @override
+  String get changeReasonBeforeLongRun => 'Rest before your long run.';
+
+  @override
+  String get changeReasonScheduledRest =>
+      'Scheduled rest supports your training balance.';
+
+  @override
+  String get changeReasonQualityBudget =>
+      'Easy or rest work keeps quality training within this week\'s limit.';
+
+  @override
   String sessionCompletedAt(String time) {
     return 'Completed · $time';
   }
