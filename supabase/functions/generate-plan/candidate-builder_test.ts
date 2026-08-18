@@ -306,6 +306,78 @@ Deno.test("candidate entry uses the deterministic builder for the served plan", 
   assert.ok(result.sessions.every((session) => session.description === null));
 });
 
+Deno.test(
+  "primary candidate downgrades unsupported accepted race pace to effort guidance",
+  () => {
+    const source = SCENARIO_FIXTURES.find((fixture) =>
+      fixture.id === "marathon-50km-5d"
+    );
+    assert.ok(source != null);
+
+    const profile = structuredClone(source.profile);
+    profile.goal = {
+      race: "race_marathon",
+      hasRaceDate: false,
+      raceDate: null,
+    };
+    profile.schedule = {
+      ...profile.schedule,
+      longRunDay: "day_sat",
+      runningDays: ["day_mon", "day_tue", "day_wed", "day_fri", "day_sat"],
+      planStartDate: "2026-08-17",
+    };
+    const stravaProfile = profile.stravaCoachingProfile as Record<
+      string,
+      unknown
+    >;
+    stravaProfile.raceTargets = [];
+    profile.acceptedRaceTarget = {
+      distanceKm: 42.195,
+      primaryTimeMs: 15_000_000,
+      confidence: "limited",
+      evidence: [{
+        metric: "strava_run",
+        date: "2026-08-17",
+        value: 15_000,
+        unit: "seconds",
+      }],
+    };
+
+    const coachingBrief = buildCoachingBrief({
+      profileData: profile,
+      startDate: new Date("2026-08-17T00:00:00.000Z"),
+      raceDate: null,
+      requestedRaceType: "race_marathon",
+    });
+    assert.equal(coachingBrief.evidenceTarget.supported, false);
+    assert.equal(coachingBrief.ambitiousTarget.supported, false);
+
+    const result = buildPrimaryCandidatePlan({
+      generationProfileWithPlanStartDate: profile,
+      sanitizedGenerationProfile: profile,
+      generationStartedAt: new Date("2026-08-17T00:00:00.000Z"),
+      resolvedPlanStartDate: "2026-08-17",
+      locale: "en",
+      coachingBrief,
+      expectedWeeks: coachingBrief.planLengthWeeks,
+      stravaSnapshotSource: profile.stravaCoachingProfile,
+    });
+
+    assert.equal(result instanceof Response, false);
+    if (result instanceof Response) return;
+
+    const racePaceSessions = result.sessions.filter((session) =>
+      session.type === "racePaceRun"
+    );
+    assert.ok(racePaceSessions.length > 0);
+    assert.ok(racePaceSessions.every((session) =>
+      session.workoutTarget?.type === "effort" &&
+      session.workoutTarget.paceMinSecPerKm == null &&
+      session.workoutTarget.paceMaxSecPerKm == null
+    ));
+  },
+);
+
 Deno.test("primary finalizer preserves a valid Strava evidence snapshot", () => {
   const fixture = GOLDEN_PLAN_FIXTURES.find((fixture) =>
     fixture.dimensions.fitnessSource === "strava"

@@ -10,6 +10,7 @@ import type { CoachingBrief } from "./coaching-brief.ts";
 import { buildFitnessModel, type FitnessModel } from "./fitness-model.ts";
 import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
+  clearUnsupportedEffortRacePaceValues,
   detectSessionTypePolicyViolations,
   validateGeneratedPlanAgainstCoachingBrief,
   validateGeneratedPlanShape,
@@ -95,25 +96,29 @@ export function buildPrimaryCandidatePlan(
     input.generationProfileWithPlanStartDate,
     draft.planStartDate,
   );
+  const normalizedSessions = clearUnsupportedEffortRacePaceValues(
+    draft.sessions,
+    input.coachingBrief,
+  );
   const invariantViolations = [
     ...validateGeneratedPlanShape(
-      draft.sessions,
+      normalizedSessions,
       draft.totalWeeks,
       validationProfile,
       input.generationStartedAt,
       draft.planStartDate,
     ),
-    ...validateGeneratedSchedule(draft.sessions, validationProfile),
+    ...validateGeneratedSchedule(normalizedSessions, validationProfile),
     ...validateGeneratedPlanAgainstCoachingBrief(
       {
         totalWeeks: draft.totalWeeks,
         raceGuidance: draft.raceGuidance,
-        sessions: draft.sessions,
+        sessions: normalizedSessions,
       },
       input.coachingBrief,
     ),
     ...detectSessionTypePolicyViolations(
-      draft.sessions,
+      normalizedSessions,
       validationProfile,
       draft.totalWeeks,
       input.coachingBrief,
@@ -131,8 +136,8 @@ export function buildPrimaryCandidatePlan(
 
   const raceDate = raceDateFromProfile(validationProfile);
   const sessionsBeforeRaceDay = raceDate == null
-    ? [...draft.sessions]
-    : removeSessionsOnRaceDate(draft.sessions, raceDate);
+    ? normalizedSessions
+    : removeSessionsOnRaceDate(normalizedSessions, raceDate);
   const raceDayDate = raceDate ?? lastSessionDate(sessionsBeforeRaceDay);
   const sessions: FinalizedCandidateSession[] = sessionsBeforeRaceDay.map(
     (session) => ({

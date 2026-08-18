@@ -4154,7 +4154,7 @@ export function clearUnsupportedEffortRacePaceValues(
       );
     if (
       !usesRacePaceTarget ||
-      workoutTarget?.type !== "effort" ||
+      workoutTarget == null ||
       mentionsUnsupportedTarget
     ) {
       return session;
@@ -4164,6 +4164,7 @@ export function clearUnsupportedEffortRacePaceValues(
       ...session,
       workoutTarget: {
         ...workoutTarget,
+        type: "effort",
         paceMinSecPerKm: null,
         paceMaxSecPerKm: null,
       },
