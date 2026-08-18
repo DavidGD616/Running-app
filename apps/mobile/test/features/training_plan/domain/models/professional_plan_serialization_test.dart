@@ -475,7 +475,7 @@ CoachingBriefSnapshot _coachingBriefSnapshot() {
       weeks: 2,
       volumeReductionPercent: 35,
       finalWeekFocusKey: 'taperFinalWeekFocusHalfMarathon',
-      finalWeekFocusArgs: const {},
+      finalWeekFocusArgs: {},
     ),
     workoutEmphasis: ['aerobic volume', 'threshold'],
     evidenceTarget: evidenceTarget,
