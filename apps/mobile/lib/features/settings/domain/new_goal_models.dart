@@ -784,9 +784,12 @@ class NewGoalProposal {
       throw const FormatException('Invalid proposal summary.');
     }
 
-    final summary = summaryValue == null
-        ? const <String, dynamic>{}
-        : summaryValue.map((key, value) => MapEntry('$key', value));
+    final summary = <String, dynamic>{};
+    if (summaryValue is Map) {
+      for (final entry in summaryValue.entries) {
+        summary['${entry.key}'] = entry.value;
+      }
+    }
     final rawRecommendation = _requiredMap(
       json['recommendation'],
       'recommendation',
