@@ -312,7 +312,9 @@ function longRunKmFor(
     case "tenK":
       return 9;
     case "fiveK":
-      return 6;
+      // An eligible 5K base can safely reach the 11 km Standard target in
+      // the pre-race window, including the planned deload.
+      return 10;
   }
 }
 
