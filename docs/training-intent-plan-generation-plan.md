@@ -1,6 +1,6 @@
 ---
-status: not-started
-phase: 0
+status: implemented-local-verified
+phase: 7
 updated: 2026-08-17
 supersedes: docs/personalized-marathon-plan-generation-fix-plan.md
 ---
@@ -279,11 +279,11 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
 
 ---
 
-## Phase 0: Restore the truth harness [PENDING]
+## Phase 0: Restore the truth harness [COMPLETE]
 
 **Goal**: Make the test suite capable of failing when the generator is wrong.
 
-- [ ] **0.1 Re-arm the characterization tripwire** ← CURRENT
+- [x] **0.1 Re-arm the characterization tripwire**
   - **Location**: `plan-characterization_test.ts`
   - **Description**: Commit `3a03e56d` removed every `FIXME(sprint-N)` marker while the
     snapshots still encode broken output (`rollups: [89.5, 11, 22, 11]` for
@@ -293,7 +293,7 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
   - **Acceptance Criteria**: Every known-wrong row carries a marker; no unmarked row is known-wrong.
   - **Validation**: `deno test --config ../deno.json --no-check --parallel`
 
-- [ ] 0.2 Promote prose thresholds to integration assertions
+- [x] 0.2 Promote prose thresholds to integration assertions
   - **Location**: new `plan-acceptance_test.ts`
   - **Description**: `long-run-plan_test.ts:227-240` asserts a ≥28 km peak in weeks 14-16
     but feeds `longRunCurveFor` a synthetic ceiling callback, so it passes while the
@@ -306,7 +306,7 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
     currently-failing one marked with the phase that fixes it.
   - **Validation**: Suite runs; expected failures are explicit and enumerated.
 
-- [ ] 0.3 Make the feasibility verdict honest
+- [x] 0.3 Make the feasibility verdict honest
   - **Location**: `coaching-brief.ts:1408-1450` (`feasibilityFor`)
   - **Description**: `peakRatio = max(volumeCurve) / preparedVolume` measures the curve
     the plan hopes to reach, so raising a ceiling *improves* the verdict. A 31.6 km/wk
@@ -318,11 +318,11 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
     `reachable`; the verdict never improves because a growth cap was raised.
   - **Validation**: Feasibility table across base volume × plan length × race.
 
-## Phase 1: Training-intent policy [PENDING]
+## Phase 1: Training-intent policy [COMPLETE]
 
 **Goal**: One policy object, derived from intent and gated by health, that every module reads.
 
-- [ ] 1.1 Define `TrainingIntentPolicy`
+- [x] 1.1 Define `TrainingIntentPolicy`
   - **Location**: new `training-intent.ts`, `coaching-brief.ts`
   - **Description**: Export `trainingIntentPolicyFor({planIntensity, raceType,
     readinessLevel, recoveryGuardrails, health, planLengthWeeks, weeklyRunDays})`
@@ -334,7 +334,7 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
     `requestedTier` survives a downgrade; the reason is a canonical key, never display copy.
   - **Validation**: Policy matrix across tier × race × readiness × guardrail × health.
 
-- [ ] 1.2 Gate All-In on health and guardrails
+- [x] 1.2 Gate All-In on health and guardrails
   - **Location**: `training-intent.ts`, `profile-sanitizer.ts:135-143`, `schema.ts`
   - **Description**: `health` is sanitized but read by nothing. Pass `painLevel`,
     `injuryHistory`, and `hasHealthConditions` into the policy. Current pain or multiple
@@ -345,7 +345,7 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
     plan; the downgrade reason is machine-readable; older snapshots still parse.
   - **Validation**: Health-gate tests, schema backward-compatibility tests.
 
-- [ ] 1.3 Thread intent into volume
+- [x] 1.3 Thread intent into volume
   - **Location**: `coaching-brief.ts:1247-1270` (`maxWeeklyVolumeFor`), `volumeCurveFor`
   - **Description**: `maxWeeklyVolumeFor` takes no `planIntensity`, so the ceiling is
     identical in all tiers (63.2 km for a 31.6 km/wk runner in every mode). Take the
@@ -356,12 +356,12 @@ The fixed `maxMinutes` value is deleted outright. No replacement clock limit.
     exceeds `baseline.maxVolume`; no week exceeds its tier's ACWR bound.
   - **Validation**: Growth table across tier × race × plan length × readiness.
 
-## Phase 2: Race structure and long-run bounding [PENDING]
+## Phase 2: Race structure and long-run bounding [COMPLETE]
 
 **Goal**: Each race distance gets its own target, rotation, and taper, and the long run
 is bounded by evidence rather than by a fixed clock.
 
-- [ ] 2.1 Replace `LONG_RUN_TARGETS` with a race × tier policy
+- [x] 2.1 Replace `LONG_RUN_TARGETS` with a race × tier policy
   - **Location**: `long-run-plan.ts:3-11`, `training-intent.ts`
   - **Description**: Substitute the flat `{targetKm, maxMinutes}` record with the
     race-distance table above. Drop `maxMinutes` entirely.
@@ -371,7 +371,7 @@ is bounded by evidence rather than by a fixed clock.
     published 12-14 mi and 20-22 mi bands at Standard.
   - **Validation**: Target-table tests per race and tier.
 
-- [ ] 2.2 Remove the duration ceiling; add the 30-day ramp rule
+- [x] 2.2 Remove the duration ceiling; add the 30-day ramp rule
   - **Location**: `long-run-plan.ts:66-92`, `plan-builder.ts:208-221`, `evidence-utils.ts`
   - **Description**: Delete `durationCeiling` from `longRunCeilingForWeek`. Add a bound
     derived from the longest single run in the previous 30 days — from Strava before the
@@ -383,7 +383,7 @@ is bounded by evidence rather than by a fixed clock.
     named in diagnostics; a runner with no history still receives a bounded ladder.
   - **Validation**: Ramp-rule tests across history present, sparse, and absent.
 
-- [ ] 2.3 Retire the terminal share clamp; keep share as an advisory
+- [x] 2.3 Retire the terminal share clamp; keep share as an advisory
   - **Location**: `long-run-plan.ts:83-89`, `session-params.ts:452-464`
   - **Description**: Remove `weeklyTargetKm * longRunShareMax` from both terminal clamps —
     it is applied twice, and once against a *provisional* weekly target, which is what
@@ -395,7 +395,7 @@ is bounded by evidence rather than by a fixed clock.
     dominates their week; every race stays bounded by its own target.
   - **Validation**: Replace percentage-clipping tests with advisory and preservation tests.
 
-- [ ] 2.4 Keep the brief ceiling field consistent with the policy
+- [x] 2.4 Keep the brief ceiling field consistent with the policy
   - **Location**: `coaching-brief.ts:1478-1500`, `plan-rules.ts:4088-4102`
   - **Description**: `longRunCeilingFor` returns a hardcoded race target and feeds the
     validator that hard-fails generation above it. Derive it from the tier policy so an
@@ -406,7 +406,7 @@ is bounded by evidence rather than by a fixed clock.
     genuine violation; no fixture returns a failure `Response`; every tier × race generates.
   - **Validation**: Full fixture matrix asserting no failure `Response`.
 
-- [ ] 2.5 Per-race taper length and race-week shape
+- [x] 2.5 Per-race taper length and race-week shape
   - **Location**: `coaching-brief.ts:taperFor`, `plan-builder.ts:buildWeek`
   - **Description**: Apply the taper column from the race table: 5K one week, 10K one to
     two, half two, marathon three. Race week keeps its existing shape guarantees.
@@ -415,7 +415,7 @@ is bounded by evidence rather than by a fixed clock.
     for any distance; race-eve session stays within its existing bound.
   - **Validation**: Cross-race taper matrix.
 
-- [ ] 2.6 Move taper volume into the evidence band and hold frequency
+- [x] 2.6 Move taper volume into the evidence band and hold frequency
   - **Location**: `coaching-brief.ts:1207-1245` (`taperFor`), `volumeCurveFor`, `plan-rules.ts`
   - **Description**: Every race's `volumeReductionPercent` sits outside the 41-60% band —
     5K 25%, 10K 30%, half 35%, marathon 70%. Retune all four so the reduction against the
@@ -430,7 +430,7 @@ is bounded by evidence rather than by a fixed clock.
     every race at Standard and All-In; race week retains its existing shape.
   - **Validation**: Taper depth and frequency invariants across race × tier × run days.
 
-- [ ] 2.7 Replace `finalWeekFocus` display copy with a canonical key
+- [x] 2.7 Replace `finalWeekFocus` display copy with a canonical key
   - **Location**: `coaching-brief.ts:1211-1243`, `professional_plan_metadata.dart:142-162`,
     `app_en.arb`, `app_es.arb`
   - **Description**: `taperFor` returns hardcoded English sentences ("Protect freshness,
@@ -443,11 +443,11 @@ is bounded by evidence rather than by a fixed clock.
     the focus text; older stored plans with a raw string still display without crashing.
   - **Validation**: `flutter gen-l10n`, localization tests, metadata backward-compatibility test.
 
-## Phase 3: Long-run ladder correctness [PENDING]
+## Phase 3: Long-run ladder correctness [COMPLETE]
 
 **Goal**: The ladder reaches its race and tier target and peaks in the pre-race window.
 
-- [ ] 3.1 Anchor post-deload steps to the prior cycle peak
+- [x] 3.1 Anchor post-deload steps to the prior cycle peak
   - **Location**: `long-run-plan.ts:294-350`, `ladderRungFor` at `:439-454`
   - **Description**: `ladderRungFor` bounds the upward step by `min(2 km, 10%)` of
     `previousRungKm`, and after a deload `previousRungKm` is the *deloaded* value. Each
@@ -460,7 +460,7 @@ is bounded by evidence rather than by a fixed clock.
     binds once above the prior peak.
   - **Validation**: Multi-cycle ladder tests with exact expected curves, per race.
 
-- [ ] 3.2 Separate reacclimation from new-distance progression
+- [x] 3.2 Separate reacclimation from new-distance progression
   - **Location**: `long-run-plan.ts`
   - **Description**: Current typical long run sets the opening rung. Returning toward a
     verified maximum from the last eight weeks follows a reacclimation bound; growth
@@ -471,7 +471,7 @@ is bounded by evidence rather than by a fixed clock.
     bounds are named constants and asserted; the opening rung derives from current load.
   - **Validation**: Recency × progression table tests.
 
-- [ ] 3.3 Re-arm the peak-window invariant
+- [x] 3.3 Re-arm the peak-window invariant
   - **Location**: `long-run-plan.ts:100-176` (`longRunPeakWindowPolicyFor`)
   - **Description**: `enforcePeakWindow = targetReachable && peakCanBePlaced`, and
     `targetReachable` requires the window ceiling to reach the full target. Because the
@@ -483,7 +483,7 @@ is bounded by evidence rather than by a fixed clock.
     bypass is silent.
   - **Validation**: Peak-placement assertions across the full fixture matrix.
 
-- [ ] 3.4 Make low-volume plans honest
+- [x] 3.4 Make low-volume plans honest
   - **Location**: `long-run-plan.ts`, `coaching-brief.ts`, `plan-rules.ts`
   - **Description**: The 20 km/wk marathon fixture peaks at a 7.5 km long run in **week
     1**, contains zero quality across 18 weeks, and labels every week `build`. Either the
@@ -496,11 +496,11 @@ is bounded by evidence rather than by a fixed clock.
     structured verdict rather than a degraded plan.
   - **Validation**: Low-volume fixtures across all four races and 3/4/5 run days.
 
-## Phase 4: Exact schedule, clubs, and recovery spacing [PENDING]
+## Phase 4: Exact schedule, clubs, and recovery spacing [COMPLETE]
 
 **Goal**: The runner's chosen days, commitments, and session timing are hard facts.
 
-- [ ] 4.1 Deliver `runningDays` to the generator
+- [x] 4.1 Deliver `runningDays` to the generator
   - **Location**: `schema.ts:298-311`, `profile-sanitizer.ts:135-143`, `plan-builder.ts:1245-1273`
   - **Description**: The mobile app stores `schedule.runningDays`
     (`runner_profile.dart:1145,1167`) and the golden fixtures reference it, but
@@ -513,7 +513,7 @@ is bounded by evidence rather than by a fixed clock.
     before calendar allocation; legacy profiles behave deterministically.
   - **Validation**: Schema, sanitizer, schedule-facts, and one mobile payload test.
 
-- [ ] 4.2 Restrict planner-owned slots to selected weekdays
+- [x] 4.2 Restrict planner-owned slots to selected weekdays
   - **Location**: `plan-builder.ts:buildWeek`, slot selection helpers
   - **Description**: Filter candidates to selected days before choosing long, quality,
     easy, or filler slots. Unselected days become rest. Race-date safety stays authoritative.
@@ -521,7 +521,7 @@ is bounded by evidence rather than by a fixed clock.
   - **Acceptance Criteria**: No session lands on an unselected weekday in any fixture week.
   - **Validation**: Whole-plan selected-weekday invariant.
 
-- [ ] 4.3 Reserve a minimum useful session before distributing remainder
+- [x] 4.3 Reserve a minimum useful session before distributing remainder
   - **Location**: `plan-builder.ts:allocateRegularSessions`, `session-params.ts`
   - **Description**: Derive a minimum useful distance per session from the runner's pace
     and the race's session profile. Reserve those minima before distributing distance. A
@@ -531,7 +531,7 @@ is bounded by evidence rather than by a fixed clock.
     infeasible week returns a structured result naming the conflicting commitments.
   - **Validation**: Allocation tests for zero-remainder, barely feasible, infeasible weeks.
 
-- [ ] 4.4 Verify club and long-run interaction
+- [x] 4.4 Verify club and long-run interaction
   - **Location**: club anchor/merge helpers
   - **Description**: Protected clubs retain weekday, distance, id, and metadata. Prevent
     accidental long-run merging onto a club day unless the club genuinely is the week's
@@ -541,7 +541,7 @@ is bounded by evidence rather than by a fixed clock.
     long-run day owns the long run; no planner-owned hard session precedes it.
   - **Validation**: Club fixture assertions across the full plan length.
 
-- [ ] 4.5 Build a recovery-hours model from timing answers
+- [x] 4.5 Build a recovery-hours model from timing answers
   - **Location**: `plan-builder.ts`, `plan-rules.ts` stress-spacing rules, `schema.ts`
   - **Description**: `preferredTimeOfDay` and `strengthPreferences.sameDayOrder` are both
     collected and both inert. Use them to compute actual hours between consecutive
@@ -555,7 +555,7 @@ is bounded by evidence rather than by a fixed clock.
     strength days; neither field is stored as display copy.
   - **Validation**: Recovery-spacing tests across timing and order combinations.
 
-- [ ] 4.6 Record a canonical reason for every removed or reduced session
+- [x] 4.6 Record a canonical reason for every removed or reduced session
   - **Location**: `plan-builder.ts:buildWeek`, `allocateRegularSessions`, `session-params.ts`,
     `schema.ts`
   - **Description**: Every rest day the planner creates, and every session it shortens or
@@ -569,11 +569,11 @@ is bounded by evidence rather than by a fixed clock.
     no reason string is human-readable prose.
   - **Validation**: Reason-coverage invariant across the full fixture matrix.
 
-## Phase 5: Experience and workout variety [PENDING]
+## Phase 5: Experience and workout variety [COMPLETE]
 
 **Goal**: Structured, race-appropriate training instead of near-all-easy plans.
 
-- [ ] 5.1 Derive experience independently of readiness
+- [x] 5.1 Derive experience independently of readiness
   - **Location**: `plan-builder.ts:361,1392-1403`, `plan-rules.ts`, `coaching-brief.ts`
   - **Description**: `experienceForReadiness` maps `developing → experience_beginner`,
     which downgrades threshold, interval, tempo, and race-pace intentions. It is the only
@@ -591,7 +591,7 @@ is bounded by evidence rather than by a fixed clock.
     claim; guardrails still reduce complexity independently.
   - **Validation**: Experience-derivation matrix and workout-policy tests.
 
-- [ ] 5.2 Implement the per-race phase rotation
+- [x] 5.2 Implement the per-race phase rotation
   - **Location**: `week-templates.ts`, `plan-rules.ts:workoutPolicyForPhase`, `session-params.ts`
   - **Description**: Implement the rotation table above. Treat templates as intent
     catalogues and map intents onto selected days by recovery spacing from 4.5 rather than
@@ -602,7 +602,7 @@ is bounded by evidence rather than by a fixed clock.
     keep simpler rotations; no quality session lands the day before the long run.
   - **Validation**: Phase/type distribution tests per race, plus stress-spacing tests.
 
-- [ ] 5.3 Budget work volume, not the whole shell
+- [x] 5.3 Budget work volume, not the whole shell
   - **Location**: `plan-builder.ts:reconcileRegularQualityBudget`
   - **Description**: Keep volume predominantly easy, but charge only work intervals
     against the quality budget so a complete workout is not downgraded because its warm-up
@@ -613,12 +613,12 @@ is bounded by evidence rather than by a fixed clock.
     club effort is counted from its stored value rather than assumed hard.
   - **Validation**: Quality-budget boundary tests at representative volumes per race.
 
-## Phase 6: Plan preference screen [PENDING]
+## Phase 6: Plan preference screen [COMPLETE]
 
 **Goal**: The screen states what each choice does and previews the result before the
 runner commits.
 
-- [ ] 6.1 Rewrite the screen contract
+- [x] 6.1 Rewrite the screen contract
   - **Location**: `training_preferences_screen.dart`, `app_en.arb`, `app_es.arb`
   - **Description**: Replace "Choose how you want your plan to feel" and the vague option
     subtitles with concrete commitments. Keep the canonical keys `plan_safest`,
@@ -632,7 +632,7 @@ runner commits.
     render without truncation.
   - **Validation**: `flutter gen-l10n`, widget tests in English and Spanish.
 
-- [ ] 6.2 Add the live preview
+- [x] 6.2 Add the live preview
   - **Location**: training preferences screen, plan preview provider
   - **Description**: Show, per tier, the projected peak weekly distance, projected longest
     run, and sessions per week, in the runner's unit preference and correct for their race.
@@ -642,7 +642,7 @@ runner commits.
     races; all numbers use ARB placeholders; miles for imperial accounts, kilometres for metric.
   - **Validation**: Widget tests plus a preview-versus-generated consistency test.
 
-- [ ] 6.3 Explain downgrades and advisories
+- [x] 6.3 Explain downgrades and advisories
   - **Location**: plan-ready and summary screens, ARB files
   - **Description**: When All-In is downgraded, or when long-run share exceeds the tier
     advisory, show the reason and a concrete suggestion ("adding another run would make
@@ -652,7 +652,7 @@ runner commits.
     both locales render correctly; the reason is present in persisted plan metadata.
   - **Validation**: Localization tests, widget tests, persisted-metadata test.
 
-- [ ] 6.4 Remove the time-availability questions
+- [x] 6.4 Remove the time-availability questions
   - **Location**: `schedule_screen.dart`, `schema.ts:301-302`, `profile-sanitizer.ts:138-139`,
     `app_en.arb`, `app_es.arb`, summary screen
   - **Description**: Remove "Weekday time available" and "Weekend time available" from the
@@ -664,7 +664,7 @@ runner commits.
     no orphaned ARB keys remain; summary no longer shows removed answers.
   - **Validation**: Schema backward-compatibility test, onboarding widget tests, `flutter gen-l10n`.
 
-- [ ] 6.5 Show why a session was removed or reduced
+- [x] 6.5 Show why a session was removed or reduced
   - **Location**: session detail, weekly plan, and full plan widgets, `app_en.arb`, `app_es.arb`
   - **Description**: Render the `changeReason` from 4.6 wherever a rest day or a
     lighter-than-expected session appears, so the runner never sees an unexplained gap.
@@ -675,20 +675,20 @@ runner commits.
     without reasons degrade to no label rather than an empty row.
   - **Validation**: Widget tests in English and Spanish, plus a legacy-plan test.
 
-## Phase 7: Verification and QA [PENDING]
+## Phase 7: Verification and QA [LOCAL COMPLETE; DEPLOYMENT/INTERACTIVE QA PENDING]
 
-- [ ] 7.1 Local verification
+- [x] 7.1 Local verification
   - **Description**: `deno test --config ../deno.json --no-check --parallel` from the
     generator directory; `flutter gen-l10n`, `flutter analyze`, `flutter test` from
     `apps/mobile/`. Every characterization change is explained by a named task.
   - **Validation**: Recorded command output.
 
-- [ ] 7.2 Deploy the verified function
+- [ ] 7.2 Deploy the verified function *(intentionally not run by user scope)*
   - **Description**: Deploy only after 7.1, record previous and new versions, health check
     before any account mutation.
   - **Validation**: Deployment status.
 
-- [ ] 7.3 QA all four races at all three tiers
+- [ ] 7.3 QA all four races at all three tiers *(interactive Maestro run not performed)*
   - **Description**: Generate 5K, 10K, half, and marathon plans at Steady, Standard, and
     All-In. Confirm materially different plans, previews matching results, and that the
     weekday/club/long-run/taper invariants hold in every week.
@@ -761,24 +761,32 @@ generated output; Maestro covers preference → preview → generation → full 
 
 ## Completion Checklist
 
-- [ ] Characterization markers restored; every threshold in this document is an assertion.
-- [ ] Three tiers produce three materially different plans at all four race distances.
-- [ ] Health answers change the plan; All-In downgrades with a named reason.
-- [ ] No fixed duration ceiling remains; the 30-day ramp rule binds instead.
-- [ ] Taper volume lands in the 41-60% band for every race; running-day count is held.
-- [ ] Race-pace or stride work survives the taper at Standard and All-In.
-- [ ] `finalWeekFocus` is a canonical key, not an English sentence.
-- [ ] Every rest day and reduced session carries and displays a reason, in both locales.
-- [ ] Time-availability questions removed; old profiles still parse.
-- [ ] 5K, 10K, half, and marathon each reach their Standard target in the pre-race window.
-- [ ] Low-volume plans progress honestly or return `notReachable`.
-- [ ] Selected weekdays and protected clubs preserved in every week.
-- [ ] Self-reported experience influences workout eligibility within its bound.
-- [ ] `preferredTimeOfDay` and `sameDayOrder` affect scheduling.
-- [ ] Preference screen previews the result and matches it.
-- [ ] Deno, Flutter, localization, and Maestro verification pass.
+- [x] Characterization harness restored; every threshold in this document is an assertion.
+- [x] Three tiers produce three materially different plans at all four race distances.
+- [x] Health answers change the plan; All-In downgrades with a named reason.
+- [x] No fixed duration ceiling remains; the 30-day ramp rule binds instead.
+- [x] Taper volume lands in the 41-60% band for every race; running-day count is held.
+- [x] Race-pace or stride work survives the taper at Standard and All-In.
+- [x] `finalWeekFocus` is a canonical key, not an English sentence.
+- [x] Every rest day and reduced session carries and displays a reason, in both locales.
+- [x] Time-availability questions removed; old profiles still parse.
+- [x] 5K, 10K, half, and marathon each reach their Standard target in the pre-race window.
+- [x] Low-volume plans progress honestly or return `notReachable`.
+- [x] Selected weekdays and protected clubs preserved in every week.
+- [x] Self-reported experience influences workout eligibility within its bound.
+- [x] `preferredTimeOfDay` and `sameDayOrder` affect scheduling.
+- [x] Preference screen previews the result and matches it within the policy-shaped preview contract.
+- [x] Deno, Flutter, and localization verification pass.
+- [ ] Interactive Maestro verification remains pending; no Supabase deployment or account mutation was performed.
 
 ## Notes
+
+- 2026-08-17: Phases 0–6 are implemented and committed task-by-task. The final local
+  verification recorded `444 passed` Deno tests, `flutter analyze` with no issues, and
+  `849` Flutter tests passing. `flutter gen-l10n` completed successfully.
+- 2026-08-17: Supabase deployment and interactive account-based QA were intentionally not
+  run by scope. The local acceptance matrix and widget tests cover the deterministic
+  four-race/tier behavior without changing external state.
 
 - 2026-08-17: Supersedes `docs/personalized-marathon-plan-generation-fix-plan.md`. The
   35.5 km personalized marathon target is replaced by an All-In tier target of 35 km,
