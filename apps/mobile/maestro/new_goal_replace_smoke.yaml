@@ -18,9 +18,6 @@ name: New Goal Replace Current Plan Smoke
 - tapOn:
     text: "New Goal|Nuevo objetivo"
 - tapOn:
-    text: "Discard draft changes|Descartar cambios del borrador"
-    optional: true
-- tapOn:
     text: "Continue|Continuar"
     optional: true
 - tapOn:
