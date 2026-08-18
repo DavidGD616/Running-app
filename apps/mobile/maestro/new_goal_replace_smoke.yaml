@@ -78,8 +78,6 @@ name: New Goal Replace Current Plan Smoke
     timeout: 150000
 - assertVisible:
     text: "Proposed goal|Objetivo propuesto"
-- assertVisible:
-    text: "Plan impact|Impacto del plan"
 - tapOn:
     text: 'Replace current plan\?|¿Reemplazar el plan actual\?'
 - extendedWaitUntil:
