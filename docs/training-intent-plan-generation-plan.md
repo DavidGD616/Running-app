@@ -782,8 +782,8 @@ generated output; Maestro covers preference → preview → generation → full 
 ## Notes
 
 - 2026-08-17: Phases 0–6 are implemented and committed task-by-task. The final local
-  verification recorded `444 passed` Deno tests, `flutter analyze` with no issues, and
-  `849` Flutter tests passing. `flutter gen-l10n` completed successfully.
+  verification recorded `445 passed` Deno tests, `flutter analyze` with no issues, and
+  `851` Flutter tests passing. `flutter gen-l10n` completed successfully.
 - 2026-08-17: Supabase deployment and interactive account-based QA were intentionally not
   run by scope. The local acceptance matrix and widget tests cover the deterministic
   four-race/tier behavior without changing external state.
