@@ -226,7 +226,7 @@ const DOCUMENTED_DELOAD_WEEK_NUMBERS: Readonly<
   >
 > = {
   8: { normal: [4], underprepared: [3, 6] },
-  10: { normal: [4, 8], underprepared: [3, 6] },
+  10: { normal: [4], underprepared: [3, 6] },
   14: { normal: [4, 8], underprepared: [3, 6, 9] },
   18: { normal: [4, 8, 12], underprepared: [3, 6, 9, 12] },
 };
