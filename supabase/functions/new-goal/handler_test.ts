@@ -421,6 +421,25 @@ Deno.test("preview stores candidate only after valid estimate and forwards profi
   });
 });
 
+Deno.test("preview adds a temporary candidate plan id for mobile parsing", async () => {
+  let stored: CandidatePlan | null = null;
+  const candidateWithoutId = { ...candidatePlan };
+  delete candidateWithoutId.id;
+  const response = await createNewGoalHandler(fakeDependencies({
+    storeProposal: async (input) => {
+      stored = input.candidatePlan as CandidatePlan;
+      return { id: input.proposalId, expires_at: input.expiresAt };
+    },
+    buildCandidate: async () => candidateWithoutId as unknown as CandidatePlan,
+    randomId: () => "fixed-id",
+  }))(request(previewBody({ fitnessResult: manualResult() })));
+
+  assertEquals(response.status, 200);
+  const json = await response.json();
+  assertEquals(json.candidatePlan.id, "fixed-id");
+  assertEquals(stored?.id, "fixed-id");
+});
+
 Deno.test("preview merges reviewed schedule, training preferences, and health fragments", async () => {
   let capturedBuildInput: Record<string, unknown> | null = null;
   let capturedStoreInput: unknown = null;

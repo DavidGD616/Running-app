@@ -533,11 +533,15 @@ async function previewGoal(
   const now = dependencies.now();
   const proposalId = dependencies.randomId();
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+  const candidatePlanForPreview = typeof safeCandidatePlan.id === "string" &&
+      safeCandidatePlan.id.trim().length > 0
+    ? safeCandidatePlan
+    : { ...safeCandidatePlan, id: proposalId };
   const stored = await dependencies.storeProposal({
     userId,
     proposalId,
     sourcePlanVersionId: request.sourcePlanVersionId,
-    candidatePlan: safeCandidatePlan,
+    candidatePlan: candidatePlanForPreview,
     proposedGoal,
     proposedProfileFragment: buildAllowedProfileFragment({
       profile: mergedProfile,
@@ -573,7 +577,7 @@ async function previewGoal(
     proposalId: stored.id,
     sourcePlanVersionId: request.sourcePlanVersionId,
     expiresAt: stored.expires_at,
-    candidatePlan: safeCandidatePlan,
+    candidatePlan: candidatePlanForPreview,
     warnings: [recommendation.mode],
   });
 }
