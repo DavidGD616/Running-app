@@ -17,6 +17,9 @@ name: New Goal Replace Current Plan Smoke
     text: "Update Plan Info|Actualizar información del plan"
 - tapOn:
     text: "New Goal|Nuevo objetivo"
+- tapOn:
+    text: "Discard draft changes|Descartar cambios del borrador"
+    optional: true
 - extendedWaitUntil:
     visible:
       text: "Set Goal|Establecer objetivo"
