@@ -735,6 +735,10 @@ and a matrix asserting `buildPrimaryCandidatePlan` never returns a failure `Resp
 every new string comes from ARB; distances honour unit preference; preview matches
 generated output; Maestro covers preference → preview → generation → full plan.
 
+**QA procedure**: follow [`docs/qa-testing-runbook.md`](qa-testing-runbook.md) for every
+authenticated QA session, including Supabase deployment, Maestro MCP evidence, shared
+Google authentication for RunFlow and Strava, and clean-account reset rules.
+
 ## Potential Risks & Gotchas
 
 - **Two brief validators hard-fail generation with no repair pass.**
