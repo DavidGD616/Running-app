@@ -1,7 +1,7 @@
 ---
 status: implemented-verified
 phase: 7
-updated: 2026-08-17
+updated: 2026-08-20
 supersedes: docs/personalized-marathon-plan-generation-fix-plan.md
 ---
 
@@ -819,6 +819,32 @@ generated output; Maestro covers preference → preview → generation → full 
   rule and share advisory replace it.
 - 2026-08-17: No implementation, account mutation, deployment, or commit is authorized by
   this document alone.
+- 2026-08-20 (Pacific): Follow-up live QA found a 5K plan-generation defect. With the
+  Thanksgiving race date (`2026-11-26`) and a sub-20 target selected, the app displayed an
+  8-week plan whose generated sessions were only easy/long runs; its cached plan ended on
+  `2026-10-18`, not the selected race date. The read-only generated-plan snapshot had
+  `totalWeeks: 8`, `qualitySessions: []`, `easyRun: 22`, `longRun: 8`, and was created with
+  `requestedBy: "onboarding"`.
+  - The 8-week result is enforced by `coaching-brief.ts:1316-1323`, where
+    `planLengthFor` clamps 5K plans to `DEFAULT_PLAN_WEEKS.fiveK` even when the race is
+    farther away.
+  - The selected race date is lost between onboarding and calendar construction:
+    `professional_plan_input.dart:968-975` sends a full ISO timestamp, while
+    `plan-builder.ts:1605,2063-2073` accepts only `YYYY-MM-DD`. The coaching brief can still
+    see enough date information to report preparation time, but the calendar falls back to
+    the last generated session date.
+  - The zero-quality result is caused by schedule capacity, not an injury downgrade. The
+    profile has four running days, two protected Run Club anchors on Tuesday and Wednesday,
+    and a Saturday long run. `plan-builder.ts:500-505` disables planner-owned quality unless
+    at least two non-long-run slots remain, so the remaining planner-owned run is easy.
+    The cached coaching snapshot was `raceReady`, allowed up to two quality sessions, and
+    applied the requested All-In tier.
+  - The accepted sub-20 target was `19:04` (`1144000` ms), but it had no supporting target
+    evidence; the snapshot therefore recorded `ambitiousTargetSupported: false`. That
+    explains why the target did not force race-pace work, but it does not explain the
+    complete absence of quality sessions; the schedule-capacity rule does.
+  This is a follow-up defect in the completed plan-generation work. No source code, account,
+  or remote data was changed while recording this diagnosis.
 
 ## References
 
