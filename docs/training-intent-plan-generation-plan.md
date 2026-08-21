@@ -820,8 +820,9 @@ generated output; Maestro covers preference → preview → generation → full 
 - 2026-08-17: No implementation, account mutation, deployment, or commit is authorized by
   this document alone.
 - 2026-08-20 (Pacific): Follow-up live QA found a 5K plan-generation defect. With the
-  Thanksgiving race date (`2026-11-26`) and a sub-20 target selected, the app displayed an
-  8-week plan whose generated sessions were only easy/long runs; its cached plan ended on
+  **All-In** training preference, Thanksgiving race date (`2026-11-26`), and a sub-20 target
+  selected, the app displayed an 8-week plan whose generated sessions were only easy/long
+  runs; its cached plan ended on
   `2026-10-18`, not the selected race date. The read-only generated-plan snapshot had
   `totalWeeks: 8`, `qualitySessions: []`, `easyRun: 22`, `longRun: 8`, and was created with
   `requestedBy: "onboarding"`.
@@ -838,7 +839,8 @@ generated output; Maestro covers preference → preview → generation → full 
     and a Saturday long run. `plan-builder.ts:500-505` disables planner-owned quality unless
     at least two non-long-run slots remain, so the remaining planner-owned run is easy.
     The cached coaching snapshot was `raceReady`, allowed up to two quality sessions, and
-    applied the requested All-In tier.
+    recorded both `requestedTier: "allIn"` and `appliedTier: "allIn"`; this was an All-In
+    plan, not a Standard or Steady plan.
   - The accepted sub-20 target was `19:04` (`1144000` ms), but it had no supporting target
     evidence; the snapshot therefore recorded `ambitiousTargetSupported: false`. That
     explains why the target did not force race-pace work, but it does not explain the
