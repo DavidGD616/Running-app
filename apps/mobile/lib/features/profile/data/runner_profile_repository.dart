@@ -24,6 +24,17 @@ abstract interface class RunnerProfileRepository {
   Future<void> clearProfile();
 }
 
+class RunnerProfileRemoteUnavailable implements Exception {
+  const RunnerProfileRemoteUnavailable([this.cause]);
+
+  final Object? cause;
+
+  @override
+  String toString() => cause == null
+      ? 'RunnerProfileRemoteUnavailable()'
+      : 'RunnerProfileRemoteUnavailable(cause: $cause)';
+}
+
 /// Local cache implementation backed by [SharedPreferences].
 ///
 /// SharedPreferences is retained as the explicit local cache layer for the
@@ -32,16 +43,30 @@ abstract interface class RunnerProfileRepository {
 /// structured cache, but for now SP is the locked cache strategy.
 class SharedPreferencesRunnerProfileRepository
     implements RunnerProfileRepository {
-  SharedPreferencesRunnerProfileRepository(this._prefs);
+  SharedPreferencesRunnerProfileRepository(this._prefs, {String? userId})
+    : _userId = _normalizeUserId(userId);
 
   static const draftStorageKey = 'runner_profile_draft_v1';
   static const profileStorageKey = 'runner_profile_v1';
 
   final SharedPreferences _prefs;
+  final String? _userId;
+
+  String get _activeDraftStorageKey =>
+      _userId == null ? draftStorageKey : '${draftStorageKey}_$_userId';
+
+  String get _activeProfileStorageKey =>
+      _userId == null ? profileStorageKey : '${profileStorageKey}_$_userId';
+
+  static String? _normalizeUserId(String? userId) {
+    final normalized = userId?.trim();
+    if (normalized == null || normalized.isEmpty) return null;
+    return normalized;
+  }
 
   @override
   RunnerProfileDraft? loadDraft() {
-    final raw = _prefs.getString(draftStorageKey);
+    final raw = _prefs.getString(_activeDraftStorageKey);
     if (raw == null || raw.isEmpty) return null;
     final json = _decode(raw);
     if (json == null) return null;
@@ -50,7 +75,7 @@ class SharedPreferencesRunnerProfileRepository
 
   @override
   RunnerProfile? loadProfile() {
-    final raw = _prefs.getString(profileStorageKey);
+    final raw = _prefs.getString(_activeProfileStorageKey);
     if (raw == null || raw.isEmpty) return null;
     final json = _decode(raw);
     if (json == null) return null;
@@ -77,35 +102,38 @@ class SharedPreferencesRunnerProfileRepository
 
   @override
   Future<void> saveDraft(RunnerProfileDraft draft) async {
-    await _prefs.setString(draftStorageKey, jsonEncode(draft.toJson()));
+    await _prefs.setString(_activeDraftStorageKey, jsonEncode(draft.toJson()));
   }
 
   @override
   Future<void> saveProfile(RunnerProfile profile) async {
     await cacheProfile(profile);
-    await _prefs.remove(draftStorageKey);
+    await _prefs.remove(_activeDraftStorageKey);
   }
 
   /// Updates only the local profile cache without changing draft fallback
   /// data. Remote refreshes use this so accepted target metadata retained in
   /// the draft cache is not discarded as a side effect of a read.
   Future<void> cacheProfile(RunnerProfile profile) async {
-    await _prefs.setString(profileStorageKey, jsonEncode(profile.toJson()));
+    await _prefs.setString(
+      _activeProfileStorageKey,
+      jsonEncode(profile.toJson()),
+    );
   }
 
   @override
   Future<void> clearDraft() async {
-    await _prefs.remove(draftStorageKey);
+    await _prefs.remove(_activeDraftStorageKey);
   }
 
   @override
   Future<void> clearProfile() async {
-    await _prefs.remove(profileStorageKey);
-    await _prefs.remove(draftStorageKey);
+    await _prefs.remove(_activeProfileStorageKey);
+    await _prefs.remove(_activeDraftStorageKey);
   }
 
   Future<void> clearCachedProfileOnly() async {
-    await _prefs.remove(profileStorageKey);
+    await _prefs.remove(_activeProfileStorageKey);
   }
 
   Map<String, dynamic>? _decode(String raw) {
@@ -128,9 +156,11 @@ final runnerProfileRepositoryProvider = Provider<RunnerProfileRepository>((
   ref,
 ) {
   final prefs = ref.watch(sharedPreferencesProvider);
-  final localCache = SharedPreferencesRunnerProfileRepository(prefs);
-
   final user = ref.watch(currentUserProvider);
+  final localCache = SharedPreferencesRunnerProfileRepository(
+    prefs,
+    userId: user?.id,
+  );
   if (user == null) {
     return localCache;
   }

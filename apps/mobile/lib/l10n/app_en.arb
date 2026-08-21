@@ -822,9 +822,6 @@
   "weekdaySunday": "Sunday",
   "@weekdaySunday": { "description": "Full weekday label for Sunday" },
 
-  "weekdayTimeLabel": "Weekday time available",
-  "@weekdayTimeLabel": { "description": "Section label on schedule screen" },
-
   "time20min": "20 min",
   "@time20min": { "description": "20 minute time chip" },
 
@@ -839,9 +836,6 @@
 
   "time75plusMin": "75+ min",
   "@time75plusMin": { "description": "75+ minute time chip" },
-
-  "weekendTimeLabel": "Weekend time available",
-  "@weekendTimeLabel": { "description": "Section label on schedule screen" },
 
   "time90min": "90 min",
   "@time90min": { "description": "90 minute time chip" },
@@ -912,29 +906,87 @@
   "planPreferenceLabel": "Plan preference",
   "@planPreferenceLabel": { "description": "Section label on health screen" },
 
-  "planSafest": "Safest possible",
+  "planSafest": "Steady",
   "@planSafest": { "description": "Plan preference option label" },
 
-  "planSafestSub": "Prioritize injury prevention",
+  "planSafestSub": "Build slowly, protect against injury. One hard session a week.",
   "@planSafestSub": { "description": "Plan preference option subtitle" },
 
-  "planBalanced": "Balanced",
+  "planBalanced": "Standard",
   "@planBalanced": { "description": "Plan preference option label" },
 
-  "planBalancedSub": "Mix of safety and progression",
+  "planBalancedSub": "Classic race training. Two hard sessions a week.",
   "@planBalancedSub": { "description": "Plan preference option subtitle" },
 
-  "planPerformance": "Performance-focused",
+  "planPerformance": "All-In",
   "@planPerformance": { "description": "Plan preference option label" },
 
-  "planPerformanceSub": "Push for results",
+  "planPerformanceSub": "Highest load you can absorb. Longer long runs, faster build-up.",
   "@planPerformanceSub": { "description": "Plan preference option subtitle" },
 
   "trainingPrefsTitle": "Training Preferences",
   "@trainingPrefsTitle": { "description": "Heading on the training preferences screen" },
 
-  "trainingPrefsSubtitle": "Choose how you want your plan to feel.",
+  "trainingPrefsSubtitle": "Choose the training load you want to absorb.",
   "@trainingPrefsSubtitle": { "description": "Subtitle on the training preferences screen" },
+
+  "trainingPrefsPreviewTitle": "Projected plan",
+  "@trainingPrefsPreviewTitle": { "description": "Heading for the generator-derived plan preview" },
+  "trainingPrefsPreviewPeakWeek": "Peak week",
+  "@trainingPrefsPreviewPeakWeek": { "description": "Preview metric label for projected peak weekly distance" },
+  "trainingPrefsPreviewLongestRun": "Longest run",
+  "@trainingPrefsPreviewLongestRun": { "description": "Preview metric label for projected longest run" },
+  "trainingPrefsPreviewSessions": "Runs per week",
+  "@trainingPrefsPreviewSessions": { "description": "Preview metric label for projected weekly run frequency" },
+  "trainingPrefsPreviewDistanceValue": "{distance} {unit}",
+  "@trainingPrefsPreviewDistanceValue": {
+    "description": "Preview distance value with the user's unit",
+    "placeholders": {
+      "distance": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "trainingPrefsPreviewSessionsValue": "{sessions} per week",
+  "@trainingPrefsPreviewSessionsValue": {
+    "description": "Preview weekly run frequency value",
+    "placeholders": {
+      "sessions": { "type": "int" }
+    }
+  },
+  "trainingPrefsDowngradeTitle": "Safety adjustment",
+  "@trainingPrefsDowngradeTitle": { "description": "Heading for an All-In safety downgrade notice" },
+  "trainingPrefsDowngradeNotice": "{requestedTier} is adjusted to {appliedTier}: {reason}",
+  "@trainingPrefsDowngradeNotice": {
+    "description": "Localized explanation of a requested tier being downgraded",
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "trainingPrefsDowngradeReadinessUnderprepared": "your current base needs more build time",
+  "@trainingPrefsDowngradeReadinessUnderprepared": { "description": "Reason for All-In downgrade: underprepared readiness" },
+  "trainingPrefsDowngradeReadinessUnsupported": "your race choice needs a supported distance",
+  "@trainingPrefsDowngradeReadinessUnsupported": { "description": "Reason for All-In downgrade: unsupported race" },
+  "trainingPrefsDowngradeStravaRecovery": "your recent training suggests easing back",
+  "@trainingPrefsDowngradeStravaRecovery": { "description": "Reason for All-In downgrade: Strava recovery guardrail" },
+  "trainingPrefsDowngradeCurrentPain": "you reported current pain",
+  "@trainingPrefsDowngradeCurrentPain": { "description": "Reason for All-In downgrade: current pain" },
+  "trainingPrefsDowngradeMultipleInjuries": "you reported multiple recent injuries",
+  "@trainingPrefsDowngradeMultipleInjuries": { "description": "Reason for All-In downgrade: multiple injuries" },
+  "trainingPrefsDowngradeHealthCondition": "you reported a health condition affecting exercise",
+  "@trainingPrefsDowngradeHealthCondition": { "description": "Reason for All-In downgrade: health condition" },
+  "trainingPrefsDowngradeGeneric": "your current training signals call for a safer progression",
+  "@trainingPrefsDowngradeGeneric": { "description": "Fallback reason for an All-In downgrade" },
+  "trainingPrefsLongRunShareTitle": "Long-run balance",
+  "@trainingPrefsLongRunShareTitle": { "description": "Heading for a long-run share advisory" },
+  "trainingPrefsLongRunShareNotice": "Your longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.",
+  "@trainingPrefsLongRunShareNotice": {
+    "description": "Long-run share advisory with a calculated percentage",
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
 
   "guidanceModeLabel": "Preferred guidance mode",
   "@guidanceModeLabel": { "description": "Section label on training preferences screen" },
@@ -1462,10 +1514,10 @@
     "description": "Fallback schedule summary value when a legacy profile has a count but no weekday selection",
     "placeholders": { "days": { "type": "String" } }
   },
-  "summaryScheduleDetail": "Long run {longRun} · Weekdays {weekday}",
+  "summaryScheduleDetail": "Long run {longRun}",
   "@summaryScheduleDetail": {
     "description": "Schedule detail in summary",
-    "placeholders": { "longRun": { "type": "String" }, "weekday": { "type": "String" } }
+    "placeholders": { "longRun": { "type": "String" } }
   },
   "summaryClubRunsCount": "{count, plural, =1{1 club run} other{{count} club runs}}",
   "@summaryClubRunsCount": {
@@ -1689,6 +1741,41 @@
   "planMetadataRationaleLabel": "Rationale",
   "@planMetadataRationaleLabel": { "description": "Label for generated professional plan rationale" },
 
+  "planMetadataTrainingIntentLabel": "Training intent",
+  "@planMetadataTrainingIntentLabel": { "description": "Label for persisted training-intent policy metadata" },
+  "planMetadataTrainingIntentDowngrade": "{requestedTier} adjusted to {appliedTier}: {reason}",
+  "@planMetadataTrainingIntentDowngrade": {
+    "description": "Persisted explanation of a requested tier being downgraded",
+    "placeholders": {
+      "requestedTier": { "type": "String" },
+      "appliedTier": { "type": "String" },
+      "reason": { "type": "String" }
+    }
+  },
+  "planMetadataDowngradeReadinessUnderprepared": "your current base needs more build time",
+  "@planMetadataDowngradeReadinessUnderprepared": { "description": "Metadata downgrade reason: underprepared readiness" },
+  "planMetadataDowngradeReadinessUnsupported": "your race choice needs a supported distance",
+  "@planMetadataDowngradeReadinessUnsupported": { "description": "Metadata downgrade reason: unsupported race" },
+  "planMetadataDowngradeStravaRecovery": "your recent training suggests easing back",
+  "@planMetadataDowngradeStravaRecovery": { "description": "Metadata downgrade reason: Strava recovery guardrail" },
+  "planMetadataDowngradeCurrentPain": "you reported current pain",
+  "@planMetadataDowngradeCurrentPain": { "description": "Metadata downgrade reason: current pain" },
+  "planMetadataDowngradeMultipleInjuries": "you reported multiple recent injuries",
+  "@planMetadataDowngradeMultipleInjuries": { "description": "Metadata downgrade reason: multiple injuries" },
+  "planMetadataDowngradeHealthCondition": "you reported a health condition affecting exercise",
+  "@planMetadataDowngradeHealthCondition": { "description": "Metadata downgrade reason: health condition" },
+  "planMetadataDowngradeGeneric": "your current training signals call for a safer progression",
+  "@planMetadataDowngradeGeneric": { "description": "Fallback metadata downgrade reason" },
+  "planMetadataLongRunAdvisoryLabel": "Long-run balance",
+  "@planMetadataLongRunAdvisoryLabel": { "description": "Label for a persisted long-run share advisory" },
+  "planMetadataLongRunAdvisory": "The longest run is {sharePercent}% of peak week. Adding another run would make it a safer share of your week.",
+  "@planMetadataLongRunAdvisory": {
+    "description": "Persisted long-run share advisory with a calculated percentage",
+    "placeholders": {
+      "sharePercent": { "type": "int" }
+    }
+  },
+
   "planMetadataReadinessRaceReady": "Race ready",
   "@planMetadataReadinessRaceReady": { "description": "Readiness level label: race ready" },
 
@@ -1787,6 +1874,21 @@
 
   "planMetadataPhaseUnsupportedFallback": "Fallback",
   "@planMetadataPhaseUnsupportedFallback": { "description": "Plan phase label: unsupported fallback" },
+
+  "planMetadataTaperFocusLabel": "Taper focus",
+  "@planMetadataTaperFocusLabel": { "description": "Label for the canonical final-week taper focus" },
+  "planMetadataTaperFocusShortPlan": "Freshen up; no fitness-building workouts remain.",
+  "@planMetadataTaperFocusShortPlan": { "description": "Taper focus for plans one week long" },
+  "planMetadataTaperFocusFiveK": "Keep strides sharp and reduce total volume.",
+  "@planMetadataTaperFocusFiveK": { "description": "Taper focus for a 5K plan" },
+  "planMetadataTaperFocusTenK": "Keep one light 10K-rhythm touch and arrive fresh.",
+  "@planMetadataTaperFocusTenK": { "description": "Taper focus for a 10K plan" },
+  "planMetadataTaperFocusHalfMarathon": "Reduce long-run load and preserve threshold feel.",
+  "@planMetadataTaperFocusHalfMarathon": { "description": "Taper focus for a half-marathon plan" },
+  "planMetadataTaperFocusMarathon": "Protect freshness, fueling, sleep, and easy movement.",
+  "@planMetadataTaperFocusMarathon": { "description": "Taper focus for a marathon plan" },
+  "planMetadataTaperFocusUnsupported": "Reduce volume and keep all running comfortable.",
+  "@planMetadataTaperFocusUnsupported": { "description": "Taper focus for unsupported race distances" },
 
   "planGuidancePaceZonesTitle": "Pace Zones",
   "@planGuidancePaceZonesTitle": {
@@ -2341,6 +2443,32 @@
 
   "trainingPlanEffortVeryEasy": "Very Easy",
   "@trainingPlanEffortVeryEasy": { "description": "Training plan effort label: very easy" },
+
+  "sessionChangeReasonLabel": "Why this session changed",
+  "@sessionChangeReasonLabel": { "description": "Label for a canonical generated session change reason" },
+  "changeReasonRaceWeek": "Reduced for race week.",
+  "@changeReasonRaceWeek": { "description": "Canonical reason for a race-week session adjustment" },
+  "changeReasonTaper": "Reduced for taper and race readiness.",
+  "@changeReasonTaper": { "description": "Canonical reason for a taper session adjustment" },
+  "changeReasonDeload": "Reduced for a recovery week.",
+  "@changeReasonDeload": { "description": "Canonical reason for a deload session adjustment" },
+  "changeReasonUnselectedWeekday": "Rest day: {day} is not one of your selected running days.",
+  "@changeReasonUnselectedWeekday": {
+    "description": "Canonical reason for rest on an unselected weekday",
+    "placeholders": { "day": { "type": "String" } }
+  },
+  "changeReasonHealthGuardrail": "Reduced to respect your health guardrails.",
+  "@changeReasonHealthGuardrail": { "description": "Canonical reason for a health-based session adjustment" },
+  "changeReasonRecoveryGuardrail": "Reduced to protect your recovery.",
+  "@changeReasonRecoveryGuardrail": { "description": "Canonical reason for a recovery-based session adjustment" },
+  "changeReasonInfeasibleWeek": "Adjusted to keep this week manageable.",
+  "@changeReasonInfeasibleWeek": { "description": "Canonical reason for an infeasible-week session adjustment" },
+  "changeReasonBeforeLongRun": "Rest before your long run.",
+  "@changeReasonBeforeLongRun": { "description": "Canonical reason for rest before a long run" },
+  "changeReasonScheduledRest": "Scheduled rest supports your training balance.",
+  "@changeReasonScheduledRest": { "description": "Canonical reason for a scheduled rest session" },
+  "changeReasonQualityBudget": "Easy or rest work keeps quality training within this week's limit.",
+  "@changeReasonQualityBudget": { "description": "Canonical reason for a quality-work budget adjustment" },
 
   "sessionCompletedAt": "Completed · {time}",
   "@sessionCompletedAt": {
@@ -4220,5 +4348,122 @@
   "changeScheduleUpdatedTimeCap": "{day}: {cap}",
   "@changeScheduleUpdatedTimeCap": { "placeholders": { "day": { "type": "String" }, "cap": { "type": "String" } } },
   "changeScheduleComparisonSessionDetailSeparator": ", ",
-  "changeScheduleComparisonSessionListSeparator": "; "
+  "changeScheduleComparisonSessionListSeparator": "; ",
+
+  "canonicalCopyTimeHours": "{hours} h",
+  "@canonicalCopyTimeHours": { "placeholders": { "hours": { "type": "int" } } },
+  "canonicalCopyTimeHoursMinutes": "{hours} h {minutes} min",
+  "@canonicalCopyTimeHoursMinutes": { "placeholders": { "hours": { "type": "int" }, "minutes": { "type": "int" } } },
+  "canonicalCopyTimeHoursMinutesSeconds": "{hours} h {minutes} min {seconds} s",
+  "@canonicalCopyTimeHoursMinutesSeconds": { "placeholders": { "hours": { "type": "int" }, "minutes": { "type": "int" }, "seconds": { "type": "int" } } },
+  "canonicalCopyTimeMinutes": "{minutes} min",
+  "@canonicalCopyTimeMinutes": { "placeholders": { "minutes": { "type": "int" } } },
+  "canonicalCopyTimeMinutesSeconds": "{minutes} min {seconds} s",
+  "@canonicalCopyTimeMinutesSeconds": { "placeholders": { "minutes": { "type": "int" }, "seconds": { "type": "int" } } },
+  "canonicalCopyTimeSeconds": "{seconds} s",
+  "@canonicalCopyTimeSeconds": { "placeholders": { "seconds": { "type": "int" } } },
+
+  "coachCueRestDay": "Rest today. Let recovery do its work.",
+  "coachCueCrossTraining": "Keep cross-training light and leave your legs fresh.",
+  "coachCueEasy": "Run {durationMinutes} min at an easy, conversational effort.",
+  "@coachCueEasy": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueEasyWithStrides": "Run easy, then add {strideReps} × {strideSeconds}-second relaxed strides.",
+  "@coachCueEasyWithStrides": { "placeholders": { "strideReps": { "type": "int" }, "strideSeconds": { "type": "int" } } },
+  "coachCueRecovery": "Keep this {durationMinutes}-minute run very easy to absorb the work.",
+  "@coachCueRecovery": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueLongRun": "Settle in for {durationMinutes} minutes at a patient, sustainable effort.",
+  "@coachCueLongRun": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueShortLongRun": "Keep this shortened long run to {durationMinutes} minutes and finish fresh.",
+  "@coachCueShortLongRun": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueProgression": "Build gradually across {durationMinutes} minutes; finish stronger, not strained.",
+  "@coachCueProgression": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueTempo": "Hold a controlled, comfortably hard rhythm for {durationMinutes} minutes.",
+  "@coachCueTempo": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueThreshold": "Stay strong and repeatable for {durationMinutes} minutes around threshold effort.",
+  "@coachCueThreshold": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueIntervals": "{intervalReps} × {intervalRepDistanceMeters} with {intervalRecoverySeconds} s easy recovery. Keep each rep controlled.",
+  "@coachCueIntervals": { "placeholders": { "intervalReps": { "type": "int" }, "intervalRepDistanceMeters": { "type": "String" }, "intervalRecoverySeconds": { "type": "int" } } },
+  "coachCueHillRepeats": "Run {intervalReps} hill repeats with powerful, controlled form.",
+  "@coachCueHillRepeats": { "placeholders": { "intervalReps": { "type": "int" } } },
+  "coachCueFartlek": "Use {durationMinutes} minutes of smooth surges; recover fully between changes of pace.",
+  "@coachCueFartlek": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueRacePace": "Practice race rhythm for {durationMinutes} minutes while keeping form relaxed.",
+  "@coachCueRacePace": { "placeholders": { "durationMinutes": { "type": "int" } } },
+  "coachCueSharpener": "{intervalReps} × {intervalRepDistanceMeters} to sharpen the legs; take {intervalRecoverySeconds} s easy recovery.",
+  "@coachCueSharpener": { "placeholders": { "intervalReps": { "type": "int" }, "intervalRepDistanceMeters": { "type": "String" }, "intervalRecoverySeconds": { "type": "int" } } },
+  "coachCueClubRun": "Treat the club run as today’s planned session and keep the effort appropriate.",
+  "coachCueProtectedClubRun": "Keep this protected club run within its planned effort; do not turn it into an extra hard day.",
+
+  "raceGuidanceRaceDayExecutionFiveK": "Start controlled for the first kilometer, then build into your 5K effort.",
+  "raceGuidanceRaceDayExecutionTenK": "Settle into controlled 10K rhythm early; race the final third with intent.",
+  "raceGuidanceRaceDayExecutionHalfMarathon": "Run the opening miles patiently, then commit to your half-marathon rhythm.",
+  "raceGuidanceRaceDayExecutionMarathon": "Protect the early miles, fuel on schedule, and let your marathon effort build late.",
+  "raceGuidanceRaceDayExecutionOther": "Start controlled, settle into rhythm, and finish with your strongest sustainable effort.",
+
+  "raceGuidanceWarmupFiveK": "Warm up for {warmupMinutes} min: easy jog, drills, then a few relaxed strides.",
+  "@raceGuidanceWarmupFiveK": { "placeholders": { "warmupMinutes": { "type": "int" } } },
+  "raceGuidanceWarmupTenK": "Warm up for {warmupMinutes} min: easy jog and light strides to feel ready.",
+  "@raceGuidanceWarmupTenK": { "placeholders": { "warmupMinutes": { "type": "int" } } },
+  "raceGuidanceWarmupHalfMarathon": "Warm up for {warmupMinutes} min: easy movement, mobility, and a few short pickups.",
+  "@raceGuidanceWarmupHalfMarathon": { "placeholders": { "warmupMinutes": { "type": "int" } } },
+  "raceGuidanceWarmupMarathon": "Warm up for {warmupMinutes} min: stay easy and save energy for the race.",
+  "@raceGuidanceWarmupMarathon": { "placeholders": { "warmupMinutes": { "type": "int" } } },
+  "raceGuidanceWarmupOther": "Warm up for {warmupMinutes} min: easy movement and a few controlled pickups.",
+  "@raceGuidanceWarmupOther": { "placeholders": { "warmupMinutes": { "type": "int" } } },
+
+  "raceGuidanceTargetTime": "Aim for {primaryTargetSec}; {stretchTargetSec} is your stretch target.",
+  "@raceGuidanceTargetTime": { "placeholders": { "primaryTargetSec": { "type": "String" }, "stretchTargetSec": { "type": "String" } } },
+  "raceGuidanceTargetTimePrimaryOnly": "Aim for {primaryTargetSec}.",
+  "@raceGuidanceTargetTimePrimaryOnly": { "placeholders": { "primaryTargetSec": { "type": "String" } } },
+  "raceGuidanceTargetByEffort": "Race by effort: controlled early, steady through the middle, and stronger late.",
+
+  "raceGuidanceSplitEven": "Aim for even effort and even splits. Save a little for the last segment.",
+  "raceGuidanceSplitRolling": "Run the climbs by effort, recover smoothly on descents, and avoid chasing pace.",
+  "raceGuidanceSplitHilly": "Stay patient uphill, use the descents with control, and race by effort.",
+  "raceGuidanceSplitByEffort": "Run by effort: controlled early, steady through the middle, and stronger late.",
+
+  "raceGuidanceWhenToPressFiveK": "Begin to press after halfway if your form and breathing remain controlled.",
+  "raceGuidanceWhenToPressTenK": "Assess at halfway, then press from the final third if you can stay composed.",
+  "raceGuidanceWhenToPressHalfMarathon": "Wait until the final 5 km before pressing, unless effort is clearly sustainable.",
+  "raceGuidanceWhenToPressMarathon": "Stay patient until late; only press after fueling and effort both remain under control.",
+  "raceGuidanceWhenToPressOther": "Press only when your form is stable and the effort remains sustainable.",
+
+  "raceGuidanceWhatToAvoidFiveK": "Avoid going out too fast or responding to every early surge.",
+  "raceGuidanceWhatToAvoidTenK": "Avoid forcing pace in the opening kilometers; keep early effort controlled.",
+  "raceGuidanceWhatToAvoidHalfMarathon": "Avoid chasing pace on hills or spending energy before the final third.",
+  "raceGuidanceWhatToAvoidMarathon": "Avoid surging early, skipping fuel, or trying to bank time.",
+  "raceGuidanceWhatToAvoidOther": "Avoid early surges and any effort you cannot sustain to the finish.",
+
+  "raceGuidanceCoachingNotesFiveK": "Trust your speed: stay relaxed early and use your kick when it matters.",
+  "raceGuidanceCoachingNotesTenK": "Keep your rhythm simple: controlled early, committed late.",
+  "raceGuidanceCoachingNotesHalfMarathon": "Be patient, fuel calmly, and let your durable rhythm carry you late.",
+  "raceGuidanceCoachingNotesMarathon": "Respect the distance: fuel, stay patient, and make decisions late.",
+  "raceGuidanceCoachingNotesOther": "Trust the plan, stay composed, and adjust only for what the course gives you.",
+
+  "raceGuidanceSleepNotes": "Prioritize a calm routine and a full night of sleep before race day.",
+
+  "raceGuidanceFuelingFiveK": "Fuel normally before the start; no mid-race fueling is needed.",
+  "raceGuidanceFuelingTenK": "Fuel normally before the start; focus on a familiar pre-race meal.",
+  "raceGuidanceFuelingHalfMarathon": "Take fuel every {fuelingIntervalMinutes} min and use the plan you practiced.",
+  "@raceGuidanceFuelingHalfMarathon": { "placeholders": { "fuelingIntervalMinutes": { "type": "int" } } },
+  "raceGuidanceFuelingMarathon": "Begin fueling early, then take fuel every {fuelingIntervalMinutes} min.",
+  "@raceGuidanceFuelingMarathon": { "placeholders": { "fuelingIntervalMinutes": { "type": "int" } } },
+  "raceGuidanceFuelingOther": "Take fuel every {fuelingIntervalMinutes} min if your practiced race plan calls for it.",
+  "@raceGuidanceFuelingOther": { "placeholders": { "fuelingIntervalMinutes": { "type": "int" } } },
+
+  "raceGuidanceHydrationFlat": "Sip to thirst and take regular small drinks at aid stations.",
+  "raceGuidanceHydrationRolling": "Take small drinks consistently, especially before longer climbs.",
+  "raceGuidanceHydrationHilly": "Drink early and consistently; climbs can make dehydration feel worse.",
+  "raceGuidanceHydrationUnknown": "Use your practiced hydration plan and adjust for conditions.",
+
+  "raceGuidanceTaperFiveK": "Keep the taper light: short easy runs, relaxed strides, and plenty of sleep.",
+  "raceGuidanceTaperTenK": "Reduce volume, keep a little rhythm, and arrive eager to race.",
+  "raceGuidanceTaperHalfMarathon": "Protect fresh legs: reduce volume, keep routines calm, and prioritize sleep.",
+  "raceGuidanceTaperMarathon": "Keep the taper conservative: protect sleep, fuel well, and avoid extra fatigue.",
+  "raceGuidanceTaperOther": "Reduce unnecessary fatigue and keep race-week routines simple.",
+
+  "raceGuidanceWeatherCourseFlat": "Check the forecast, dress for the conditions, and use the flat course to hold steady effort.",
+  "raceGuidanceWeatherCourseRolling": "Check the forecast and let effort—not pace—guide the hills.",
+  "raceGuidanceWeatherCourseHilly": "Study the climbs and descents, then plan effort rather than chasing pace.",
+  "raceGuidanceWeatherCourseUnknown": "Check the forecast and course details, then adjust effort on race day."
 }

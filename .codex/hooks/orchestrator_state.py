@@ -332,6 +332,14 @@ def _load_state_no_lock() -> Dict[str, Any]:
                 pre_tool_signature["transcript_path"] = ""
             if not isinstance(state["turn"].get("tool_call_actors"), dict):
                 state["turn"]["tool_call_actors"] = {}
+            else:
+                normalized_tool_call_actors: Dict[str, Any] = {}
+                for path, actor in state["turn"]["tool_call_actors"].items():
+                    normalized_path = normalize_transcript_path(path)
+                    if not normalized_path:
+                        continue
+                    normalized_tool_call_actors[normalized_path] = actor
+                state["turn"]["tool_call_actors"] = normalized_tool_call_actors
             return state
     except (OSError, json.JSONDecodeError):
         return default_state()
@@ -492,21 +500,39 @@ def extract_event_transcript_path(event: Dict[str, Any]) -> str:
         return ""
 
     agent_path = event.get("agent_transcript_path")
-    if isinstance(agent_path, str) and agent_path.strip():
-        return agent_path.strip()
+    normalized = normalize_transcript_path(agent_path)
+    if normalized:
+        return normalized
 
     raw = event.get("raw")
     if isinstance(raw, dict):
-        raw_agent_path = raw.get("agent_transcript_path")
-        if isinstance(raw_agent_path, str) and raw_agent_path.strip():
-            return raw_agent_path.strip()
+        raw_agent_path = normalize_transcript_path(raw.get("agent_transcript_path"))
+        if raw_agent_path:
+            return raw_agent_path
+        normalized = normalize_transcript_path(raw.get("transcript_path"))
+        if normalized:
+            return normalized
 
-        raw_path = str(raw.get("transcript_path", "")).strip()
-        if raw_path:
-            return raw_path
+    normalized = normalize_transcript_path(event.get("transcript_path"))
+    if normalized:
+        return normalized
 
-    direct_path = str(event.get("transcript_path", "")).strip()
+    direct_path = normalize_transcript_path(event.get("agent_transcript_path"))
+    if direct_path:
+        return direct_path
     return direct_path
+
+
+def normalize_transcript_path(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+
+    normalized = value.strip()
+    if not normalized:
+        return ""
+    if normalized.lower() in {"none", "null"}:
+        return ""
+    return normalized
 
 
 def _decode_possible_json(value: Any) -> Any:
@@ -570,6 +596,10 @@ SUBAGENT_TASK_ID_PROMPT_LINE_PATTERN = re.compile(
     r"(?im)^\s*(?:[-*]\s*)?task\s*id\s*:\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*$",
     re.IGNORECASE,
 )
+STRICT_COLLABORATION_TASK_LINE_PATTERN = re.compile(
+    r"(?im)^\s*Collaboration\s+task:\s*(coder|reviewer|researcher|explorer|scribe)__[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?\s*$",
+    re.IGNORECASE,
+)
 
 
 def extract_task_ids_from_prompt_lines(text: str) -> list[str]:
@@ -582,6 +612,27 @@ def extract_task_ids_from_prompt_lines(text: str) -> list[str]:
             continue
         ids.append(normalized)
     return ids
+
+
+def extract_collaboration_task_lines_from_prompt(
+    text: str,
+) -> list[tuple[str, str, str]]:
+    if not isinstance(text, str):
+        return []
+    identities: list[tuple[str, str, str]] = []
+    for line in text.splitlines():
+        match = STRICT_COLLABORATION_TASK_LINE_PATTERN.match(line.strip())
+        if not match:
+            continue
+        encoded_name = match.group(0).split(":", 1)[-1].strip().lower()
+        encoded = extract_encoded_task_name_identity(encoded_name)
+        if encoded is None:
+            continue
+        role, task_id, count = encoded
+        if count != 1:
+            continue
+        identities.append((role, task_id, encoded_name))
+    return identities
 
 
 def extract_task_ids(text: str) -> list[str]:
@@ -771,7 +822,16 @@ def extract_transcript_session_identity(
 
         parent_thread_id = thread_spawn.get("parent_thread_id")
         depth = thread_spawn.get("depth")
-        agent_path = _normalize_agent_path(thread_spawn.get("agent_path"))
+        raw_agent_path = thread_spawn.get("agent_path")
+        has_explicit_agent_path = (
+            raw_agent_path is not None
+            and not (isinstance(raw_agent_path, str) and not raw_agent_path.strip())
+        )
+        agent_path = (
+            _normalize_agent_path(raw_agent_path)
+            if has_explicit_agent_path
+            else ""
+        )
         agent_path_parts = agent_path.strip("/").split("/") if agent_path else []
         if (
             not isinstance(parent_thread_id, str)
@@ -779,7 +839,20 @@ def extract_transcript_session_identity(
             or not isinstance(depth, int)
             or isinstance(depth, bool)
             or depth < 1
-            or not agent_path
+        ):
+            return None
+
+        if not has_explicit_agent_path:
+            return {
+                "thread_id": thread_id.strip(),
+                "parent_thread_id": parent_thread_id.strip(),
+                "depth": depth,
+                "agent_path": "",
+                "is_subagent": True,
+            }
+
+        if (
+            not agent_path
             or agent_path_parts[0] != "root"
             or len(agent_path_parts) - 1 != depth
         ):
@@ -919,6 +992,118 @@ def _extract_matching_collaboration_spawn_prompt(
     return ""
 
 
+def _coordinator_spawn_event_payload(record: Dict[str, Any]) -> Dict[str, Any] | None:
+    payload = record.get("payload") if isinstance(record, dict) else None
+    if not isinstance(payload, dict):
+        return None
+
+    if str(payload.get("type", "")).lower() not in {
+        "function_call",
+        "custom_tool_call",
+        "tool_call",
+    }:
+        return None
+
+    tool_name = str(payload.get("name", "")).strip()
+    namespace = str(payload.get("namespace", "")).strip()
+    if not _is_collaboration_spawn_tool(tool_name, namespace):
+        return None
+
+    return {
+        "tool_name": tool_name,
+        "namespace": namespace,
+        "tool_input": payload.get("arguments", payload.get("input", payload.get("tool_input"))),
+    }
+
+
+def recover_coordinator_spawn_evidence(
+    child_transcript_path: str | Path,
+    coordinator_transcript_paths: Iterable[str | Path],
+) -> list[Dict[str, Any]]:
+    child_identity = extract_transcript_session_identity(child_transcript_path)
+    if not isinstance(child_identity, dict) or child_identity.get("is_subagent") is not True:
+        return []
+
+    task_name = _task_name_component(child_identity.get("agent_path"))
+    if not task_name:
+        return []
+
+    recovered: list[dict[str, Any]] = []
+    for coordinator_transcript_path in coordinator_transcript_paths:
+        coordinator_path = str(coordinator_transcript_path).strip()
+        if not coordinator_path:
+            continue
+
+        coordinator_identity = extract_transcript_session_identity(coordinator_path)
+        if not isinstance(coordinator_identity, dict):
+            continue
+
+        if not _is_exact_direct_child_session(
+            coordinator_identity,
+            child_identity,
+            task_name,
+        ):
+            continue
+
+        boundary = collaboration_spawn_session_boundary(coordinator_path, task_name)
+        if not isinstance(boundary, dict):
+            continue
+
+        for idx, record in enumerate(_iter_transcript_records(coordinator_path), start=1):
+            event = _coordinator_spawn_event_payload(record)
+            if not isinstance(event, dict):
+                continue
+
+            spawn_payload = _collaboration_spawn_payload(event)
+            if not isinstance(spawn_payload, dict):
+                continue
+
+            spawn_task_name = _normalize_task_name(spawn_payload.get("task_name"))
+            if not spawn_task_name or spawn_task_name != task_name:
+                continue
+
+            encoded_identity = extract_encoded_task_name_identity(spawn_task_name)
+            if not encoded_identity:
+                continue
+
+            role, task_id, task_id_count = encoded_identity
+            message = _collaboration_spawn_message(spawn_payload)
+            diagnostics = collaboration_spawn_diagnostics(event)
+            message_kind = diagnostics.get("message_kind") if isinstance(diagnostics, dict) else ""
+
+            if message_kind == "plaintext_sentinel":
+                prompt_role, prompt_task_id, prompt_task_id_count = extract_internal_subagent_identity(
+                    str(message) if isinstance(message, str) else ""
+                )
+                if prompt_task_id_count != 1 or prompt_task_id != task_id or prompt_role != role:
+                    continue
+            elif message_kind == "opaque_encrypted":
+                if not _is_valid_opaque_spawn_message(message):
+                    continue
+            else:
+                continue
+
+            recovered.append({
+                "seq": idx,
+                "coordinator_transcript_path": coordinator_path,
+                "coordinator_agent_path": boundary["coordinator_agent_path"],
+                "coordinator_depth": boundary["coordinator_depth"],
+                "coordinator_thread_id": boundary["coordinator_thread_id"],
+                "expected_agent_path": boundary["expected_agent_path"],
+                "expected_child_depth": boundary["expected_child_depth"],
+                "identity_source": (
+                    "prompt_sentinel" if message_kind == "plaintext_sentinel" else "encoded_task_name"
+                ),
+                "message_kind": message_kind,
+                "role": role,
+                "task_id": task_id,
+                "task_id_count": task_id_count,
+                "task_name": task_name,
+            })
+
+    return recovered
+
+
 def extract_internal_subagent_prompt_from_transcript(
     transcript_path: str | Path,
     agent: str | None = None,
@@ -942,9 +1127,16 @@ def extract_internal_subagent_prompt_from_transcript(
             if normalized_agent and normalize_agent(sentinel or "") != normalized_agent:
                 continue
             return correlated_prompt
-        # A thread-spawn transcript may include the coordinator's forked history.
-        # Without an exact trusted spawn match, scanning it would misattribute an
-        # older subagent prompt to the current path.
+        if child_identity.get("agent_path"):
+            # A thread-spawn transcript with explicit agent_path should require
+            # trusted coordinator correlation.
+            return ""
+        direct_prompt = extract_first_internal_subagent_prompt_from_transcript(
+            transcript_path,
+            agent=agent,
+        )
+        if _extract_internal_sentinel(direct_prompt):
+            return direct_prompt
         return ""
 
     direct_prompt = extract_first_internal_subagent_prompt_from_transcript(
@@ -969,6 +1161,21 @@ def extract_internal_subagent_identity(
     task_ids = extract_task_ids_from_prompt_lines(prompt_text)
     task_id = task_ids[0] if len(task_ids) == 1 else None
     return role, task_id, len(task_ids)
+
+
+def _extract_strict_task_name_from_prompt(
+    prompt_text: str,
+    expected_role: str | None,
+) -> tuple[str | None, str | None, str | None]:
+    expected = normalize_agent(expected_role) if isinstance(expected_role, str) else ""
+    matches: list[tuple[str, str, str]] = []
+    for role, task_id, encoded_name in extract_collaboration_task_lines_from_prompt(prompt_text):
+        if expected and role != expected:
+            continue
+        matches.append((role, task_id, encoded_name))
+    if len(matches) != 1:
+        return None, None, None
+    return matches[0]
 
 
 _ENCODED_TASK_NAME_RE = re.compile(
@@ -1011,9 +1218,46 @@ def strict_agent_session_identity(
         return None
     agent_path = identity.get("agent_path")
     thread_id = identity.get("thread_id")
-    if not isinstance(agent_path, str) or not isinstance(thread_id, str):
+    parent_thread_id = identity.get("parent_thread_id")
+    depth = identity.get("depth")
+    if (
+        not isinstance(agent_path, str)
+        or not isinstance(thread_id, str)
+        or not isinstance(parent_thread_id, str)
+        or not isinstance(depth, int)
+        or isinstance(depth, bool)
+        or depth < 1
+    ):
         return None
-    name = agent_path.rsplit("/", 1)[-1]
+
+    if agent_path:
+        name = agent_path.rsplit("/", 1)[-1]
+    else:
+        prompt_text = extract_first_internal_subagent_prompt_from_transcript(
+            transcript_path,
+            agent=expected_role,
+        )
+        if not _has_internal_sentinel_at_top(prompt_text):
+            return None
+        role = classify_agent({"agent": _extract_internal_sentinel(prompt_text)})
+        if role not in {"coder", "reviewer", "researcher", "explorer", "scribe"}:
+            return None
+        if expected_role and role != expected_role:
+            return None
+        task_ids = extract_task_ids_from_prompt_lines(prompt_text)
+        if len(task_ids) != 1:
+            return None
+        task_id = task_ids[0]
+        if not is_canonical_task_id(task_id):
+            return None
+        line_role, line_task_id, name = _extract_strict_task_name_from_prompt(
+            prompt_text,
+            role,
+        )
+        if line_role is None or line_task_id != task_id:
+            return None
+        agent_path = f"/root/{name}"
+
     encoded = extract_encoded_task_name_identity(name)
     if encoded is None:
         return None
@@ -1090,18 +1334,96 @@ def record_lifecycle_violation(turn: Dict[str, Any], task_id: str | None, messag
             ledger["violations"].append(message)
 
 
+def _coordinator_evidence_is_duplicate(
+    evidence: Dict[str, Any],
+    existing: list[Dict[str, Any]],
+) -> bool:
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        if (
+            item.get("coordinator_transcript_path")
+            == str(evidence.get("coordinator_transcript_path", ""))
+            and item.get("task_name") == evidence.get("task_name")
+            and item.get("seq") == evidence.get("seq")
+        ):
+            return True
+    return False
+
+
+def _clear_prompt_missing_lifecycle_violations(
+    turn: Dict[str, Any],
+    role: str,
+    task_id: str,
+) -> None:
+    message = (
+        f"{role} prompt must contain exactly one Task ID line matching "
+        "encoded collaboration name"
+    )
+    violations = turn.get("lifecycle_violations")
+    if isinstance(violations, list):
+        turn["lifecycle_violations"] = [
+            item for item in violations
+            if not (
+                isinstance(item, dict)
+                and item.get("message") == message
+                and item.get("task_id") == task_id
+            )
+        ]
+
+    ledgers = turn.get("task_ledgers")
+    if not isinstance(ledgers, dict):
+        return
+    ledger = ledgers.get(task_id)
+    if not isinstance(ledger, dict):
+        return
+    ledger_violations = ledger.get("violations")
+    if not isinstance(ledger_violations, list):
+        return
+    ledger["violations"] = [
+        item for item in ledger_violations if item != message
+    ]
+
+
 def validate_strict_prompt_identity(
     turn: Dict[str, Any], identity: Dict[str, Any], prompt_text: str,
     *,
     record_task_violation: bool = True,
+    transcript_path: str | Path | None = None,
+    coordinator_transcript_paths: Iterable[str | Path] | None = None,
 ) -> bool:
     """Require plaintext Task ID evidence or an explicitly correlated opaque spawn."""
+    role = str(identity.get("role", "agent"))
+    task_id = str(identity.get("task_id", ""))
+    missing_prompt_violation = (
+        f"{role} prompt must contain exactly one Task ID line matching "
+        "encoded collaboration name"
+    )
     violation_task_id = (
         str(identity.get("task_id", "")) if record_task_violation else None
     )
     if not isinstance(prompt_text, str) or not prompt_text.strip():
-        task_id = str(identity.get("task_id", ""))
-        role = str(identity.get("role", "agent"))
+        if coordinator_transcript_paths is None:
+            coordinator_transcript_paths = ()
+        if transcript_path:
+            existing_evidence = list(turn.get("collaboration_spawn_evidence", []))
+            recovered = recover_coordinator_spawn_evidence(
+                transcript_path,
+                coordinator_transcript_paths,
+            )
+            for evidence in recovered:
+                if not isinstance(evidence, dict):
+                    continue
+                if evidence.get("coordinator_transcript_path") in {
+                    str(path) for path in coordinator_transcript_paths if str(path).strip()
+                } and evidence.get("message_kind") in {"plaintext_sentinel", "opaque_encrypted"}:
+                    if evidence.get("identity_source") not in {"prompt_sentinel", "encoded_task_name"}:
+                        continue
+                    if not _coordinator_evidence_is_duplicate(evidence, existing_evidence):
+                        existing_evidence.append(evidence)
+            if existing_evidence:
+                turn["collaboration_spawn_evidence"] = existing_evidence[-25:]
+
         correlated_prompt_evidence = any(
             isinstance(evidence, dict)
             and evidence.get("role") == role
@@ -1124,19 +1446,22 @@ def validate_strict_prompt_identity(
             for evidence in turn.get("collaboration_spawn_evidence", [])
         )
         if correlated_prompt_evidence:
+            _clear_prompt_missing_lifecycle_violations(
+                turn,
+                role,
+                task_id,
+            )
             return True
         record_lifecycle_violation(
             turn, violation_task_id,
-            f"{role} prompt must contain exactly one Task ID line matching encoded collaboration name",
+            missing_prompt_violation,
         )
         return False
     task_ids = extract_task_ids_from_prompt_lines(prompt_text)
-    role = str(identity.get("role", "agent"))
-    task_id = str(identity.get("task_id", ""))
     if len(task_ids) != 1:
         record_lifecycle_violation(
             turn, violation_task_id,
-            f"{role} prompt must contain exactly one Task ID line matching encoded collaboration name",
+            missing_prompt_violation,
         )
         return False
     if task_ids[0] != task_id:
@@ -1145,6 +1470,11 @@ def validate_strict_prompt_identity(
             f"{role} prompt Task ID does not exactly match encoded collaboration name",
         )
         return False
+    _clear_prompt_missing_lifecycle_violations(
+        turn,
+        role,
+        task_id,
+    )
     return True
 
 
@@ -1434,6 +1764,19 @@ def _identity_from_collaboration_spawn_evidence(
         return None, None, 0
 
     records = list(collaboration_spawn_evidence)
+    if not records:
+        records = [
+            evidence
+            for evidence in recover_coordinator_spawn_evidence(
+                transcript_path,
+                trusted_coordinator_paths,
+            )
+            if evidence.get("coordinator_transcript_path") in trusted_coordinator_paths
+            and evidence.get("message_kind") in {"plaintext_sentinel", "opaque_encrypted"}
+            and evidence.get("identity_source") in {"prompt_sentinel", "encoded_task_name"}
+            and evidence.get("task_name") == task_name
+        ]
+
     for evidence in reversed(records):
         if not isinstance(evidence, dict):
             continue

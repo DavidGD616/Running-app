@@ -12,6 +12,26 @@ const WeekdaySchema = z.enum([
   "day_sat",
 ]);
 
+const ClubRunEffortSchema = z.enum([
+  "easy_social",
+  "steady",
+  "workout",
+  "varies",
+]);
+
+/**
+ * A club-run commitment is runner-provided schedule data, never coach copy.
+ * Keep its optional name opaque so generation can preserve the commitment
+ * without interpreting or localizing user-entered text.
+ */
+const ClubRunCommitmentSchema = z.object({
+  name: z.string().optional(),
+  days: z.array(WeekdaySchema).min(1),
+  distanceKm: z.number().positive(),
+  isProtected: z.boolean().default(false),
+  effort: ClubRunEffortSchema,
+}).strict();
+
 const TimeSlotSchema = z.enum([
   "time_20_min",
   "time_30_min",
@@ -22,13 +42,15 @@ const TimeSlotSchema = z.enum([
   "time_2_plus_hours",
 ]);
 
-const PreferredTimeOfDaySchema = z.enum([
+export const PreferredTimeOfDaySchema = z.enum([
   "time_of_day_early_morning",
   "time_of_day_morning",
   "time_of_day_afternoon",
   "time_of_day_evening",
   "time_of_day_no_preference",
 ]);
+
+export type PreferredTimeOfDay = z.infer<typeof PreferredTimeOfDaySchema>;
 
 const GoalRaceSchema = z.enum([
   "race_5k",
@@ -113,11 +135,39 @@ const StrengthCategorySchema = z.enum([
   "full_body",
 ]);
 
-const SameDayOrderSchema = z.enum([
+export const SameDayOrderSchema = z.enum([
   "run_first",
   "lift_first",
   "separate_sessions",
   "it_depends",
+]);
+
+export type SameDayOrder = z.infer<typeof SameDayOrderSchema>;
+
+export const SessionChangeReasonKeySchema = z.enum([
+  "changeReasonRaceWeek",
+  "changeReasonTaper",
+  "changeReasonDeload",
+  "changeReasonUnselectedWeekday",
+  "changeReasonHealthGuardrail",
+  "changeReasonRecoveryGuardrail",
+  "changeReasonInfeasibleWeek",
+  "changeReasonBeforeLongRun",
+  "changeReasonScheduledRest",
+  "changeReasonQualityBudget",
+]);
+
+export type SessionChangeReasonKey = z.infer<
+  typeof SessionChangeReasonKeySchema
+>;
+
+const CoachingTaperFocusKeySchema = z.enum([
+  "taperFinalWeekFocusShortPlan",
+  "taperFinalWeekFocusFiveK",
+  "taperFinalWeekFocusTenK",
+  "taperFinalWeekFocusHalfMarathon",
+  "taperFinalWeekFocusMarathon",
+  "taperFinalWeekFocusUnsupported",
 ]);
 
 const RaceCourseTerrainSchema = z.enum([
@@ -278,8 +328,19 @@ const GoalProfileSchema = z.object({
 const ScheduleProfileSchema = z.object({
   trainingDays: z.number().int().min(1).max(7),
   longRunDay: WeekdaySchema,
-  weekdayTime: TimeSlotSchema,
-  weekendTime: TimeSlotSchema,
+  // Optional because plan duration is derived from training intent and race
+  // constraints; legacy profiles may still contain the retired time fields.
+  weekdayTime: TimeSlotSchema.optional(),
+  weekendTime: TimeSlotSchema.optional(),
+  // Optional for backward compatibility with stored profiles created before
+  // the schedule screen persisted exact weekdays.
+  runningDays: z.array(WeekdaySchema).min(1).max(7).refine(
+    (days) => new Set(days).size === days.length,
+    { message: "schedule.runningDays must not contain duplicate weekdays." },
+  ).optional(),
+  // Defaulting preserves backward compatibility for plans generated before
+  // club-run commitments were part of the request contract.
+  clubRuns: z.array(ClubRunCommitmentSchema).default([]),
   preferredTimeOfDay: PreferredTimeOfDaySchema.optional(),
   planStartDate: z.string().refine(isCalendarDateOnly, {
     message: "schedule.planStartDate must be a valid YYYY-MM-DD date.",
@@ -455,10 +516,26 @@ export const TargetZoneSchema = z.enum([
 const PaceValueSchema = z.number().int().positive();
 
 const PaceZoneSchema = z.object({
-  paceMinSecPerKm: PaceValueSchema,
-  paceMaxSecPerKm: PaceValueSchema,
+  paceMinSecPerKm: PaceValueSchema.nullable(),
+  paceMaxSecPerKm: PaceValueSchema.nullable(),
 }).strict().superRefine((zone, ctx) => {
-  if (zone.paceMinSecPerKm > zone.paceMaxSecPerKm) {
+  const hasPaceMin = zone.paceMinSecPerKm != null;
+  const hasPaceMax = zone.paceMaxSecPerKm != null;
+
+  if (hasPaceMin !== hasPaceMax) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pace zones require both pace values or both null.",
+      path: [hasPaceMin ? "paceMaxSecPerKm" : "paceMinSecPerKm"],
+    });
+    return;
+  }
+
+  if (
+    zone.paceMinSecPerKm != null &&
+    zone.paceMaxSecPerKm != null &&
+    zone.paceMinSecPerKm > zone.paceMaxSecPerKm
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "paceMinSecPerKm must be <= paceMaxSecPerKm.",
@@ -475,9 +552,20 @@ export const WorkoutTargetSchema = z.object({
   paceMaxSecPerKm: PaceValueSchema.nullable(),
   effortCue: z.string().optional(),
 }).superRefine((target, ctx) => {
+  const hasPaceMin = target.paceMinSecPerKm != null;
+  const hasPaceMax = target.paceMaxSecPerKm != null;
+
+  if (hasPaceMin !== hasPaceMax) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Workout targets require both pace values or both null.",
+      path: [hasPaceMin ? "paceMaxSecPerKm" : "paceMinSecPerKm"],
+    });
+  }
+
   if (
     target.type === "pace" &&
-    (target.paceMinSecPerKm == null || target.paceMaxSecPerKm == null)
+    (!hasPaceMin || !hasPaceMax)
   ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -518,6 +606,53 @@ const requireWorkoutTargetForRunSessions = (
   }
 };
 
+/**
+ * Localization-ready plan copy is stored as a stable key plus JSON-safe
+ * primitives. The client owns looking up and formatting the translated copy.
+ */
+export const LocalizedPrimitiveSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+
+export const LocalizedArgsSchema = z.record(
+  z.string().trim().min(1),
+  LocalizedPrimitiveSchema,
+);
+
+const LocalizedMessageKeySchema = z.string().trim().min(1);
+
+/**
+ * Strict nested form for callers that need to pass a complete localized
+ * message around. Persisted generated-plan fields remain flattened as
+ * `<concept>Key` and `<concept>Args` for backward compatibility.
+ */
+export const LocalizedMessageSchema = z.object({
+  key: LocalizedMessageKeySchema,
+  args: LocalizedArgsSchema.nullable().optional(),
+}).strict();
+
+export type LocalizedPrimitive = z.infer<typeof LocalizedPrimitiveSchema>;
+export type LocalizedArgs = z.infer<typeof LocalizedArgsSchema>;
+export type LocalizedMessage = z.infer<typeof LocalizedMessageSchema>;
+
+const requireLocalizedKeyForArgs = (
+  key: string | null | undefined,
+  args: LocalizedArgs | null | undefined,
+  ctx: z.RefinementCtx,
+  argsField: string,
+) => {
+  if (args != null && key == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `${argsField} requires its corresponding localization key.`,
+      path: [argsField],
+    });
+  }
+};
+
 export const GeneratedSessionSchema = z.object({
   id: z.string(),
   date: z.string(),
@@ -527,7 +662,12 @@ export const GeneratedSessionSchema = z.object({
     .optional(),
   distanceKm: z.number().nullable(),
   durationMinutes: z.number().int().nullable(),
-  coachNote: z.string().nullable(),
+  // Legacy generated prose remains accepted while canonical copy rolls out.
+  coachNote: z.string().nullable().default(null),
+  coachNoteKey: LocalizedMessageKeySchema.nullable().optional(),
+  coachNoteArgs: LocalizedArgsSchema.nullable().optional(),
+  changeReasonKey: SessionChangeReasonKeySchema.nullable().optional(),
+  changeReasonArgs: LocalizedArgsSchema.nullable().optional(),
   targetZone: TargetZoneSchema.nullable(),
   warmUpMinutes: z.number().int().nullable(),
   coolDownMinutes: z.number().int().nullable(),
@@ -537,76 +677,43 @@ export const GeneratedSessionSchema = z.object({
   strideReps: z.number().int().nullable(),
   strideSeconds: z.number().int().nullable(),
   strideRecoverySeconds: z.number().int().nullable(),
+  // Marathon peak long runs may include a bounded race-pace work segment.
+  // Optional keeps older generated plans backward-compatible.
+  racePaceSegmentKm: z.number().positive().nullable().optional(),
   workoutTarget: WorkoutTargetSchema.nullable().optional(),
-}).superRefine(requireWorkoutTargetForRunSessions);
-
-const RepairedGeneratedSessionSchema = z.object({
-  id: z.string(),
-  date: z.string(),
-  weekNumber: z.number().int().min(1),
-  type: SessionTypeSchema,
-  phase: z.enum(["base", "build", "specific", "peak", "taperRace"]).nullable()
-    .optional(),
-  distanceKm: z.number().nullable(),
-  durationMinutes: z.number().int().nullable(),
-  coachNote: z.string().nullable(),
-  targetZone: TargetZoneSchema.nullable(),
-  warmUpMinutes: z.number().int().nullable(),
-  coolDownMinutes: z.number().int().nullable(),
-  intervalReps: z.number().int().nullable(),
-  intervalRepDistanceMeters: z.number().int().nullable(),
-  intervalRecoverySeconds: z.number().int().nullable(),
-  strideReps: z.number().int().nullable(),
-  strideSeconds: z.number().int().nullable(),
-  strideRecoverySeconds: z.number().int().nullable(),
-  workoutTarget: WorkoutTargetSchema,
-}).strict().superRefine(requireWorkoutTargetForRunSessions);
-
-const TargetedSessionRepairItemSchema = z.object({
-  sessionId: z.string(),
-  repairedSession: RepairedGeneratedSessionSchema,
-}).strict();
-
-const TargetedSessionRepairPatchItemSchema = z.object({
-  sessionId: z.string(),
-  type: SessionTypeSchema,
-  coachNote: z.string().trim().min(1),
-  workoutTarget: WorkoutTargetSchema.nullable().optional(),
-  distanceKm: z.number().nullable().optional(),
-  durationMinutes: z.number().int().nullable().optional(),
-  targetZone: TargetZoneSchema.nullable().optional(),
-  warmUpMinutes: z.number().int().nullable().optional(),
-  coolDownMinutes: z.number().int().nullable().optional(),
-  intervalReps: z.number().int().nullable().optional(),
-  intervalRepDistanceMeters: z.number().int().nullable().optional(),
-  intervalRecoverySeconds: z.number().int().nullable().optional(),
-  strideReps: z.number().int().nullable().optional(),
-  strideSeconds: z.number().int().nullable().optional(),
-  strideRecoverySeconds: z.number().int().nullable().optional(),
-}).strict();
-
-export const TargetedSessionRepairResponseSchema = z.object({
-  schemaVersion: z.number().int().positive(),
-  sessions: z.array(TargetedSessionRepairItemSchema).min(1),
-}).strict();
-
-export const TargetedSessionRepairPatchResponseSchema = z.object({
-  schemaVersion: z.number().int().positive(),
-  repairs: z.array(TargetedSessionRepairPatchItemSchema).min(1),
-}).strict();
-
-export type TargetedSessionRepairItem = z.infer<
-  typeof TargetedSessionRepairItemSchema
->;
-export type TargetedSessionRepairPatchItem = z.infer<
-  typeof TargetedSessionRepairPatchItemSchema
->;
-export type TargetedSessionRepairResponse = z.infer<
-  typeof TargetedSessionRepairResponseSchema
->;
-export type TargetedSessionRepairPatchResponse = z.infer<
-  typeof TargetedSessionRepairPatchResponseSchema
->;
+  isClubRun: z.boolean().optional(),
+  isProtectedClubRun: z.boolean().optional(),
+  isClubWorkout: z.boolean().optional(),
+  countsTowardMaxStressDays: z.boolean().optional(),
+  // Canonical scheduling metadata for a run paired with leg-strength work.
+  // This is intentionally a stable enum, never localized display copy.
+  sameDayOrder: SameDayOrderSchema.nullable().optional(),
+}).superRefine((session, ctx) => {
+  requireWorkoutTargetForRunSessions(session, ctx);
+  requireLocalizedKeyForArgs(
+    session.coachNoteKey,
+    session.coachNoteArgs,
+    ctx,
+    "coachNoteArgs",
+  );
+  requireLocalizedKeyForArgs(
+    session.changeReasonKey,
+    session.changeReasonArgs,
+    ctx,
+    "changeReasonArgs",
+  );
+  if (
+    session.racePaceSegmentKm != null &&
+    (session.type !== "longRun" || session.distanceKm == null ||
+      session.racePaceSegmentKm > session.distanceKm)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "racePaceSegmentKm must be no greater than a long-run distance.",
+      path: ["racePaceSegmentKm"],
+    });
+  }
+});
 
 export const StravaPaceZonesSchema = z.object({
   recovery: PaceZoneSchema,
@@ -620,21 +727,84 @@ export const StravaPaceZonesSchema = z.object({
   strides: PaceZoneSchema,
 }).strict();
 
+const RaceGuidanceLocalizedConcepts = [
+  "raceDayExecution",
+  "warmup",
+  "target",
+  "splitPlan",
+  "whenToPress",
+  "whatToAvoid",
+  "coachingNotes",
+  "sleepNotes",
+  "fuelingNotes",
+  "hydrationNotes",
+  "taperReminders",
+  "weatherCourseNotes",
+] as const;
+
 export const RaceGuidanceSchema = z.object({
   schemaVersion: z.number().int().positive(),
-  raceDayExecution: z.string(),
+  // Legacy prose fields remain available for existing persisted plans.
+  raceDayExecution: z.string().nullable().optional(),
+  raceDayExecutionKey: LocalizedMessageKeySchema.nullable().optional(),
+  raceDayExecutionArgs: LocalizedArgsSchema.nullable().optional(),
   warmup: z.string().nullable().optional(),
+  warmupKey: LocalizedMessageKeySchema.nullable().optional(),
+  warmupArgs: LocalizedArgsSchema.nullable().optional(),
+  target: z.string().nullable().optional(),
+  targetKey: LocalizedMessageKeySchema.nullable().optional(),
+  targetArgs: LocalizedArgsSchema.nullable().optional(),
   primaryTargetSec: z.number().int().positive().nullable().optional(),
   stretchTargetSec: z.number().int().positive().nullable().optional(),
   splitPlan: z.string().nullable().optional(),
+  splitPlanKey: LocalizedMessageKeySchema.nullable().optional(),
+  splitPlanArgs: LocalizedArgsSchema.nullable().optional(),
   whenToPress: z.string().nullable().optional(),
+  whenToPressKey: LocalizedMessageKeySchema.nullable().optional(),
+  whenToPressArgs: LocalizedArgsSchema.nullable().optional(),
   whatToAvoid: z.string().nullable().optional(),
+  whatToAvoidKey: LocalizedMessageKeySchema.nullable().optional(),
+  whatToAvoidArgs: LocalizedArgsSchema.nullable().optional(),
   coachingNotes: z.string().nullable().optional(),
+  coachingNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  coachingNotesArgs: LocalizedArgsSchema.nullable().optional(),
   sleepNotes: z.string().nullable().optional(),
+  sleepNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  sleepNotesArgs: LocalizedArgsSchema.nullable().optional(),
   fuelingNotes: z.string().nullable().optional(),
+  fuelingNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  fuelingNotesArgs: LocalizedArgsSchema.nullable().optional(),
   hydrationNotes: z.string().nullable().optional(),
+  hydrationNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  hydrationNotesArgs: LocalizedArgsSchema.nullable().optional(),
   taperReminders: z.string().nullable().optional(),
+  taperRemindersKey: LocalizedMessageKeySchema.nullable().optional(),
+  taperRemindersArgs: LocalizedArgsSchema.nullable().optional(),
   weatherCourseNotes: z.string().nullable().optional(),
+  weatherCourseNotesKey: LocalizedMessageKeySchema.nullable().optional(),
+  weatherCourseNotesArgs: LocalizedArgsSchema.nullable().optional(),
+}).superRefine((guidance, ctx) => {
+  for (const concept of RaceGuidanceLocalizedConcepts) {
+    const key = guidance[`${concept}Key` as keyof typeof guidance];
+    const args = guidance[`${concept}Args` as keyof typeof guidance];
+    requireLocalizedKeyForArgs(
+      key as string | null | undefined,
+      args as LocalizedArgs | null | undefined,
+      ctx,
+      `${concept}Args`,
+    );
+  }
+
+  const hasLegacyRaceDayExecution =
+    typeof guidance.raceDayExecution === "string" &&
+    guidance.raceDayExecution.trim().length > 0;
+  if (!hasLegacyRaceDayExecution && guidance.raceDayExecutionKey == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "raceDayExecution requires legacy text or raceDayExecutionKey.",
+      path: ["raceDayExecution"],
+    });
+  }
 });
 
 export const StravaCoachingProfileSnapshotSchema = z.object({
@@ -694,7 +864,74 @@ const CoachingTargetSchema = z.object({
 const CoachingTaperSchema = z.object({
   weeks: z.number().int().min(1),
   volumeReductionPercent: z.number().nonnegative(),
-  finalWeekFocus: z.string(),
+  // Legacy generated prose remains accepted for older persisted snapshots.
+  finalWeekFocus: z.string().optional(),
+  finalWeekFocusKey: CoachingTaperFocusKeySchema.optional(),
+  finalWeekFocusArgs: LocalizedArgsSchema.nullable().optional(),
+}).strict().superRefine((taper, ctx) => {
+  const hasLegacyFocus = taper.finalWeekFocus?.trim().length;
+  if (taper.finalWeekFocusKey == null && !hasLegacyFocus) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "taper requires finalWeekFocusKey or legacy finalWeekFocus.",
+      path: ["finalWeekFocusKey"],
+    });
+  }
+  if (taper.finalWeekFocusArgs != null && taper.finalWeekFocusKey == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "finalWeekFocusArgs requires finalWeekFocusKey.",
+      path: ["finalWeekFocusArgs"],
+    });
+  }
+});
+
+const CoachingIntensityPolicySchema = z.object({
+  easyVolumeShareMin: z.number().min(0).max(1),
+  maxQualitySessions: z.number().int().nonnegative(),
+}).strict();
+
+const TrainingIntentPolicySchema = z.object({
+  raceType: z.enum(["fiveK", "tenK", "halfMarathon", "marathon"]),
+  requestedTier: z.enum(["steady", "standard", "allIn"]),
+  appliedTier: z.enum(["steady", "standard", "allIn"]),
+  downgradeReason: z.enum([
+    "readiness_underprepared",
+    "readiness_unsupported",
+    "strava_recovery_guardrail",
+    "health_current_pain",
+    "health_multiple_injuries",
+    "health_condition_reported",
+  ]).nullable(),
+  weeklyRampFactor: z.number().positive(),
+  totalGrowthMultiplier18Weeks: z.number().positive(),
+  acwrBound: z.number().positive(),
+  maxQualitySessions: z.number().int().nonnegative(),
+  longRunTargetKm: z.number().positive(),
+  longRunRampPercent: z.number().positive(),
+  longRunShareAdvisoryPercent: z.number().positive(),
+  deloadEveryWeeks: z.number().int().positive(),
+  qualityCappedByHealth: z.boolean(),
+}).strict();
+
+const CoachingFeasibilitySchema = z.object({
+  verdict: z.enum([
+    "reachable",
+    "stretch",
+    "completionOnly",
+    "notReachable",
+  ]),
+  reason: z.enum([
+    "feasibility_reachable",
+    "feasibility_stretch",
+    "feasibility_completion_only",
+    "feasibility_not_reachable",
+  ]),
+  alternatives: z.array(z.enum([
+    "shorter_race",
+    "later_race_date",
+    "completion_goal",
+  ])),
 }).strict();
 
 export const CoachingBriefSnapshotSchema = z.object({
@@ -707,6 +944,7 @@ export const CoachingBriefSnapshotSchema = z.object({
   ]),
   readinessLevel: ReadinessLevelSchema,
   confidence: AcceptedConfidenceSchema,
+  experience: ExperienceSchema.optional(),
   source: CoachingSourceSchema,
   currentVolumeKmPerWeek: z.number().nonnegative(),
   currentRunsPerWeek: z.number().int().min(1).max(7),
@@ -714,7 +952,12 @@ export const CoachingBriefSnapshotSchema = z.object({
   planLengthWeeks: z.number().int().min(1).max(26),
   phaseStrategy: z.array(PhaseStrategySchema),
   maxWeeklyVolumeKm: z.number().nonnegative(),
+  volumeCurve: z.array(z.number().nonnegative()).min(1).max(26),
   longRunCeilingKm: z.number().nonnegative(),
+  longRunShareMax: z.number().positive().max(1),
+  intensityPolicy: CoachingIntensityPolicySchema,
+  trainingIntent: TrainingIntentPolicySchema.optional(),
+  feasibility: CoachingFeasibilitySchema,
   weeklyRunDays: z.number().int().min(1).max(7),
   taper: CoachingTaperSchema,
   workoutEmphasis: z.array(z.string()),
@@ -736,7 +979,7 @@ export const GeneratedPlanSchema = z.object({
     "marathon",
     "other",
   ]),
-  generatedLocale: LocaleSchema,
+  generatedLocale: LocaleSchema.optional(),
   sessions: z.array(GeneratedSessionSchema),
   paceZones: StravaPaceZonesSchema,
   raceGuidance: RaceGuidanceSchema,
@@ -748,829 +991,6 @@ export const GeneratedPlanSchema = z.object({
   confidence: AcceptedConfidenceSchema.optional(),
   phaseStrategy: z.array(PhaseStrategySchema).optional(),
 }).strict();
-
-const coachingTargetJsonSchema = {
-  type: "object",
-  properties: {
-    distanceKm: { type: ["number", "null"], minimum: 0 },
-    timeSec: { type: ["integer", "null"], minimum: 1 },
-    paceSecPerKm: { type: ["integer", "null"], minimum: 1 },
-    confidence: { type: "string", enum: ["high", "medium", "limited"] },
-    source: { type: "string", enum: ["strava", "manual", "mixed", "unknown"] },
-    supported: { type: "boolean" },
-    reason: { type: "string" },
-  },
-  required: [
-    "distanceKm",
-    "timeSec",
-    "paceSecPerKm",
-    "confidence",
-    "source",
-    "supported",
-    "reason",
-  ],
-  additionalProperties: false,
-};
-
-const phaseStrategyJsonSchema = {
-  type: "object",
-  properties: {
-    phase: {
-      type: "string",
-      enum: [
-        "base",
-        "build",
-        "specific",
-        "peak",
-        "taperRace",
-        "safeBuild",
-        "unsupportedFallback",
-      ],
-    },
-    weeks: { type: "integer", minimum: 0 },
-    focus: { type: "string" },
-  },
-  required: ["phase", "weeks", "focus"],
-  additionalProperties: false,
-};
-
-const coachingBriefSnapshotJsonSchema = {
-  type: "object",
-  properties: {
-    raceType: {
-      type: "string",
-      enum: ["fiveK", "tenK", "halfMarathon", "marathon", "other"],
-    },
-    readinessLevel: {
-      type: "string",
-      enum: [
-        "raceReady",
-        "prepared",
-        "developing",
-        "underprepared",
-        "unsupported",
-      ],
-    },
-    confidence: { type: "string", enum: ["high", "medium", "limited"] },
-    source: { type: "string", enum: ["strava", "manual", "mixed", "unknown"] },
-    currentVolumeKmPerWeek: { type: "number", minimum: 0 },
-    currentRunsPerWeek: { type: "integer", minimum: 1, maximum: 7 },
-    recentLongRunKm: { type: "number", minimum: 0 },
-    planLengthWeeks: { type: "integer", minimum: 1, maximum: 26 },
-    phaseStrategy: {
-      type: "array",
-      items: phaseStrategyJsonSchema,
-    },
-    maxWeeklyVolumeKm: { type: "number", minimum: 0 },
-    longRunCeilingKm: { type: "number", minimum: 0 },
-    weeklyRunDays: { type: "integer", minimum: 1, maximum: 7 },
-    taper: {
-      type: "object",
-      properties: {
-        weeks: { type: "integer", minimum: 1 },
-        volumeReductionPercent: { type: "number", minimum: 0 },
-        finalWeekFocus: { type: "string" },
-      },
-      required: ["weeks", "volumeReductionPercent", "finalWeekFocus"],
-      additionalProperties: false,
-    },
-    workoutEmphasis: {
-      type: "array",
-      items: { type: "string" },
-    },
-    evidenceTarget: coachingTargetJsonSchema,
-    ambitiousTarget: coachingTargetJsonSchema,
-    constraints: {
-      type: "array",
-      items: { type: "string" },
-    },
-    rationale: {
-      type: "array",
-      items: { type: "string" },
-    },
-  },
-  required: [
-    "raceType",
-    "readinessLevel",
-    "confidence",
-    "source",
-    "currentVolumeKmPerWeek",
-    "currentRunsPerWeek",
-    "recentLongRunKm",
-    "planLengthWeeks",
-    "phaseStrategy",
-    "maxWeeklyVolumeKm",
-    "longRunCeilingKm",
-    "weeklyRunDays",
-    "taper",
-    "workoutEmphasis",
-    "evidenceTarget",
-    "ambitiousTarget",
-    "constraints",
-    "rationale",
-  ],
-  additionalProperties: false,
-};
-
-export const trainingPlanResponseJsonSchema = {
-  type: "object",
-  properties: {
-    schemaVersion: { type: "integer", minimum: 1 },
-    id: { type: "string" },
-    totalWeeks: { type: "integer", minimum: 1, maximum: 26 },
-    currentWeekNumber: { type: "integer", minimum: 1 },
-    raceType: {
-      type: "string",
-      enum: ["fiveK", "tenK", "halfMarathon", "marathon", "other"],
-    },
-    generatedLocale: { type: "string", enum: ["en", "es"] },
-    sessions: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          id: { type: "string" },
-          date: { type: "string" },
-          weekNumber: { type: "integer", minimum: 1 },
-          type: {
-            type: "string",
-            enum: [
-              "easyRun",
-              "longRun",
-              "progressionRun",
-              "intervals",
-              "hillRepeats",
-              "fartlek",
-              "tempoRun",
-              "thresholdRun",
-              "racePaceRun",
-              "recoveryRun",
-              "crossTraining",
-              "restDay",
-              "raceDay",
-            ],
-          },
-          phase: {
-            type: ["string", "null"],
-            enum: ["base", "build", "specific", "peak", "taperRace", null],
-          },
-          distanceKm: { type: ["number", "null"] },
-          durationMinutes: { type: ["integer", "null"] },
-          coachNote: { type: ["string", "null"] },
-          targetZone: {
-            type: ["string", "null"],
-            enum: [
-              "recovery",
-              "easy",
-              "steady",
-              "tempo",
-              "threshold",
-              "interval",
-              "racePace",
-              "longRun",
-              null,
-            ],
-          },
-          warmUpMinutes: { type: ["integer", "null"], minimum: 0 },
-          coolDownMinutes: { type: ["integer", "null"], minimum: 0 },
-          intervalReps: { type: ["integer", "null"], minimum: 0 },
-          intervalRepDistanceMeters: { type: ["integer", "null"], minimum: 0 },
-          intervalRecoverySeconds: { type: ["integer", "null"], minimum: 0 },
-          strideReps: { type: ["integer", "null"], minimum: 0 },
-          strideSeconds: { type: ["integer", "null"], minimum: 1 },
-          strideRecoverySeconds: { type: ["integer", "null"], minimum: 1 },
-          workoutTarget: {
-            type: ["object", "null"],
-            properties: {
-              schemaVersion: { type: "integer", minimum: 1 },
-              type: {
-                type: "string",
-                enum: ["pace", "effort", "heartRate"],
-              },
-              zone: {
-                type: "string",
-                enum: [
-                  "recovery",
-                  "easy",
-                  "steady",
-                  "tempo",
-                  "threshold",
-                  "interval",
-                  "racePace",
-                  "longRun",
-                ],
-              },
-              paceMinSecPerKm: { type: ["integer", "null"], minimum: 1 },
-              paceMaxSecPerKm: { type: ["integer", "null"], minimum: 1 },
-              effortCue: { type: "string" },
-            },
-            required: [
-              "schemaVersion",
-              "type",
-              "zone",
-              "paceMinSecPerKm",
-              "paceMaxSecPerKm",
-              "effortCue",
-            ],
-            additionalProperties: false,
-          },
-        },
-        required: [
-          "id",
-          "date",
-          "weekNumber",
-          "type",
-          "distanceKm",
-          "durationMinutes",
-          "coachNote",
-          "targetZone",
-          "phase",
-          "warmUpMinutes",
-          "coolDownMinutes",
-          "intervalReps",
-          "intervalRepDistanceMeters",
-          "intervalRecoverySeconds",
-          "strideReps",
-          "strideSeconds",
-          "strideRecoverySeconds",
-          "workoutTarget",
-        ],
-        additionalProperties: false,
-      },
-    },
-    paceZones: {
-      type: "object",
-      properties: {
-        recovery: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        easy: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        longRun: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        steady: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        tempo: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        threshold: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        racePace: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        intervals: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-        strides: {
-          type: "object",
-          properties: {
-            paceMinSecPerKm: { type: "integer", minimum: 1 },
-            paceMaxSecPerKm: { type: "integer", minimum: 1 },
-          },
-          required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-          additionalProperties: false,
-        },
-      },
-      required: [
-        "recovery",
-        "easy",
-        "longRun",
-        "steady",
-        "tempo",
-        "threshold",
-        "racePace",
-        "intervals",
-        "strides",
-      ],
-      additionalProperties: false,
-    },
-    raceGuidance: {
-      type: "object",
-      properties: {
-        schemaVersion: { type: "integer", minimum: 1 },
-        raceDayExecution: { type: "string" },
-        warmup: { type: ["string", "null"] },
-        primaryTargetSec: { type: ["integer", "null"], minimum: 1 },
-        stretchTargetSec: { type: ["integer", "null"], minimum: 1 },
-        splitPlan: { type: ["string", "null"] },
-        whenToPress: { type: ["string", "null"] },
-        whatToAvoid: { type: ["string", "null"] },
-        coachingNotes: { type: ["string", "null"] },
-        sleepNotes: { type: ["string", "null"] },
-        fuelingNotes: { type: ["string", "null"] },
-        hydrationNotes: { type: ["string", "null"] },
-        taperReminders: { type: ["string", "null"] },
-        weatherCourseNotes: { type: ["string", "null"] },
-      },
-      required: [
-        "schemaVersion",
-        "raceDayExecution",
-        "warmup",
-        "primaryTargetSec",
-        "stretchTargetSec",
-        "splitPlan",
-        "whenToPress",
-        "whatToAvoid",
-        "coachingNotes",
-        "sleepNotes",
-        "fuelingNotes",
-        "hydrationNotes",
-        "taperReminders",
-        "weatherCourseNotes",
-      ],
-      additionalProperties: false,
-    },
-    coachingBriefSnapshot: coachingBriefSnapshotJsonSchema,
-    planRationale: {
-      type: "array",
-      items: { type: "string" },
-    },
-    evidenceTarget: coachingTargetJsonSchema,
-    ambitiousTarget: coachingTargetJsonSchema,
-    confidence: { type: "string", enum: ["high", "medium", "limited"] },
-    phaseStrategy: {
-      type: "array",
-      items: phaseStrategyJsonSchema,
-    },
-    stravaCoachingProfileSnapshot: {
-      type: "object",
-      required: [
-        "dataConfidence",
-        "hasUsableRunHistory",
-        "hasPaceEvidence",
-        "terrain",
-        "provenance",
-        "trainingBase",
-        "endurance",
-        "speedMarkers",
-        "currentBase",
-        "recentState",
-        "experience",
-        "recoveryGuardrails",
-        "raceTargets",
-        "planFocus",
-        "paceZones",
-      ],
-      properties: {
-        dataConfidence: { type: "string", enum: ["high", "medium", "limited"] },
-        hasUsableRunHistory: { type: "boolean" },
-        hasPaceEvidence: { type: "boolean" },
-        terrain: {
-          type: "string",
-          enum: ["flat", "rolling", "hilly", "notSure"],
-        },
-        provenance: {
-          type: "object",
-          properties: {
-            source: { type: "string" },
-            syncedAt: { type: "string" },
-            dataWindow: { type: "string" },
-            dataFromDate: { type: "string" },
-            dataThroughDate: { type: "string" },
-            activityCount: { type: "integer", minimum: 0 },
-            runActivityCount: { type: "integer", minimum: 0 },
-            confidence: {
-              type: "string",
-              enum: ["high", "medium", "limited"],
-            },
-          },
-          required: [
-            "source",
-            "syncedAt",
-            "dataWindow",
-            "dataFromDate",
-            "dataThroughDate",
-            "activityCount",
-            "runActivityCount",
-            "confidence",
-          ],
-          additionalProperties: false,
-        },
-        trainingBase: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        endurance: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        speedMarkers: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        currentBase: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        recentState: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        experience: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              metric: { type: "string" },
-              date: { type: "string" },
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-            required: ["metric", "date", "value", "unit"],
-            additionalProperties: false,
-          },
-        },
-        recoveryGuardrails: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              priority: { type: "integer", minimum: 0, maximum: 3 },
-              category: { type: "string" },
-              message: { type: "string" },
-            },
-            required: ["priority", "category", "message"],
-            additionalProperties: false,
-          },
-        },
-        raceTargets: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              distanceKm: { type: "number", minimum: 0 },
-              primaryTimeSec: { type: "integer", minimum: 1 },
-              stretchTimeSec: { type: "integer", minimum: 1 },
-              confidence: {
-                type: "string",
-                enum: ["high", "medium", "limited"],
-              },
-              evidence: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    metric: { type: "string" },
-                    date: { type: "string" },
-                    value: { type: "number" },
-                    unit: { type: "string" },
-                  },
-                  required: ["metric", "date", "value", "unit"],
-                  additionalProperties: false,
-                },
-              },
-            },
-            required: [
-              "distanceKm",
-              "primaryTimeSec",
-              "stretchTimeSec",
-              "confidence",
-              "evidence",
-            ],
-            additionalProperties: false,
-          },
-        },
-        planFocus: {
-          type: "object",
-          properties: {
-            category: { type: "string" },
-            summary: { type: "string" },
-          },
-          required: ["category", "summary"],
-          additionalProperties: false,
-        },
-        paceZones: {
-          type: "object",
-          required: [
-            "recovery",
-            "easy",
-            "longRun",
-            "steady",
-            "tempo",
-            "threshold",
-            "racePace",
-            "intervals",
-            "strides",
-          ],
-          properties: {
-            recovery: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            easy: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            longRun: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            steady: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            tempo: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            threshold: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            racePace: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            intervals: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-            strides: {
-              type: "object",
-              properties: {
-                paceMinSecPerKm: { type: "integer", minimum: 1 },
-                paceMaxSecPerKm: { type: "integer", minimum: 1 },
-              },
-              required: ["paceMinSecPerKm", "paceMaxSecPerKm"],
-              additionalProperties: false,
-            },
-          },
-          additionalProperties: false,
-        },
-      },
-      additionalProperties: false,
-    },
-  },
-  required: [
-    "schemaVersion",
-    "id",
-    "totalWeeks",
-    "currentWeekNumber",
-    "raceType",
-    "generatedLocale",
-    "sessions",
-    "paceZones",
-    "raceGuidance",
-    "coachingBriefSnapshot",
-    "planRationale",
-    "evidenceTarget",
-    "ambitiousTarget",
-    "confidence",
-    "phaseStrategy",
-    "stravaCoachingProfileSnapshot",
-  ],
-  additionalProperties: false,
-};
-
-export const targetedSessionRepairResponseJsonSchema = {
-  type: "object",
-  properties: {
-    schemaVersion: { type: "integer", minimum: 1 },
-    sessions: {
-      type: "array",
-      minItems: 1,
-      items: {
-        type: "object",
-        properties: {
-          sessionId: { type: "string" },
-          repairedSession: {
-            ...(trainingPlanResponseJsonSchema
-              .properties as {
-                sessions: { items: Record<string, unknown> };
-              }).sessions.items,
-            properties: {
-              ...(trainingPlanResponseJsonSchema
-                .properties as {
-                  sessions: { items: { properties: Record<string, unknown> } };
-                }).sessions.items.properties,
-              workoutTarget: {
-                ...(trainingPlanResponseJsonSchema
-                  .properties as {
-                    sessions: {
-                      items: {
-                        properties: { workoutTarget: Record<string, unknown> };
-                      };
-                    };
-                  }).sessions.items.properties.workoutTarget,
-                type: "object",
-              },
-            },
-          },
-        },
-        required: ["sessionId", "repairedSession"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["schemaVersion", "sessions"],
-  additionalProperties: false,
-};
-
-export const targetedSessionRepairPatchResponseJsonSchema = {
-  type: "object",
-  properties: {
-    schemaVersion: { type: "integer", minimum: 1 },
-    repairs: {
-      type: "array",
-      minItems: 1,
-      items: {
-        type: "object",
-        properties: {
-          sessionId: { type: "string" },
-          type: { type: "string", enum: SessionTypeSchema.options },
-          coachNote: { type: "string", minLength: 1 },
-          distanceKm: { type: ["number", "null"] },
-          durationMinutes: { type: ["integer", "null"] },
-          targetZone: {
-            type: ["string", "null"],
-            enum: [...TargetZoneSchema.options, null],
-          },
-          warmUpMinutes: { type: ["integer", "null"] },
-          coolDownMinutes: { type: ["integer", "null"] },
-          intervalReps: { type: ["integer", "null"] },
-          intervalRepDistanceMeters: { type: ["integer", "null"] },
-          intervalRecoverySeconds: { type: ["integer", "null"] },
-          strideReps: { type: ["integer", "null"] },
-          strideSeconds: { type: ["integer", "null"] },
-          strideRecoverySeconds: { type: ["integer", "null"] },
-          workoutTarget: {
-            ...(trainingPlanResponseJsonSchema
-              .properties as {
-                sessions: {
-                  items: {
-                    properties: { workoutTarget: Record<string, unknown> };
-                  };
-                };
-              }).sessions.items.properties.workoutTarget,
-            type: ["object", "null"],
-          },
-        },
-        required: [
-          "sessionId",
-          "type",
-          "coachNote",
-          "distanceKm",
-          "durationMinutes",
-          "targetZone",
-          "warmUpMinutes",
-          "coolDownMinutes",
-          "intervalReps",
-          "intervalRepDistanceMeters",
-          "intervalRecoverySeconds",
-          "strideReps",
-          "strideSeconds",
-          "strideRecoverySeconds",
-          "workoutTarget",
-        ],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["schemaVersion", "repairs"],
-  additionalProperties: false,
-};
 
 export type GeneratePlanRequest = z.infer<typeof GeneratePlanRequestSchema>;
 export type ProfessionalPlanInput = z.infer<typeof ProfessionalPlanInputSchema>;

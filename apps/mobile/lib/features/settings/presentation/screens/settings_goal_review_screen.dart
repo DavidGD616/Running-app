@@ -65,8 +65,6 @@ class SettingsGoalReviewScreen extends ConsumerWidget {
 
     final trainingDays = answers.schedule.trainingDaysKey;
     final longRunDay = answers.schedule.longRunDayKey;
-    final weekdayTime = answers.schedule.weekdayTimeKey;
-    final weekendTime = answers.schedule.weekendTimeKey;
 
     final planPreference = answers.trainingPreferences.planPreferenceKey;
 
@@ -126,28 +124,6 @@ class SettingsGoalReviewScreen extends ConsumerWidget {
                               longRunDay != null
                                   ? OnboardingValues.localizeDay(
                                       longRunDay,
-                                      l10n,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                          _SummaryRow(
-                            label: l10n.weekdayTimeLabel,
-                            value: _valueOrDash(
-                              weekdayTime != null
-                                  ? OnboardingValues.localizeTimeSlot(
-                                      weekdayTime,
-                                      l10n,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                          _SummaryRow(
-                            label: l10n.weekendTimeLabel,
-                            value: _valueOrDash(
-                              weekendTime != null
-                                  ? OnboardingValues.localizeTimeSlot(
-                                      weekendTime,
                                       l10n,
                                     )
                                   : null,

@@ -17,6 +17,7 @@ class SessionRow extends StatelessWidget {
     required this.sessionDate,
     required this.title,
     this.subtitle,
+    this.changeReason,
     this.distance,
     this.duration,
     required this.status,
@@ -31,6 +32,7 @@ class SessionRow extends StatelessWidget {
   final DateTime sessionDate;
   final String title;
   final String? subtitle;
+  final String? changeReason;
   final String? distance;
   final String? duration;
   final SessionStatus status;
@@ -48,6 +50,7 @@ class SessionRow extends StatelessWidget {
         sessionDate.day == now.day;
     final bool isSkipped = status == SessionStatus.skipped;
     final bool isTodaySkipped = isToday && isSkipped;
+    final hasChangeReason = changeReason != null && changeReason!.isNotEmpty;
     final Color rowBg;
     final Color rowBorder;
     final Color dateBg;
@@ -103,7 +106,7 @@ class SessionRow extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 72,
+        height: hasChangeReason ? 96 : 72,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
         decoration: BoxDecoration(
           color: rowBg,
@@ -270,6 +273,20 @@ class SessionRow extends StatelessWidget {
                         ],
                       ],
                     ),
+                  if (hasChangeReason) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      changeReason!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption.copyWith(
+                        color: isSkipped
+                            ? const Color(0xFF555555)
+                            : AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

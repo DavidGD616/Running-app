@@ -1,16 +1,15 @@
 import { strict as assert } from "node:assert";
+import { buildFitnessModel } from "./fitness-model.ts";
+import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
   addStrideDefaults,
   avoidLegStrengthDayTraining,
   clearUnsupportedEffortRacePaceValues,
-  detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
   dropSessionsBeforePlanStartDate,
   enforcePreRaceTaper,
   ensureFullCalendarWeeks,
   expectedTotalWeeks,
-  mergeTargetedSessionRepairPatches,
-  mergeTargetedSessionRepairs,
   normalizeFirstPlannedSession,
   normalizePeakLongRun,
   normalizeSessionIds,
@@ -25,9 +24,7 @@ import {
   phasePlanFor,
   placeLongRunsOnPreferredDay,
   resolvePlanStartDate,
-  restoreSessionCoachNotes,
   smoothLongRunProgression,
-  snapshotSessionCoachNotesByIds,
   spaceStressfulSessions,
   truncateAfterRaceDate,
   unsupportedCoachingBriefReason,
@@ -36,12 +33,13 @@ import {
   validateGeneratedSchedule,
   workoutPolicyForPhase,
 } from "./plan-rules.ts";
-import type { SessionRepairCandidate } from "./plan-rules.ts";
-import type { CoachingBrief } from "./coaching-brief.ts";
 import {
-  removeSessionsOnRaceDate,
-  type TargetedSessionRepairPatchItem,
-} from "./schema.ts";
+  estimatedPaceSecPerKm,
+  isQualitySessionType,
+  qualityVolumeKmForSession,
+} from "./session-params.ts";
+import type { CoachingBrief } from "./coaching-brief.ts";
+import { removeSessionsOnRaceDate } from "./schema.ts";
 import type { GeneratedSession } from "./schema.ts";
 
 Deno.test("phaseForWeek 12-week plan week 1 is base", () => {
@@ -1330,6 +1328,23 @@ Deno.test("workoutPolicyForPhase base phase allows easy, recovery, long run", ()
   );
 });
 
+Deno.test("workoutPolicyForPhase taper allows a long run for every experience tier", () => {
+  for (
+    const experience of [
+      "experience_beginner",
+      "experience_intermediate",
+      "experience_experienced",
+    ]
+  ) {
+    const policy = workoutPolicyForPhase("taperRace", "marathon", experience);
+    assert.ok(
+      policy.allowedTypes.includes("longRun"),
+      `${experience} taper should allow longRun`,
+    );
+    assert.equal(policy.maxStressDays, 1, `${experience} taper stress cap`);
+  }
+});
+
 Deno.test("workoutPolicyForPhase base phase does not allow advanced workouts for beginner", () => {
   const policy = workoutPolicyForPhase("base", "fiveK", "experience_beginner");
   assert.ok(
@@ -1363,6 +1378,43 @@ Deno.test("workoutPolicyForPhase build phase adds tempo, hills, fartlek for inte
   assert.ok(
     policy.allowedTypes.includes("fartlek"),
     "build should allow fartlek for intermediate",
+  );
+});
+
+Deno.test("workoutPolicyForPhase build phase follows race-specific emphasis", () => {
+  const fiveK = workoutPolicyForPhase(
+    "build",
+    "race_5k",
+    "experience_intermediate",
+  );
+  const tenK = workoutPolicyForPhase(
+    "build",
+    "race_10k",
+    "experience_intermediate",
+  );
+  const halfMarathon = workoutPolicyForPhase(
+    "build",
+    "race_half_marathon",
+    "experience_intermediate",
+  );
+  const marathon = workoutPolicyForPhase(
+    "build",
+    "race_marathon",
+    "experience_intermediate",
+  );
+
+  assert.ok(fiveK.allowedTypes.includes("intervals"));
+  assert.ok(tenK.allowedTypes.includes("thresholdRun"));
+  assert.ok(tenK.allowedTypes.includes("intervals"));
+  assert.ok(halfMarathon.allowedTypes.includes("thresholdRun"));
+  assert.ok(marathon.allowedTypes.includes("hillRepeats"));
+  assert.equal(
+    workoutPolicyForPhase(
+      "build",
+      "race_5k",
+      "experience_beginner",
+    ).allowedTypes.includes("intervals"),
+    false,
   );
 });
 
@@ -3125,607 +3177,6 @@ Deno.test(
   },
 );
 
-Deno.test("mergeTargetedSessionRepairs applies only valid repairs", () => {
-  const originalSessions: GeneratedSession[] = [
-    session({
-      id: "w1-intervals",
-      date: "2026-04-08",
-      type: "intervals",
-      weekNumber: 2,
-      coachNote: "Original coach note",
-    }),
-    session({
-      id: "w2-tempo",
-      date: "2026-04-15",
-      type: "tempoRun",
-      weekNumber: 3,
-    }),
-  ];
-
-  const requestedSessionIds = ["w1-intervals", "w2-tempo"];
-  const repairs: SessionRepairCandidate[] = [
-    {
-      sessionId: "w1-intervals",
-      repairedSession: {
-        ...session({
-          id: "w1-intervals",
-          date: "2026-04-08",
-          type: "easyRun",
-          weekNumber: 2,
-          coachNote: "Repaired with AI note",
-        }),
-        durationMinutes: 55,
-      },
-    },
-    {
-      sessionId: "w2-tempo",
-      repairedSession: {
-        ...session({
-          id: "w2-tempo",
-          date: "2026-04-01",
-          type: "easyRun",
-          weekNumber: 3,
-          coachNote: "Wrong date, should be skipped",
-        }),
-        durationMinutes: 55,
-      },
-    },
-    {
-      sessionId: "w3-missing",
-      repairedSession: {
-        ...session({
-          id: "w3-missing",
-          date: "2026-04-22",
-          type: "easyRun",
-          weekNumber: 4,
-        }),
-      },
-    },
-  ];
-
-  const result = mergeTargetedSessionRepairs(
-    originalSessions,
-    requestedSessionIds,
-    repairs,
-    profile({
-      experience: "experience_beginner",
-      race: "race_half_marathon",
-    }),
-    8,
-  );
-
-  assert.equal(result.sessions.length, 2);
-  assert.equal(
-    findSession(result.sessions, "w1-intervals").type,
-    "easyRun",
-  );
-  assert.equal(
-    findSession(result.sessions, "w1-intervals").coachNote,
-    "Repaired with AI note",
-  );
-  assert.equal(
-    findSession(result.sessions, "w2-tempo").type,
-    "tempoRun",
-  );
-  assert.deepEqual(
-    result.preservedCoachNoteSessionIds,
-    ["w1-intervals"],
-  );
-});
-
-Deno.test(
-  "mergeTargetedSessionRepairs rejects repairs whose session type violates phase policy",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      session({
-        id: "w1-repair",
-        date: "2026-04-08",
-        type: "easyRun",
-        weekNumber: 2,
-        coachNote: "Original coach note",
-      }),
-    ];
-
-    const requestedSessionIds = ["w1-repair"];
-    const repairs: SessionRepairCandidate[] = [{
-      sessionId: "w1-repair",
-      repairedSession: {
-        ...session({
-          id: "w1-repair",
-          date: "2026-04-08",
-          type: "thresholdRun",
-          weekNumber: 2,
-          coachNote: "AI note should be dropped",
-        }),
-      },
-    }];
-
-    const result = mergeTargetedSessionRepairs(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({
-        experience: "experience_beginner",
-        race: "race_half_marathon",
-      }),
-      8,
-    );
-
-    assert.equal(findSession(result.sessions, "w1-repair").type, "easyRun");
-    assert.deepEqual(
-      result.preservedCoachNoteSessionIds,
-      [],
-    );
-    assert.equal(
-      findSession(result.sessions, "w1-repair").coachNote,
-      "Original coach note",
-    );
-  },
-);
-
-Deno.test(
-  "mergeTargetedSessionRepairs rejection allows deterministic fallback to normalize policy",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      session({
-        id: "w1-violating",
-        date: "2026-04-08",
-        type: "thresholdRun",
-        weekNumber: 2,
-        coachNote: "Original violating note",
-      }),
-    ];
-    const requestedSessionIds = ["w1-violating"];
-    const repairs: SessionRepairCandidate[] = [{
-      sessionId: "w1-violating",
-      repairedSession: {
-        ...session({
-          id: "w1-violating",
-          date: "2026-04-08",
-          type: "thresholdRun",
-          weekNumber: 2,
-          coachNote: "AI note should not be preserved",
-        }),
-      },
-    }];
-
-    const result = mergeTargetedSessionRepairs(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({
-        experience: "experience_beginner",
-        race: "race_half_marathon",
-      }),
-      8,
-    );
-    const normalized = normalizeWorkoutTypesByPhase(
-      result.sessions,
-      profile({
-        experience: "experience_beginner",
-        race: "race_half_marathon",
-      }),
-      8,
-      "en",
-      null,
-      result.preservedCoachNoteSessionIds,
-    );
-
-    const normalizedSession = findSession(normalized, "w1-violating");
-    assert.equal(normalizedSession.type, "easyRun");
-    assert.equal(
-      normalizedSession.coachNote,
-      "Adjusted to match phase-appropriate training.",
-    );
-    assert.deepEqual(result.preservedCoachNoteSessionIds, []);
-  },
-);
-
-Deno.test(
-  "mergeTargetedSessionRepairPatches applies valid patches and rejects invalid ones",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      {
-        ...session({
-          id: "w1-targeted",
-          date: "2026-04-08",
-          type: "easyRun",
-          weekNumber: 1,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-      {
-        ...session({
-          id: "w2-targeted",
-          date: "2026-04-10",
-          type: "easyRun",
-          weekNumber: 2,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-      {
-        ...session({
-          id: "w3-targeted",
-          date: "2026-04-12",
-          type: "easyRun",
-          weekNumber: 3,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-      {
-        ...session({
-          id: "w4-targeted",
-          date: "2026-04-14",
-          type: "easyRun",
-          weekNumber: 3,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-    ];
-
-    const requestedSessionIds = [
-      "w1-targeted",
-      "w2-targeted",
-      "w3-targeted",
-      "w4-targeted",
-      "w5-targeted",
-    ];
-    const repairs: TargetedSessionRepairPatchItem[] = [
-      {
-        sessionId: "w1-targeted",
-        type: "longRun",
-        coachNote: "Shift this to a longer controlled effort.",
-        workoutTarget: easyWorkouts().longRunTarget,
-        distanceKm: 14,
-        durationMinutes: 75,
-      },
-      {
-        sessionId: "w2-targeted",
-        type: "thresholdRun",
-        coachNote: "This should be rejected for type policy.",
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-      {
-        sessionId: "w3-targeted",
-        type: "easyRun",
-        coachNote: "Adjusted to match phase-appropriate training",
-      },
-      {
-        sessionId: "w4-targeted",
-        type: "easyRun",
-        coachNote: "Keep this run easy and focused.",
-      },
-      {
-        sessionId: "w5-targeted",
-        type: "easyRun",
-        coachNote: "I was requested but I do not exist.",
-      },
-      {
-        sessionId: "w6-not-requested",
-        type: "easyRun",
-        coachNote: "I was never requested.",
-      },
-    ];
-
-    const result = mergeTargetedSessionRepairPatches(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({
-        experience: "experience_beginner",
-        race: "race_half_marathon",
-      }),
-      8,
-    );
-
-    assert.equal(result.acceptedSessionIds.length, 2);
-    assert.deepEqual(result.acceptedSessionIds, ["w1-targeted", "w4-targeted"]);
-    assert.equal(result.rejectedRepairs.length, 4);
-
-    const patched = findSession(result.sessions, "w1-targeted");
-    assert.equal(patched.type, "longRun");
-    assert.equal(
-      patched.coachNote,
-      "Shift this to a longer controlled effort.",
-    );
-    assert.equal(patched.distanceKm, 14);
-    assert.equal(patched.durationMinutes, 75);
-
-    assert.equal(
-      findSession(result.sessions, "w2-targeted").type,
-      "easyRun",
-    );
-    assert.equal(
-      findSession(result.sessions, "w3-targeted").coachNote,
-      null,
-    );
-    assert.equal(
-      findSession(result.sessions, "w4-targeted").coachNote,
-      "Keep this run easy and focused.",
-    );
-    assert.equal(findSession(result.sessions, "w4-targeted").type, "easyRun");
-    assert.ok(
-      result.rejectedRepairs.some((item) =>
-        item.sessionId === "w2-targeted" &&
-        item.reason.includes("not allowed")
-      ),
-      JSON.stringify(result.rejectedRepairs),
-    );
-    assert.ok(
-      result.rejectedRepairs.some((item) =>
-        item.sessionId === "w3-targeted" &&
-        item.reason.includes("policy-explanation")
-      ),
-      JSON.stringify(result.rejectedRepairs),
-    );
-    assert.ok(
-      result.rejectedRepairs.some((item) =>
-        item.sessionId === "w6-not-requested" &&
-        item.reason.includes("not requested")
-      ),
-      JSON.stringify(result.rejectedRepairs),
-    );
-    assert.ok(
-      result.rejectedRepairs.some((item) =>
-        item.sessionId === "w5-targeted" &&
-        item.reason.includes("does not match an existing session")
-      ),
-      JSON.stringify(result.rejectedRepairs),
-    );
-  },
-);
-
-Deno.test("mergeTargetedSessionRepairPatches rejects patch types that violate phase policy", () => {
-  const originalSessions: GeneratedSession[] = [
-    {
-      ...session({
-        id: "w1-violation",
-        date: "2026-04-08",
-        type: "easyRun",
-        weekNumber: 2,
-        coachNote: "Original coach note",
-      }),
-      workoutTarget: easyWorkouts().easyTarget,
-    },
-  ];
-
-  const requestedSessionIds = ["w1-violation"];
-  const repairs: TargetedSessionRepairPatchItem[] = [{
-    sessionId: "w1-violation",
-    type: "intervals",
-    coachNote: "Try a harder variant.",
-    workoutTarget: easyWorkouts().easyTarget,
-  }];
-
-  const result = mergeTargetedSessionRepairPatches(
-    originalSessions,
-    requestedSessionIds,
-    repairs,
-    profile({
-      experience: "experience_brand_new",
-      race: "race_half_marathon",
-    }),
-    8,
-  );
-
-  assert.equal(result.acceptedSessionIds.length, 0);
-  assert.equal(result.rejectedRepairs.length, 1);
-  assert.equal(result.rejectedRepairs[0].sessionId, "w1-violation");
-  assert.ok(result.rejectedRepairs[0].reason.includes("not allowed"));
-  assert.equal(
-    findSession(result.sessions, "w1-violation").coachNote,
-    "Original coach note",
-  );
-});
-
-Deno.test("mergeTargetedSessionRepairPatches rejects generic policy copy in coachNote", () => {
-  const originalSessions: GeneratedSession[] = [
-    {
-      ...session({
-        id: "w1-copy",
-        date: "2026-04-08",
-        type: "easyRun",
-        weekNumber: 2,
-      }),
-      workoutTarget: easyWorkouts().easyTarget,
-    },
-  ];
-
-  const requestedSessionIds = ["w1-copy"];
-  const repairs: TargetedSessionRepairPatchItem[] = [{
-    sessionId: "w1-copy",
-    type: "easyRun",
-    coachNote: "Adjusted to match phase-appropriate training.",
-    workoutTarget: easyWorkouts().easyTarget,
-  }];
-
-  const result = mergeTargetedSessionRepairPatches(
-    originalSessions,
-    requestedSessionIds,
-    repairs,
-    profile({ experience: "experience_intermediate", race: "race_5k" }),
-    8,
-  );
-
-  assert.equal(result.acceptedSessionIds.length, 0);
-  assert.equal(result.rejectedRepairs.length, 1);
-  assert.ok(result.rejectedRepairs[0].reason.includes("disallowed"));
-  assert.equal(findSession(result.sessions, "w1-copy").type, "easyRun");
-  assert.equal(findSession(result.sessions, "w1-copy").coachNote, null);
-});
-
-Deno.test(
-  "mergeTargetedSessionRepairPatches rejects additional backend/policy explanation copy",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      {
-        ...session({
-          id: "w1-backend-copy",
-          date: "2026-04-09",
-          type: "easyRun",
-          weekNumber: 2,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-    ];
-
-    const requestedSessionIds = ["w1-backend-copy"];
-    const repairs: TargetedSessionRepairPatchItem[] = [{
-      sessionId: "w1-backend-copy",
-      type: "easyRun",
-      coachNote: "Changed to satisfy the backend policy.",
-      workoutTarget: easyWorkouts().easyTarget,
-    }];
-
-    const result = mergeTargetedSessionRepairPatches(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({
-        experience: "experience_intermediate",
-        race: "race_half_marathon",
-      }),
-      8,
-    );
-
-    assert.equal(result.acceptedSessionIds.length, 0);
-    assert.equal(result.rejectedRepairs.length, 1);
-    assert.ok(result.rejectedRepairs[0].reason.includes("disallowed"));
-  },
-);
-
-Deno.test(
-  "mergeTargetedSessionRepairPatches rejects Spanish generic policy copy",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      {
-        ...session({
-          id: "w1-spanish-copy",
-          date: "2026-04-09",
-          type: "easyRun",
-          weekNumber: 2,
-        }),
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-    ];
-
-    const requestedSessionIds = ["w1-spanish-copy"];
-    const repairs: TargetedSessionRepairPatchItem[] = [{
-      sessionId: "w1-spanish-copy",
-      type: "easyRun",
-      coachNote:
-        "Ajustado para coincidir con el entrenamiento apropiado de la fase.",
-      workoutTarget: easyWorkouts().easyTarget,
-    }];
-
-    const result = mergeTargetedSessionRepairPatches(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({
-        experience: "experience_intermediate",
-        race: "race_half_marathon",
-      }),
-      8,
-    );
-
-    assert.equal(result.acceptedSessionIds.length, 0);
-    assert.equal(result.rejectedRepairs.length, 1);
-    assert.ok(result.rejectedRepairs[0].reason.includes("disallowed"));
-  },
-);
-
-Deno.test("detectGenericCoachCopyViolations catches English restricted copy", () => {
-  const violations = detectGenericCoachCopyViolations([
-    {
-      ...session({
-        id: "copy-en",
-        date: "2026-04-10",
-        type: "easyRun",
-        weekNumber: 2,
-      }),
-      coachNote: "Adjusted to match phase-appropriate training.",
-    },
-  ]);
-  assert.equal(violations.length, 1);
-  assert.equal(violations[0].sessionId, "copy-en");
-  assert.ok(violations[0].reason.includes("disallowed"));
-});
-
-Deno.test("detectGenericCoachCopyViolations catches Spanish restricted copy", () => {
-  const violations = detectGenericCoachCopyViolations([
-    {
-      ...session({
-        id: "copy-es",
-        date: "2026-04-11",
-        type: "easyRun",
-        weekNumber: 2,
-      }),
-      coachNote:
-        "Ajustado para coincidir con el entrenamiento apropiado de la fase.",
-    },
-  ]);
-  assert.equal(violations.length, 1);
-  assert.equal(violations[0].sessionId, "copy-es");
-  assert.ok(violations[0].reason.includes("disallowed"));
-});
-
-Deno.test("detectGenericCoachCopyViolations ignores normal coaching note", () => {
-  const violations = detectGenericCoachCopyViolations([
-    {
-      ...session({
-        id: "coaching-note",
-        date: "2026-04-12",
-        type: "easyRun",
-        weekNumber: 3,
-      }),
-      coachNote: "Keep your effort controlled and stay smooth into the finish.",
-    },
-  ]);
-  assert.equal(violations.length, 0);
-});
-
-Deno.test(
-  "mergeTargetedSessionRepairPatches preserves original session identity fields",
-  () => {
-    const originalSessions: GeneratedSession[] = [
-      {
-        ...session({
-          id: "w1-preserve",
-          date: "2026-04-08",
-          type: "easyRun",
-          weekNumber: 4,
-        }),
-        coachNote: "Original note",
-        workoutTarget: easyWorkouts().easyTarget,
-      },
-    ];
-    const requestedSessionIds = ["w1-preserve"];
-    const repairs: TargetedSessionRepairPatchItem[] = [{
-      sessionId: "w1-preserve",
-      type: "longRun",
-      coachNote: "New note",
-      distanceKm: 18,
-      workoutTarget: easyWorkouts().longRunTarget,
-    }];
-
-    const result = mergeTargetedSessionRepairPatches(
-      originalSessions,
-      requestedSessionIds,
-      repairs,
-      profile({ experience: "experience_intermediate", race: "race_marathon" }),
-      12,
-    );
-    const patched = findSession(result.sessions, "w1-preserve");
-
-    assert.equal(patched.id, "w1-preserve");
-    assert.equal(patched.date, "2026-04-08");
-    assert.equal(patched.weekNumber, 4);
-    assert.equal(patched.type, "longRun");
-    assert.equal(patched.coachNote, "New note");
-  },
-);
-
 Deno.test(
   "normalizePeakLongRun uses coaching brief readiness when profile is missing experience",
   () => {
@@ -4684,42 +4135,6 @@ Deno.test("normalizeFirstPlannedSession downgrades first hard workout", () => {
   assert.equal(first.intervalRecoverySeconds, null);
 });
 
-Deno.test(
-  "restoreSessionCoachNotes preserves accepted repaired note through normalizeFirstPlannedSession",
-  () => {
-    const sessions = [
-      {
-        ...session({
-          id: "w1-mon-intervals",
-          date: "2026-04-27",
-          type: "intervals",
-          weekNumber: 1,
-          coachNote: "AI tuned first-session pacing guidance.",
-        }),
-        durationMinutes: 50,
-      },
-      session({
-        id: "w1-wed-easy",
-        date: "2026-04-29",
-        type: "easyRun",
-        weekNumber: 1,
-      }),
-    ];
-    const preservedNotes = snapshotSessionCoachNotesByIds(sessions, [
-      "w1-mon-intervals",
-    ]);
-    const normalized = normalizeFirstPlannedSession(
-      sessions,
-      profile({ experience: "experience_experienced" }),
-    );
-    const restored = restoreSessionCoachNotes(normalized, preservedNotes);
-
-    const first = findSession(restored, "w1-mon-intervals");
-    assert.equal(first.type, "easyRun");
-    assert.equal(first.coachNote, "AI tuned first-session pacing guidance.");
-  },
-);
-
 Deno.test("normalizeSessionIds regenerates ids from final date and type", () => {
   const sessions = normalizeSessionIds([
     session({
@@ -4773,6 +4188,250 @@ Deno.test("validateGeneratedSchedule reports leg-strength and id-date violations
     violations.some((item) => item.rule === "session_id_date_mismatch"),
   );
 });
+
+Deno.test(
+  "validateGeneratedSchedule ignores preferred-day long-run rule when preferred day has protected club commitment",
+  () => {
+    const violations = validateGeneratedSchedule(
+      [
+        {
+          ...session({
+            id: "w1-fri-easy",
+            date: "2026-06-19",
+            type: "easyRun",
+            weekNumber: 1,
+          }),
+          isClubRun: true,
+          isProtectedClubRun: true,
+        },
+        {
+          ...session({
+            id: "w1-sat-long",
+            date: "2026-06-20",
+            type: "longRun",
+            weekNumber: 1,
+            distanceKm: 10,
+          }),
+          isClubRun: false,
+          isProtectedClubRun: false,
+        },
+      ],
+      profile({ longRunDay: "day_fri" }),
+    );
+
+    assert.ok(
+      !violations.some((item) => item.rule === "long_run_not_on_preferred_day"),
+    );
+  },
+);
+
+Deno.test(
+  "validateGeneratedSchedule enforces long-run preferred-day rule when preferred day is unprotected",
+  () => {
+    const violations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-fri-easy",
+          date: "2026-06-19",
+          type: "easyRun",
+          weekNumber: 1,
+          distanceKm: 6,
+        }),
+        session({
+          id: "w1-sat-long",
+          date: "2026-06-20",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 10,
+        }),
+      ],
+      profile({ longRunDay: "day_fri" }),
+    );
+
+    const preferredDayViolation = violations.find((item) =>
+      item.rule === "long_run_not_on_preferred_day"
+    );
+    assert.ok(preferredDayViolation != null);
+    assert.equal(preferredDayViolation?.sessionId, "w1-sat-long");
+  },
+);
+
+Deno.test(
+  "validateGeneratedSchedule requires the long run to be the longest regular run in its week",
+  () => {
+    const safeViolations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-2026-06-16-easyRun",
+          date: "2026-06-16",
+          weekNumber: 1,
+          type: "easyRun",
+          distanceKm: 6,
+        }),
+        session({
+          id: "w1-2026-06-20-longRun",
+          date: "2026-06-20",
+          weekNumber: 1,
+          type: "longRun",
+          distanceKm: 10,
+        }),
+      ],
+      profile({ race: "race_10k" }),
+    );
+    assert.ok(
+      !safeViolations.some((item) =>
+        item.rule === "long_run_not_longest_in_week"
+      ),
+    );
+
+    const violations = validateGeneratedSchedule(
+      [
+        session({
+          id: "w1-2026-06-16-easyRun",
+          date: "2026-06-16",
+          weekNumber: 1,
+          type: "easyRun",
+          distanceKm: 11,
+        }),
+        session({
+          id: "w1-2026-06-20-longRun",
+          date: "2026-06-20",
+          weekNumber: 1,
+          type: "longRun",
+          distanceKm: 10,
+        }),
+      ],
+      profile({ race: "race_10k" }),
+    );
+    const violation = violations.find((item) =>
+      item.rule === "long_run_not_longest_in_week"
+    );
+    assert.ok(violation != null);
+    assert.equal(violation?.sessionId, "w1-2026-06-16-easyRun");
+  },
+);
+
+Deno.test(
+  "production rule pipeline uses two-flag protected club contract in long-run placement",
+  () => {
+    const profileData = profile({
+      race: "race_10k",
+      raceDate: "2026-06-30T00:00:00.000",
+      experience: "experience_intermediate",
+      trainingDays: 4,
+      longRunDay: "day_wed",
+      planStartDate: "2026-06-15",
+    });
+    const totalWeeks = 8;
+
+    const movableCases = [
+      {
+        isClubRun: false,
+        isProtectedClubRun: true,
+        label: "single isProtectedClubRun flag",
+      },
+      {
+        isClubRun: true,
+        isProtectedClubRun: false,
+        label: "single isClubRun flag",
+      },
+    ] as const;
+
+    for (const { isClubRun, isProtectedClubRun, label } of movableCases) {
+      const result = runProductionRulePipeline(
+        [
+          {
+            ...session({
+              id: "w1-mon-easy",
+              date: "2026-06-15",
+              type: "easyRun",
+              weekNumber: 1,
+              distanceKm: 6,
+            }),
+            isClubRun: false,
+            isProtectedClubRun: false,
+          },
+          {
+            ...session({
+              id: "w1-wed-easy",
+              date: "2026-06-17",
+              type: "easyRun",
+              weekNumber: 1,
+              distanceKm: 6,
+            }),
+            isClubRun,
+            isProtectedClubRun,
+          },
+          session({
+            id: "w1-fri-long",
+            date: "2026-06-19",
+            type: "longRun",
+            weekNumber: 1,
+            distanceKm: 16,
+          }),
+        ],
+        profileData,
+        totalWeeks,
+      );
+
+      assert.equal(
+        findByDate(result, "2026-06-17").type,
+        "longRun",
+        `${label}: one-flag session is still movable`,
+      );
+      const movedSession = findByDate(result, "2026-06-19");
+      assert.equal(
+        movedSession.type,
+        "easyRun",
+        `${label}: preferred-day session moved to long-run slot`,
+      );
+      assert.equal(
+        movedSession.distanceKm,
+        6,
+        `${label}: moved session preserved`,
+      );
+    }
+
+    const protectedResult = runProductionRulePipeline(
+      [
+        {
+          ...session({
+            id: "w1-mon-easy",
+            date: "2026-06-15",
+            type: "easyRun",
+            weekNumber: 1,
+            distanceKm: 6,
+          }),
+          isClubRun: false,
+          isProtectedClubRun: false,
+        },
+        {
+          ...session({
+            id: "w1-wed-easy",
+            date: "2026-06-17",
+            type: "easyRun",
+            weekNumber: 1,
+            distanceKm: 6,
+          }),
+          isClubRun: true,
+          isProtectedClubRun: true,
+        },
+        session({
+          id: "w1-fri-long",
+          date: "2026-06-19",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 16,
+        }),
+      ],
+      profileData,
+      totalWeeks,
+    );
+
+    assert.equal(findByDate(protectedResult, "2026-06-19").type, "longRun");
+    assert.equal(findByDate(protectedResult, "2026-06-17").type, "easyRun");
+  },
+);
 
 Deno.test(
   "production rule pipeline with midweek planStartDate keeps week 1 partial",
@@ -4912,6 +4571,55 @@ Deno.test("production rule pipeline moves partial-week long run onto preferred d
   assert.deepEqual(validateGeneratedSchedule(result, profileData), []);
 });
 
+Deno.test(
+  "production rule pipeline preserves protected club commitment on preferred long-run day",
+  () => {
+    const profileData = profile({
+      race: "race_10k",
+      raceDate: "2026-06-21T00:00:00.000",
+      experience: "experience_intermediate",
+      trainingDays: 4,
+      longRunDay: "day_tue",
+      planStartDate: "2026-06-16",
+    });
+    const totalWeeks = 8;
+    const protectedClubInput = {
+      ...session({
+        id: "w1-2026-06-16-easyRun",
+        date: "2026-06-16",
+        type: "easyRun",
+        weekNumber: 1,
+        distanceKm: 12,
+      }),
+      isClubRun: true,
+      isProtectedClubRun: true,
+    };
+    const result = runProductionRulePipeline(
+      [
+        protectedClubInput,
+        session({
+          id: "w1-2026-06-18-longRun",
+          date: "2026-06-18",
+          type: "longRun",
+          weekNumber: 1,
+          distanceKm: 16,
+        }),
+      ],
+      profileData,
+      totalWeeks,
+    );
+
+    const protectedClub = findByDate(result, "2026-06-16");
+    assert.equal(protectedClub.isClubRun, true);
+    assert.equal(protectedClub.isProtectedClubRun, true);
+    assert.equal(protectedClub.distanceKm, protectedClubInput.distanceKm);
+    assert.equal(protectedClub.date, protectedClubInput.date);
+
+    const longRun = result.find((session) => session.type === "longRun");
+    assert.equal(longRun?.date, "2026-06-18");
+  },
+);
+
 Deno.test("production rule pipeline passes coaching brief to long-run smoothing", () => {
   const profileData = profile({
     race: "race_5k",
@@ -4964,6 +4672,10 @@ Deno.test("production rule pipeline fully anchors low week 1 and enforces brief 
     maxWeeklyVolumeKm: 45,
     longRunCeilingKm: 12,
     planLengthWeeks: 8,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 0,
+    },
     taper: {
       weeks: 2,
       volumeReductionPercent: 35,
@@ -5431,42 +5143,6 @@ Deno.test("enforcePreRaceTaper downgrades intervals day before 10K race", () => 
   );
 });
 
-Deno.test(
-  "restoreSessionCoachNotes preserves accepted repaired note through pre-race taper fallback",
-  () => {
-    const sessions = [
-      {
-        ...session({
-          id: "w4-sat",
-          date: "2026-06-20",
-          type: "intervals",
-          weekNumber: 4,
-          coachNote: "AI tuned pre-race load guidance.",
-        }),
-        durationMinutes: 48,
-      },
-      session({
-        id: "race",
-        date: "2026-06-21",
-        type: "racePaceRun",
-        weekNumber: 4,
-        distanceKm: 10,
-      }),
-    ];
-    const preservedNotes = snapshotSessionCoachNotesByIds(sessions, ["w4-sat"]);
-    const tapered = enforcePreRaceTaper(
-      sessions,
-      profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
-      "en",
-    );
-    const restored = restoreSessionCoachNotes(tapered, preservedNotes);
-
-    const dayBefore = findSession(restored, "w4-sat");
-    assert.equal(dayBefore.type, "recoveryRun");
-    assert.equal(dayBefore.coachNote, "AI tuned pre-race load guidance.");
-  },
-);
-
 Deno.test("enforcePreRaceTaper leaves rest days before race untouched", () => {
   const sessions = enforcePreRaceTaper(
     [
@@ -5537,6 +5213,7 @@ Deno.test("validateGeneratedSchedule flags session after race date", () => {
         id: "w1-2026-06-20-easyRun",
         date: "2026-06-20",
         type: "easyRun",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5584,6 +5261,7 @@ Deno.test("validateGeneratedSchedule flags stressful session before race", () =>
         id: "w1-2026-06-20-intervals",
         date: "2026-06-20",
         type: "intervals",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5611,6 +5289,7 @@ Deno.test("validateGeneratedSchedule does not flag easy run before race", () => 
         id: "w1-2026-06-20-easyRun",
         date: "2026-06-20",
         type: "easyRun",
+        distanceKm: 4,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -5622,6 +5301,60 @@ Deno.test("validateGeneratedSchedule does not flag easy run before race", () => 
     profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
   );
   assert.deepEqual(violations, []);
+});
+
+Deno.test("validateGeneratedSchedule flags race-eve sessions over 4 km", () => {
+  const violations = validateGeneratedSchedule(
+    [
+      session({
+        id: "w1-2026-06-20-easyRun",
+        date: "2026-06-20",
+        type: "easyRun",
+        distanceKm: 4.1,
+      }),
+      session({
+        id: "w1-2026-06-21-racePaceRun",
+        date: "2026-06-21",
+        type: "racePaceRun",
+        distanceKm: 10,
+      }),
+    ],
+    profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
+  );
+
+  assert.ok(
+    violations.some((violation) =>
+      violation.rule === "race_eve_session_too_long" &&
+      violation.sessionId === "w1-2026-06-20-easyRun"
+    ),
+  );
+});
+
+Deno.test("validateGeneratedSchedule flags long runs inside race week", () => {
+  const violations = validateGeneratedSchedule(
+    [
+      session({
+        id: "w1-2026-06-18-longRun",
+        date: "2026-06-18",
+        type: "longRun",
+        distanceKm: 12,
+      }),
+      session({
+        id: "w1-2026-06-21-racePaceRun",
+        date: "2026-06-21",
+        type: "racePaceRun",
+        distanceKm: 10,
+      }),
+    ],
+    profile({ race: "race_10k", raceDate: "2026-06-21T00:00:00.000" }),
+  );
+
+  assert.ok(
+    violations.some((violation) =>
+      violation.rule === "long_run_inside_race_week" &&
+      violation.sessionId === "w1-2026-06-18-longRun"
+    ),
+  );
 });
 
 Deno.test("validateGeneratedSchedule uses 3-day quiet window for marathon", () => {
@@ -5646,6 +5379,7 @@ Deno.test("validateGeneratedSchedule uses 3-day quiet window for marathon", () =
         id: "w1-2026-06-20-restDay",
         date: "2026-06-20",
         type: "restDay",
+        distanceKm: null,
       }),
       session({
         id: "w1-2026-06-21-racePaceRun",
@@ -6062,6 +5796,196 @@ Deno.test("validateGeneratedPlanAgainstCoachingBrief rejects first week far belo
   assert.ok(
     violations.some((violation) =>
       violation.rule === "coaching_brief_week_one_below_anchor"
+    ),
+    JSON.stringify(violations),
+  );
+});
+
+Deno.test("generated quality work stays within the weekly 80/20 budget", () => {
+  const profileData = profile({
+    race: "race_half_marathon",
+    trainingDays: 5,
+    planStartDate: "2026-08-17",
+  });
+  const coachingBrief = coachingBriefFixture();
+  const plan = buildPlanFromBrief({
+    profileData,
+    coachingBrief,
+    planStartDate: "2026-08-17",
+  });
+  const easyPaceSecPerKm = estimatedPaceSecPerKm(
+    {
+      raceType: coachingBrief.raceType,
+      targetSource: buildFitnessModel(profileData),
+    },
+    "easy",
+  );
+
+  for (let weekNumber = 1; weekNumber <= plan.totalWeeks; weekNumber += 1) {
+    const weekSessions = plan.sessions.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const weeklyKm = weekSessions.reduce(
+      (sum, session) => sum + (session.distanceKm ?? 0),
+      0,
+    );
+    const qualityWorkKm = weekSessions
+      .filter((session) => isQualitySessionType(session.type))
+      .reduce(
+        (sum, session) =>
+          sum + qualityVolumeKmForSession(session, easyPaceSecPerKm),
+        0,
+      );
+
+    assert.ok(
+      qualityWorkKm <=
+        weeklyKm * (1 - coachingBrief.intensityPolicy.easyVolumeShareMin) +
+          0.01,
+      `Week ${weekNumber} quality work ${qualityWorkKm} exceeded 20% of ${weeklyKm} km`,
+    );
+  }
+});
+
+Deno.test("plan validation rejects workout-free build, specific, and peak phases", () => {
+  const sessions = [
+    session({
+      id: "w1-2026-08-17-easyRun",
+      date: "2026-08-17",
+      weekNumber: 1,
+      phase: "base",
+      type: "easyRun",
+    }),
+    session({
+      id: "w2-2026-08-24-easyRun",
+      date: "2026-08-24",
+      weekNumber: 2,
+      phase: "build",
+      type: "easyRun",
+    }),
+    session({
+      id: "w3-2026-08-31-easyRun",
+      date: "2026-08-31",
+      weekNumber: 3,
+      phase: "build",
+      type: "easyRun",
+    }),
+    session({
+      id: "w4-2026-09-07-easyRun",
+      date: "2026-09-07",
+      weekNumber: 4,
+      phase: "specific",
+      type: "easyRun",
+    }),
+    session({
+      id: "w5-2026-09-14-easyRun",
+      date: "2026-09-14",
+      weekNumber: 5,
+      phase: "specific",
+      type: "easyRun",
+    }),
+    session({
+      id: "w6-2026-09-21-easyRun",
+      date: "2026-09-21",
+      weekNumber: 6,
+      phase: "peak",
+      type: "easyRun",
+    }),
+    session({
+      id: "w7-2026-09-28-easyRun",
+      date: "2026-09-28",
+      weekNumber: 7,
+      phase: "peak",
+      type: "easyRun",
+    }),
+    session({
+      id: "w8-2026-10-05-easyRun",
+      date: "2026-10-05",
+      weekNumber: 8,
+      phase: "taperRace",
+      type: "easyRun",
+    }),
+  ];
+  const phasesByWeek = [
+    "base",
+    "build",
+    "build",
+    "specific",
+    "specific",
+    "peak",
+    "peak",
+    "taperRace",
+  ] as const;
+  for (let weekNumber = 1; weekNumber <= phasesByWeek.length; weekNumber++) {
+    sessions.push(
+      session({
+        id: `w${weekNumber}-second-easyRun`,
+        date: `2026-08-${String(17 + weekNumber).padStart(2, "0")}`,
+        weekNumber,
+        phase: phasesByWeek[weekNumber - 1],
+        type: "easyRun",
+      }),
+    );
+  }
+  const violations = validateGeneratedPlanAgainstCoachingBrief(
+    {
+      totalWeeks: 8,
+      raceGuidance: {
+        schemaVersion: 1,
+        raceDayExecution: "Use the evidence target.",
+      },
+      sessions,
+    },
+    coachingBriefFixture({
+      raceType: "fiveK",
+      planLengthWeeks: 8,
+      phaseStrategy: [
+        { phase: "base", weeks: 1, focus: "Establish base." },
+        { phase: "build", weeks: 2, focus: "Build control." },
+        { phase: "specific", weeks: 2, focus: "Sharpen rhythm." },
+        { phase: "peak", weeks: 2, focus: "Peak carefully." },
+        { phase: "taperRace", weeks: 1, focus: "Freshen up." },
+      ],
+    }),
+  );
+
+  assert.deepEqual(
+    violations
+      .filter((violation) => violation.rule === "plan_has_no_quality_sessions")
+      .map((violation) => violation.sessionId),
+    ["phase-build", "phase-specific", "phase-peak"],
+  );
+});
+
+Deno.test("plan validation exempts underprepared easy-only plans from the quality floor", () => {
+  const violations = validateGeneratedPlanAgainstCoachingBrief(
+    {
+      totalWeeks: 8,
+      raceGuidance: {
+        schemaVersion: 1,
+        raceDayExecution: "Use the evidence target.",
+      },
+      sessions: [
+        session({
+          id: "w1-2026-08-17-easyRun",
+          date: "2026-08-17",
+          weekNumber: 1,
+          phase: "build",
+          type: "easyRun",
+        }),
+      ],
+    },
+    coachingBriefFixture({
+      readinessLevel: "underprepared",
+      intensityPolicy: {
+        easyVolumeShareMin: 0.8,
+        maxQualitySessions: 1,
+      },
+    }),
+  );
+
+  assert.ok(
+    !violations.some((violation) =>
+      violation.rule === "plan_has_no_quality_sessions"
     ),
     JSON.stringify(violations),
   );
@@ -6601,7 +6525,18 @@ function coachingBriefFixture(
       { phase: "taperRace", weeks: 2, focus: "Freshen up." },
     ],
     maxWeeklyVolumeKm: 68,
+    volumeCurve: [52, 55, 59, 47, 63, 68, 47, 34],
     longRunCeilingKm: 24,
+    longRunShareMax: 0.3,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 2,
+    },
+    feasibility: {
+      verdict: "reachable",
+      reason: "feasibility_reachable",
+      alternatives: [],
+    },
     weeklyRunDays: 5,
     taper: {
       weeks: 2,

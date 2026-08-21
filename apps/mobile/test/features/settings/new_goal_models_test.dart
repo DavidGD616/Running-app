@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/profile/domain/models/runner_profile.dart';
 import 'package:running_app/features/settings/domain/new_goal_models.dart';
@@ -164,6 +166,19 @@ void main() {
     expect(proposal.currentGoal.race, RunnerGoalRace.halfMarathon);
     expect(proposal.summary, isEmpty);
     expect(proposal.warnings, isEmpty);
+  });
+
+  test('proposal parser normalizes decoded summary maps', () {
+    final decoded = jsonDecode(
+      jsonEncode({
+        ..._proposalJson(),
+        'summary': {'preservedCount': 4},
+      }),
+    );
+
+    final proposal = NewGoalProposal.fromJson(decoded);
+
+    expect(proposal.summary['preservedCount'], 4);
   });
 
   test(

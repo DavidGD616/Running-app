@@ -1,0 +1,105 @@
+appId: com.davidgd616.striviq
+name: New Goal Replace Current Plan Smoke
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      text: "Today|Hoy"
+    timeout: 30000
+- tapOn:
+    text: "Settings|Ajustes"
+- extendedWaitUntil:
+    visible:
+      text: "Update Plan Info|Actualizar información del plan"
+    timeout: 10000
+- tapOn:
+    text: "Update Plan Info|Actualizar información del plan"
+- tapOn:
+    text: "New Goal|Nuevo objetivo"
+- runFlow:
+    when:
+      visible:
+        text: "Continue|Continuar"
+    commands:
+      - tapOn:
+          text: "Continue|Continuar"
+- runFlow:
+    when:
+      visible:
+        text: "Set Goal|Establecer objetivo"
+    commands:
+      - tapOn:
+          text: "Set Goal|Establecer objetivo"
+- extendedWaitUntil:
+    visible:
+      text: "Marathon|Maratón"
+    timeout: 10000
+- tapOn:
+    text: "Marathon|Maratón"
+- tapOn:
+    text: "No"
+- tapOn:
+    text: "Continue|Continuar"
+- extendedWaitUntil:
+    visible:
+      text: "Training days per week|Días de entrenamiento por semana"
+    timeout: 10000
+- tapOn:
+    text: "5"
+- tapOn:
+    text: "Sat|Sáb"
+- tapOn:
+    text: "Continue|Continuar"
+- extendedWaitUntil:
+    visible:
+      text: "Training Preferences|Preferencias de entrenamiento"
+    timeout: 10000
+- tapOn:
+    text: ".*Standard.*|.*Estándar.*"
+- tapOn:
+    text: "Continue|Continuar"
+- extendedWaitUntil:
+    visible:
+      text: "Health & Injury|Salud y lesiones"
+    timeout: 10000
+- tapOn:
+    text: "Continue|Continuar"
+- extendedWaitUntil:
+    visible:
+      text: "Build proposed plan preview|Construir vista previa del plan propuesto"
+    timeout: 10000
+- tapOn:
+    text: "Build proposed plan preview|Construir vista previa del plan propuesto"
+- extendedWaitUntil:
+    visible:
+      text: "Build proposed plan preview|Construir vista previa del plan propuesto"
+    timeout: 150000
+- tapOn:
+    text: "Build proposed plan preview|Construir vista previa del plan propuesto"
+- extendedWaitUntil:
+    visible:
+      text: "New plan preview|Vista previa del nuevo plan"
+    timeout: 150000
+- assertVisible:
+    text: "Proposed goal|Objetivo propuesto"
+- tapOn:
+    text: 'Replace current plan\?|¿Reemplazar el plan actual\?'
+- extendedWaitUntil:
+    visible:
+      text: 'Replace current plan\?|¿Reemplazar el plan actual\?'
+    timeout: 10000
+- tapOn:
+    text: "Yes|Sí"
+- extendedWaitUntil:
+    visible:
+      text: "Your plan is ready|Tu plan está listo"
+    timeout: 150000
+- tapOn:
+    text: "View Plan|Ver plan"
+- extendedWaitUntil:
+    visible:
+      text: "Week [0-9]+ of [0-9]+|Semana [0-9]+ de [0-9]+"
+    timeout: 30000
+- assertVisible:
+    text: ".*Long Run.*|.*Carrera larga.*"

@@ -6,9 +6,9 @@ import {
 import {
   deriveBackendEvidenceFromStravaSummaries,
   mergeDerivedStravaEvidenceProfile,
-  sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
-} from "./openai.ts";
+} from "./evidence-utils.ts";
+import { sanitizeProfileForOpenAi } from "./profile-sanitizer.ts";
 import { buildCoachingBrief } from "./coaching-brief.ts";
 import {
   expectedTotalWeeks,
@@ -193,7 +193,9 @@ Deno.serve(async (req) => {
       ? sanitizedGenerationProfile.fitness.stravaCoachingProfile
       : undefined);
   const candidatePlan = await buildCandidatePlan({
-    generationProfileWithPlanStartDate,
+    // The local deterministic builder needs the same backend-enriched history
+    // that informed the coaching brief, with the resolved start date intact.
+    generationProfileWithPlanStartDate: generationProfileWithBackendEvidence,
     sanitizedGenerationProfile,
     generationStartedAt,
     resolvedPlanStartDate,
@@ -317,7 +319,7 @@ async function addBackendEvidenceFromStravaSummaries(
     existingStravaProfile,
     derived,
   );
-  const stravaFitness = {
+  const stravaFitness: JsonObject = {
     ...fitness,
     fitnessSource: "strava",
     currentVolumeKmPerWeek: weeklyVolume,

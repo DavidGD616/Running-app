@@ -1,3 +1,9 @@
+import {
+  type TrainingIntentHealth,
+  type TrainingIntentPolicy,
+  trainingIntentPolicyFor,
+} from "./training-intent.ts";
+
 export type StandardRaceType =
   | "fiveK"
   | "tenK"
@@ -12,6 +18,12 @@ export type ReadinessLevel =
   | "developing"
   | "underprepared"
   | "unsupported";
+
+export type ExperienceLevel =
+  | "experience_brand_new"
+  | "experience_beginner"
+  | "experience_intermediate"
+  | "experience_experienced";
 
 export type CoachingConfidence = "high" | "medium" | "limited";
 
@@ -42,16 +54,60 @@ export type CoachingTarget = {
   reason: string;
 };
 
+export type CoachingTaperFocusKey =
+  | "taperFinalWeekFocusShortPlan"
+  | "taperFinalWeekFocusFiveK"
+  | "taperFinalWeekFocusTenK"
+  | "taperFinalWeekFocusHalfMarathon"
+  | "taperFinalWeekFocusMarathon"
+  | "taperFinalWeekFocusUnsupported";
+
 export type CoachingTaper = {
   weeks: number;
   volumeReductionPercent: number;
-  finalWeekFocus: string;
+  finalWeekFocusKey?: CoachingTaperFocusKey;
+  finalWeekFocusArgs?: Readonly<
+    Record<string, string | number | boolean | null>
+  >;
+  /** Legacy generated prose accepted only for older stored plan snapshots. */
+  finalWeekFocus?: string;
 };
+
+export type FeasibilityVerdict =
+  | "reachable"
+  | "stretch"
+  | "completionOnly"
+  | "notReachable";
+
+export type FeasibilityReason =
+  | "feasibility_reachable"
+  | "feasibility_stretch"
+  | "feasibility_completion_only"
+  | "feasibility_not_reachable";
+
+export type FeasibilityAlternative =
+  | "shorter_race"
+  | "later_race_date"
+  | "completion_goal";
+
+export type CoachingFeasibility = {
+  verdict: FeasibilityVerdict;
+  reason: FeasibilityReason;
+  alternatives: FeasibilityAlternative[];
+};
+
+export type CoachingIntensityPolicy = {
+  easyVolumeShareMin: number;
+  maxQualitySessions: number;
+};
+
+type PlanIntensity = "conservative" | "balanced" | "ambitious";
 
 export type CoachingBrief = {
   raceType: CoachingRaceType;
   readinessLevel: ReadinessLevel;
   confidence: CoachingConfidence;
+  experience: ExperienceLevel;
   source: CoachingSource;
   currentVolumeKmPerWeek: number;
   currentRunsPerWeek: number;
@@ -59,7 +115,12 @@ export type CoachingBrief = {
   planLengthWeeks: number;
   phaseStrategy: PhaseStrategy[];
   maxWeeklyVolumeKm: number;
+  volumeCurve: number[];
   longRunCeilingKm: number;
+  longRunShareMax: number;
+  intensityPolicy: CoachingIntensityPolicy;
+  trainingIntent: TrainingIntentPolicy;
+  feasibility: CoachingFeasibility;
   weeklyRunDays: number;
   taper: CoachingTaper;
   workoutEmphasis: string[];
@@ -197,12 +258,30 @@ const MIN_PROGRESSION_VOLUME_KM: Record<
   marathon: { underprepared: 14 },
 };
 
+// A runner with no weekly-volume evidence still needs a safe, non-zero first
+// target. This is a bootstrap anchor for the ACWR calculation, not a claim
+// about their current fitness.
+const ZERO_VOLUME_START_ANCHOR_KM: Record<StandardRaceType, number> = {
+  fiveK: 4,
+  tenK: 6,
+  halfMarathon: 8,
+  marathon: 10,
+};
+
+const COMPLETION_FEASIBILITY_PEAK_RATIO: Record<StandardRaceType, number> = {
+  fiveK: 0.45,
+  tenK: 0.5,
+  halfMarathon: 0.55,
+  marathon: 0.65,
+};
+
 export function buildCoachingBrief(
   input: BuildCoachingBriefInput,
 ): CoachingBrief {
   const raceType = normalizeRaceType(
     input.requestedRaceType ?? raceFromProfile(input.profileData),
   );
+  const planIntensity = planIntensityFor(input.profileData);
   const weeksUntilRace = weeksBetween(input.startDate, input.raceDate);
 
   const extracted = extractEvidence(input.profileData, raceType);
@@ -249,6 +328,7 @@ export function buildCoachingBrief(
       recentLongRunKm,
       weeklyRunDays,
       planLengthWeeks: planLengthFor("fiveK", weeksUntilRace),
+      planIntensity,
       rationale: [
         ...extracted.rationale,
         ...(canUseManualFallback ? manual.rationale : []),
@@ -264,6 +344,25 @@ export function buildCoachingBrief(
     currentRunsPerWeek,
     recentLongRunKm,
     weeksUntilRace,
+  });
+  const recoveryGuardrails = recoveryGuardrailsFor(input.profileData);
+  const trainingIntent = trainingIntentPolicyFor({
+    planIntensity,
+    raceType,
+    readinessLevel,
+    recoveryGuardrails,
+    health: healthFor(input.profileData),
+    planLengthWeeks: planLengthFor(raceType, weeksUntilRace),
+    weeklyRunDays,
+  });
+  const experience = experienceForCoachingBrief({
+    profileData: input.profileData,
+    readinessLevel,
+    currentVolumeKmPerWeek,
+    currentRunsPerWeek,
+    recentLongRunKm,
+    hasPaceEvidence: extracted.hasPaceEvidence,
+    trainingIntent,
   });
   const taper = taperFor(raceType, planLengthWeeks);
   const phaseStrategy = phaseStrategyFor({
@@ -285,11 +384,13 @@ export function buildCoachingBrief(
     planLengthWeeks,
     currentVolumeKmPerWeek,
     readinessLevel,
+    trainingIntent,
   });
-  const recentRecoveryNeedsConservatism = extracted.source === "strava" &&
-    ((extracted.daysSinceLastRun ?? 0) >= 14 ||
-      (extracted.recentVolumeToBaseRatio != null &&
-        extracted.recentVolumeToBaseRatio < 0.5));
+  const recentRecoveryNeedsConservatism = recoveryGuardrails.length > 0 ||
+    extracted.source === "strava" &&
+      ((extracted.daysSinceLastRun ?? 0) >= 14 ||
+        (extracted.recentVolumeToBaseRatio != null &&
+          extracted.recentVolumeToBaseRatio < 0.5));
   const maxWeeklyVolumeKm = recentRecoveryNeedsConservatism
     ? round1(
       Math.min(
@@ -302,8 +403,28 @@ export function buildCoachingBrief(
     raceType,
     planLengthWeeks,
     recentLongRunKm,
-    historicLongRunCeilingKm: extracted.historicLongRunCeilingKm,
     readinessLevel,
+    trainingIntent,
+  });
+  const volumeCurve = volumeCurveFor({
+    raceType,
+    readinessLevel,
+    currentVolumeKmPerWeek,
+    planLengthWeeks,
+    maxWeeklyVolumeKm,
+    taper,
+    trainingIntent,
+  });
+  const intensityPolicy = intensityPolicyFor({
+    readinessLevel,
+    weeklyRunDays,
+    trainingIntent,
+  });
+  const feasibility = feasibilityFor({
+    raceType,
+    currentVolumeKmPerWeek,
+    volumeCurve,
+    planLengthWeeks,
   });
   const evidenceTarget = extracted.target ??
     (canUseManualFallback ? manual.target : null) ??
@@ -330,6 +451,7 @@ export function buildCoachingBrief(
     raceType,
     readinessLevel,
     confidence,
+    experience,
     source,
     currentVolumeKmPerWeek,
     currentRunsPerWeek,
@@ -337,7 +459,12 @@ export function buildCoachingBrief(
     planLengthWeeks,
     phaseStrategy,
     maxWeeklyVolumeKm,
+    volumeCurve,
     longRunCeilingKm,
+    longRunShareMax: longRunShareMaxFor(raceType),
+    intensityPolicy,
+    trainingIntent,
+    feasibility,
     weeklyRunDays,
     taper,
     workoutEmphasis: [
@@ -365,6 +492,28 @@ export function buildCoachingBrief(
   };
 }
 
+/**
+ * History establishes the first long-run rung; it does not cap the eventual
+ * race-specific target. Recent evidence wins when it is higher than an older
+ * historic maximum.
+ */
+export function longRunHistorySeedKmFor(
+  profileData: Record<string, unknown>,
+  recentLongRunKm: number,
+): number {
+  const profile = stravaProfile(profileData);
+  const evidencePoints = [
+    ...evidenceFromProfile(profile),
+    ...evidenceFromFutureFields(profileData),
+  ];
+  const historicLongRunCeilingKm = pickEvidenceValue(evidencePoints, [
+    "experience_historic_long_run_ceiling_km",
+  ], ["km"]);
+  return round1(
+    Math.max(0, recentLongRunKm, historicLongRunCeilingKm ?? 0),
+  );
+}
+
 function unsupportedBrief(options: {
   source: CoachingSource;
   confidence: CoachingConfidence;
@@ -373,8 +522,16 @@ function unsupportedBrief(options: {
   recentLongRunKm: number;
   weeklyRunDays: number;
   planLengthWeeks: number;
+  planIntensity: PlanIntensity;
   rationale: string[];
 }): CoachingBrief {
+  const trainingIntent = trainingIntentPolicyFor({
+    planIntensity: options.planIntensity,
+    raceType: "fiveK",
+    readinessLevel: "unsupported",
+    planLengthWeeks: options.planLengthWeeks,
+    weeklyRunDays: options.weeklyRunDays,
+  });
   const evidenceTarget: CoachingTarget = {
     distanceKm: null,
     timeSec: null,
@@ -385,10 +542,21 @@ function unsupportedBrief(options: {
     reason: "Custom race distances are not supported by this brief engine.",
   };
 
+  const maxWeeklyVolumeKm = round1(
+    Math.max(options.currentVolumeKmPerWeek, 20),
+  );
+  const taper: CoachingTaper = {
+    weeks: 1,
+    volumeReductionPercent: 25,
+    finalWeekFocusKey: "taperFinalWeekFocusUnsupported",
+    finalWeekFocusArgs: {},
+  };
+
   return {
     raceType: "other",
     readinessLevel: "unsupported",
     confidence: options.confidence,
+    experience: "experience_brand_new",
     source: options.source,
     currentVolumeKmPerWeek: options.currentVolumeKmPerWeek,
     currentRunsPerWeek: options.currentRunsPerWeek,
@@ -400,14 +568,37 @@ function unsupportedBrief(options: {
       focus:
         "Keep training conservative until a standard race distance is selected.",
     }],
-    maxWeeklyVolumeKm: round1(Math.max(options.currentVolumeKmPerWeek, 20)),
+    maxWeeklyVolumeKm,
+    volumeCurve: volumeCurveFor({
+      // Unsupported races receive a generic conservative curve only. The
+      // race-specific engine is still blocked by the unsupported brief.
+      raceType: "fiveK",
+      readinessLevel: "underprepared",
+      currentVolumeKmPerWeek: options.currentVolumeKmPerWeek,
+      planLengthWeeks: options.planLengthWeeks,
+      maxWeeklyVolumeKm,
+      taper,
+      trainingIntent,
+    }),
     longRunCeilingKm: round1(Math.max(options.recentLongRunKm, 8)),
-    weeklyRunDays: options.weeklyRunDays,
-    taper: {
-      weeks: 1,
-      volumeReductionPercent: 25,
-      finalWeekFocus: "Reduce volume and keep all running comfortable.",
+    longRunShareMax: 0.3,
+    intensityPolicy: intensityPolicyFor({
+      readinessLevel: "unsupported",
+      weeklyRunDays: options.weeklyRunDays,
+      trainingIntent,
+    }),
+    trainingIntent,
+    feasibility: {
+      verdict: "notReachable",
+      reason: "feasibility_not_reachable",
+      alternatives: [
+        "shorter_race",
+        "later_race_date",
+        "completion_goal",
+      ],
     },
+    weeklyRunDays: options.weeklyRunDays,
+    taper,
     workoutEmphasis: [
       "easy aerobic running",
       "strides only if already tolerated",
@@ -448,6 +639,39 @@ function normalizeRaceType(value: unknown): CoachingRaceType {
   }
 
   return "other";
+}
+
+function planIntensityFor(profileData: Record<string, unknown>): PlanIntensity {
+  const planIntensity = stringFromPath(profileData, ["planIntensity"]);
+  switch (planIntensity) {
+    case "conservative":
+    case "ambitious":
+      return planIntensity;
+    case "balanced":
+    default:
+      return "balanced";
+  }
+}
+
+function healthFor(
+  profileData: Record<string, unknown>,
+): TrainingIntentHealth | null {
+  const health = objectFromPath(profileData, ["health"]);
+  if (health == null) return null;
+  return {
+    painLevel: stringFromRecord(health, "painLevel"),
+    injuryHistory: stringFromRecord(health, "injuryHistory"),
+    hasHealthConditions: stringFromRecord(health, "hasHealthConditions"),
+  };
+}
+
+function recoveryGuardrailsFor(
+  profileData: Record<string, unknown>,
+): readonly unknown[] {
+  const profile = objectFromPath(profileData, ["stravaCoachingProfile"]);
+  return Array.isArray(profile?.recoveryGuardrails)
+    ? profile.recoveryGuardrails
+    : [];
 }
 
 function raceFromProfile(profileData: Record<string, unknown>): unknown {
@@ -913,6 +1137,143 @@ function readinessFor(input: {
   return "underprepared";
 }
 
+type ExperienceDerivationInput = {
+  profileData: Record<string, unknown>;
+  readinessLevel: ReadinessLevel;
+  currentVolumeKmPerWeek: number;
+  currentRunsPerWeek: number;
+  recentLongRunKm: number;
+  hasPaceEvidence: boolean;
+  trainingIntent: TrainingIntentPolicy;
+};
+
+/**
+ * Experience controls workout complexity; readiness controls how much load a
+ * runner can absorb. The evidence score is deliberately conservative and the
+ * self-reported answer is only allowed to move it by one tier.
+ */
+export function experienceForCoachingBrief(
+  input: ExperienceDerivationInput,
+): ExperienceLevel {
+  if (input.readinessLevel === "unsupported") {
+    return "experience_brand_new";
+  }
+
+  const evidencePoints = [
+    ...evidenceFromProfile(stravaProfile(input.profileData)),
+    ...evidenceFromFutureFields(input.profileData),
+  ];
+  const strava = stravaProfile(input.profileData);
+  const provenance = objectFromPath(strava ?? {}, ["provenance"]);
+  const runActivityCount = numberFromRecord(provenance, "runActivityCount") ??
+    0;
+  const activeWeeks = activeEvidenceWeeks(evidencePoints);
+  const dataWindowDays = dataWindowDaysFor(provenance);
+  const historyWeeks = Math.max(activeWeeks, Math.floor(dataWindowDays / 7));
+  const hasAnyHistory = input.currentVolumeKmPerWeek > 0 ||
+    input.currentRunsPerWeek > 0 || input.recentLongRunKm > 0 ||
+    runActivityCount > 0;
+  const sparse = !hasAnyHistory ||
+    input.currentVolumeKmPerWeek <= 8 &&
+      input.recentLongRunKm <= 3 &&
+      runActivityCount <= 8 &&
+      historyWeeks < 4;
+
+  let evidenceRank = 0;
+  if (!sparse) {
+    const experiencedEvidence = input.currentRunsPerWeek >= 4 &&
+      input.currentVolumeKmPerWeek >= 28 &&
+      input.recentLongRunKm >= 10 &&
+      (runActivityCount >= 30 || historyWeeks >= 12);
+    const intermediateEvidence = input.currentRunsPerWeek >= 3 &&
+      input.currentVolumeKmPerWeek >= 15 &&
+      input.recentLongRunKm >= 8;
+
+    if (experiencedEvidence) {
+      evidenceRank = 3;
+    } else if (
+      intermediateEvidence ||
+      input.hasPaceEvidence && input.currentRunsPerWeek >= 3 &&
+        input.recentLongRunKm >= 6
+    ) {
+      evidenceRank = 2;
+    } else {
+      evidenceRank = 1;
+    }
+  }
+
+  const selfReportedRank = selfReportedExperienceRank(input.profileData);
+  let resolvedRank = sparse || selfReportedRank == null
+    ? evidenceRank
+    : clampInt(
+      selfReportedRank,
+      Math.max(0, evidenceRank - 1),
+      Math.min(3, evidenceRank + 1),
+    );
+
+  if (
+    input.trainingIntent.qualityCappedByHealth ||
+    input.trainingIntent.downgradeReason === "strava_recovery_guardrail" ||
+    input.trainingIntent.downgradeReason === "health_current_pain" ||
+    input.trainingIntent.downgradeReason === "health_multiple_injuries" ||
+    input.trainingIntent.downgradeReason === "health_condition_reported"
+  ) {
+    resolvedRank = Math.max(0, resolvedRank - 1);
+  }
+
+  return experienceLevelForRank(resolvedRank);
+}
+
+function selfReportedExperienceRank(
+  profileData: Record<string, unknown>,
+): number | null {
+  const manual = objectFromPath(profileData, ["manualFitness"]) ??
+    objectFromPath(profileData, ["fitness"]);
+  const value = stringFromRecord(manual, "experience");
+  switch (value) {
+    case "experience_brand_new":
+      return 0;
+    case "experience_beginner":
+      return 1;
+    case "experience_intermediate":
+      return 2;
+    case "experience_experienced":
+      return 3;
+    default:
+      return null;
+  }
+}
+
+function activeEvidenceWeeks(points: readonly EvidencePoint[]): number {
+  const weekKeys = new Set<string>();
+  for (const point of points) {
+    const date = point.date == null ? null : new Date(point.date);
+    if (date == null || Number.isNaN(date.getTime())) continue;
+    weekKeys.add(String(Math.floor(date.getTime() / (7 * 86_400_000))));
+  }
+  return weekKeys.size;
+}
+
+function dataWindowDaysFor(provenance: Record<string, unknown> | null): number {
+  const dataWindow = stringFromRecord(provenance, "dataWindow");
+  if (dataWindow == null) return 0;
+  const match = dataWindow.match(/(\d+)\s*d/i);
+  return match == null ? 0 : Number.parseInt(match[1], 10);
+}
+
+function experienceLevelForRank(rank: number): ExperienceLevel {
+  switch (clampInt(rank, 0, 3)) {
+    case 3:
+      return "experience_experienced";
+    case 2:
+      return "experience_intermediate";
+    case 1:
+      return "experience_beginner";
+    default:
+      return "experience_brand_new";
+  }
+}
+
 function constraintsFor(input: {
   raceType: StandardRaceType;
   readinessLevel: ReadinessLevel;
@@ -1062,8 +1423,9 @@ function taperFor(
   if (planLengthWeeks <= 1) {
     return {
       weeks: 1,
-      volumeReductionPercent: 35,
-      finalWeekFocus: "Freshen up; no fitness-building workouts remain.",
+      volumeReductionPercent: 50,
+      finalWeekFocusKey: "taperFinalWeekFocusShortPlan",
+      finalWeekFocusArgs: {},
     };
   }
 
@@ -1071,26 +1433,30 @@ function taperFor(
     case "fiveK":
       return {
         weeks: 1,
-        volumeReductionPercent: 25,
-        finalWeekFocus: "Keep strides sharp and reduce total volume.",
+        volumeReductionPercent: 50,
+        finalWeekFocusKey: "taperFinalWeekFocusFiveK",
+        finalWeekFocusArgs: {},
       };
     case "tenK":
       return {
-        weeks: 1,
-        volumeReductionPercent: 30,
-        finalWeekFocus: "Keep one light 10K-rhythm touch and arrive fresh.",
+        weeks: planLengthWeeks >= 10 ? 2 : 1,
+        volumeReductionPercent: 50,
+        finalWeekFocusKey: "taperFinalWeekFocusTenK",
+        finalWeekFocusArgs: {},
       };
     case "halfMarathon":
       return {
         weeks: planLengthWeeks >= 8 ? 2 : 1,
-        volumeReductionPercent: 35,
-        finalWeekFocus: "Reduce long-run load and preserve threshold feel.",
+        volumeReductionPercent: 50,
+        finalWeekFocusKey: "taperFinalWeekFocusHalfMarathon",
+        finalWeekFocusArgs: {},
       };
     case "marathon":
       return {
         weeks: planLengthWeeks >= 12 ? 3 : planLengthWeeks >= 6 ? 2 : 1,
-        volumeReductionPercent: 45,
-        finalWeekFocus: "Protect freshness, fueling, sleep, and easy movement.",
+        volumeReductionPercent: 50,
+        finalWeekFocusKey: "taperFinalWeekFocusMarathon",
+        finalWeekFocusArgs: {},
       };
   }
 }
@@ -1100,13 +1466,13 @@ function maxWeeklyVolumeFor(input: {
   planLengthWeeks: number;
   currentVolumeKmPerWeek: number;
   readinessLevel: ReadinessLevel;
+  trainingIntent: TrainingIntentPolicy;
 }): number {
   const baseline = READINESS_BASELINES[input.raceType];
-  const growthFactor = input.readinessLevel === "underprepared"
-    ? 1 + Math.min(0.25, input.planLengthWeeks * 0.06)
-    : input.planLengthWeeks <= 3
-    ? 1.1
-    : 1 + Math.min(0.45, input.planLengthWeeks * 0.05);
+  const growthFactor = totalGrowthMultiplierForWeeks(
+    input.trainingIntent.totalGrowthMultiplier18Weeks,
+    input.planLengthWeeks,
+  );
   const cap = input.readinessLevel === "underprepared"
     ? Math.min(baseline.maxVolume, baseline.preparedVolume * 1.05)
     : baseline.maxVolume;
@@ -1123,48 +1489,250 @@ function maxWeeklyVolumeFor(input: {
   );
 }
 
+function totalGrowthMultiplierForWeeks(
+  multiplierAtEighteenWeeks: number,
+  planLengthWeeks: number,
+): number {
+  const weeks = Math.max(1, Math.min(18, Math.floor(planLengthWeeks)));
+  return Math.pow(multiplierAtEighteenWeeks, weeks / 18);
+}
+
+function volumeCurveFor(input: {
+  raceType: StandardRaceType;
+  readinessLevel: ReadinessLevel;
+  currentVolumeKmPerWeek: number;
+  planLengthWeeks: number;
+  maxWeeklyVolumeKm: number;
+  taper: CoachingTaper;
+  trainingIntent: TrainingIntentPolicy;
+}): number[] {
+  const totalWeeks = Math.max(1, Math.floor(input.planLengthWeeks));
+  const maxWeeklyVolumeKm = Math.max(0, input.maxWeeklyVolumeKm);
+  const rampFactor = input.trainingIntent.weeklyRampFactor;
+  const bootstrapAnchorKm = initialVolumeCurveAnchorKm(input);
+  const trailingVolumes = Array.from(
+    { length: 4 },
+    () => bootstrapAnchorKm,
+  );
+  const curve: number[] = [];
+  const taperWeeks = clampInt(input.taper.weeks, 1, totalWeeks);
+  const taperStartIndex = totalWeeks - taperWeeks;
+  const loadingWeeksBeforeDeload = input.readinessLevel === "underprepared"
+    ? 2
+    : input.trainingIntent.deloadEveryWeeks - 1;
+  const cycleLength = loadingWeeksBeforeDeload + 1;
+
+  let previousVolumeKm = bootstrapAnchorKm;
+  let cyclePeakKm = bootstrapAnchorKm;
+  let previousWeekWasDeload = false;
+  let taperAnchorKm: number | null = null;
+
+  for (let weekIndex = 0; weekIndex < totalWeeks; weekIndex += 1) {
+    const isTaperWeek = weekIndex >= taperStartIndex;
+    const activeWeekNumber = weekIndex + 1;
+    // Do not place a recovery dip immediately before taper. The taper itself
+    // is the planned reduction and should step down from a recent loading
+    // peak rather than flatten after an unrelated deload.
+    const isDeloadWeek = !isTaperWeek &&
+      weekIndex !== taperStartIndex - 1 &&
+      activeWeekNumber % cycleLength === 0;
+    let targetVolumeKm: number;
+
+    if (isTaperWeek) {
+      taperAnchorKm ??= Math.max(cyclePeakKm, previousVolumeKm);
+      const taperWeekNumber = weekIndex - taperStartIndex + 1;
+      const steppedReduction = (input.taper.volumeReductionPercent / 100) *
+        (taperWeekNumber / taperWeeks);
+      targetVolumeKm = Math.min(
+        previousVolumeKm,
+        taperAnchorKm * Math.max(0, 1 - steppedReduction),
+      );
+    } else if (isDeloadWeek) {
+      targetVolumeKm = cyclePeakKm * 0.75;
+    } else if (previousWeekWasDeload) {
+      targetVolumeKm = cyclePeakKm * rampFactor;
+    } else {
+      targetVolumeKm = previousVolumeKm * rampFactor;
+    }
+
+    const acwrBoundedVolumeKm = acwrBoundedVolumeKmFor({
+      targetVolumeKm,
+      maxWeeklyVolumeKm,
+      trailingVolumes,
+      acwrBound: input.trainingIntent.acwrBound,
+      minimumVolumeKm: isDeloadWeek ? targetVolumeKm : null,
+    });
+    curve.push(acwrBoundedVolumeKm);
+    trailingVolumes.push(acwrBoundedVolumeKm);
+    previousVolumeKm = acwrBoundedVolumeKm;
+
+    if (!isTaperWeek) {
+      if (isDeloadWeek) {
+        previousWeekWasDeload = true;
+      } else {
+        cyclePeakKm = previousWeekWasDeload
+          ? acwrBoundedVolumeKm
+          : Math.max(cyclePeakKm, acwrBoundedVolumeKm);
+        previousWeekWasDeload = false;
+      }
+    }
+  }
+
+  return curve;
+}
+
+function initialVolumeCurveAnchorKm(input: {
+  raceType: StandardRaceType;
+  currentVolumeKmPerWeek: number;
+  maxWeeklyVolumeKm: number;
+}): number {
+  const cap = Math.max(0, input.maxWeeklyVolumeKm);
+  if (input.currentVolumeKmPerWeek > 0) {
+    return Math.min(input.currentVolumeKmPerWeek, cap);
+  }
+  return Math.min(ZERO_VOLUME_START_ANCHOR_KM[input.raceType], cap);
+}
+
+function acwrBoundedVolumeKmFor(input: {
+  targetVolumeKm: number;
+  maxWeeklyVolumeKm: number;
+  trailingVolumes: number[];
+  acwrBound: number;
+  minimumVolumeKm?: number | null;
+}): number {
+  const planCap = Math.max(0, input.maxWeeklyVolumeKm);
+  const withinPlanCap = Math.min(
+    Math.max(0, input.targetVolumeKm),
+    planCap,
+  );
+  const trailingFourWeeks = input.trailingVolumes.slice(-4);
+  const trailingMean = trailingFourWeeks.length === 0
+    ? withinPlanCap
+    : trailingFourWeeks.reduce((sum, volume) => sum + volume, 0) /
+      trailingFourWeeks.length;
+  const acwrCap = trailingMean * input.acwrBound;
+  const safeUpperBound = input.minimumVolumeKm != null
+    ? Math.min(planCap, acwrCap)
+    : Math.min(withinPlanCap, acwrCap);
+
+  if (input.minimumVolumeKm != null) {
+    // Deloads must retain the lower edge of the 20-25% recovery band after
+    // serialization. If a one-decimal ceiling would exceed ACWR, keep the
+    // exact deload target instead; it remains inside both safety bounds.
+    const serializedMinimum = ceil1(input.minimumVolumeKm);
+    return serializedMinimum <= safeUpperBound
+      ? serializedMinimum
+      : Math.min(safeUpperBound, input.minimumVolumeKm);
+  }
+
+  // Floor non-deload values rather than round so serialization cannot turn an
+  // ACWR-safe value into one that is fractionally above the guard.
+  return floor1(safeUpperBound);
+}
+
+function feasibilityFor(input: {
+  raceType: StandardRaceType;
+  currentVolumeKmPerWeek: number;
+  volumeCurve: number[];
+  planLengthWeeks: number;
+}): CoachingFeasibility {
+  const readyVolumeKm = READINESS_BASELINES[input.raceType].readyVolume;
+  const safelyReachablePeakKm = Math.max(
+    input.currentVolumeKmPerWeek,
+    ...input.volumeCurve,
+  );
+  const currentBaseRatio = readyVolumeKm <= 0
+    ? 0
+    : input.currentVolumeKmPerWeek / readyVolumeKm;
+  const projectedPeakRatio = readyVolumeKm <= 0
+    ? 0
+    : safelyReachablePeakKm / readyVolumeKm;
+
+  if (currentBaseRatio >= 0.8 && projectedPeakRatio >= 0.95) {
+    return {
+      verdict: "reachable",
+      reason: "feasibility_reachable",
+      alternatives: [],
+    };
+  }
+  if (currentBaseRatio >= 0.5 && projectedPeakRatio >= 0.8) {
+    return {
+      verdict: "stretch",
+      reason: "feasibility_stretch",
+      alternatives: ["later_race_date", "completion_goal"],
+    };
+  }
+  if (
+    currentBaseRatio >= 0.3 ||
+    projectedPeakRatio >= COMPLETION_FEASIBILITY_PEAK_RATIO[input.raceType]
+  ) {
+    return {
+      verdict: "completionOnly",
+      reason: "feasibility_completion_only",
+      alternatives: [
+        "shorter_race",
+        "later_race_date",
+        "completion_goal",
+      ],
+    };
+  }
+  return {
+    verdict: "notReachable",
+    reason: "feasibility_not_reachable",
+    alternatives: [
+      "shorter_race",
+      "later_race_date",
+      "completion_goal",
+    ],
+  };
+}
+
+function intensityPolicyFor(input: {
+  readinessLevel: ReadinessLevel;
+  weeklyRunDays: number;
+  trainingIntent: TrainingIntentPolicy;
+}): CoachingIntensityPolicy {
+  const canSafelySupportQuality = input.readinessLevel !== "underprepared" &&
+    input.readinessLevel !== "unsupported";
+
+  return {
+    easyVolumeShareMin: 0.8,
+    maxQualitySessions: canSafelySupportQuality
+      ? Math.min(
+        input.trainingIntent.maxQualitySessions,
+        input.weeklyRunDays >= 6 ? input.trainingIntent.maxQualitySessions : 2,
+      )
+      : 1,
+  };
+}
+
+function longRunShareMaxFor(raceType: StandardRaceType): number {
+  return raceType === "marathon" ? 0.35 : 0.3;
+}
+
 function longRunCeilingFor(input: {
   raceType: StandardRaceType;
   planLengthWeeks: number;
   recentLongRunKm: number;
-  historicLongRunCeilingKm: number | null;
   readinessLevel: ReadinessLevel;
+  trainingIntent: TrainingIntentPolicy;
 }): number {
   const baseline = READINESS_BASELINES[input.raceType];
-  const growth = input.readinessLevel === "underprepared"
-    ? Math.min(6, input.planLengthWeeks * 1.5)
-    : Math.min(8, input.planLengthWeeks * 2);
-  const raceCap = input.readinessLevel === "underprepared"
-    ? Math.min(baseline.longRunCeiling, baseline.preparedLongRun * 0.9)
-    : baseline.longRunCeiling;
-  const ceiling = Math.max(
-    input.recentLongRunKm,
-    Math.min(raceCap, input.recentLongRunKm + growth),
-  );
-  const verifiedHistoryCap = input.historicLongRunCeilingKm != null &&
-      input.historicLongRunCeilingKm > 0
-    ? input.historicLongRunCeilingKm * 1.1
-    : null;
-  const evidenceBoundedCeiling = verifiedHistoryCap == null
-    ? ceiling
-    : Math.min(ceiling, verifiedHistoryCap);
   if (input.readinessLevel === "underprepared") {
-    return round1(evidenceBoundedCeiling);
+    const growth = Math.min(6, input.planLengthWeeks * 1.5);
+    const raceCap = Math.min(
+      baseline.longRunCeiling,
+      baseline.preparedLongRun * 0.9,
+    );
+    return round1(
+      Math.max(
+        input.recentLongRunKm,
+        Math.min(raceCap, input.recentLongRunKm + growth),
+      ),
+    );
   }
 
-  const currentBaseAllowance = Math.min(
-    Math.max(input.recentLongRunKm, baseline.longRunCeiling),
-    baseline.longRunCeiling * 1.25,
-  );
-  const proposedCeiling = Math.max(
-    evidenceBoundedCeiling,
-    currentBaseAllowance,
-  );
-  return round1(
-    verifiedHistoryCap == null
-      ? proposedCeiling
-      : Math.min(proposedCeiling, verifiedHistoryCap),
-  );
+  return input.trainingIntent.longRunTargetKm;
 }
 
 function workoutEmphasisFor(
@@ -1410,4 +1978,12 @@ function clampInt(value: number, min: number, max: number): number {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+function floor1(value: number): number {
+  return Math.floor(value * 10) / 10;
+}
+
+function ceil1(value: number): number {
+  return Math.ceil((value - 1e-9) * 10) / 10;
 }

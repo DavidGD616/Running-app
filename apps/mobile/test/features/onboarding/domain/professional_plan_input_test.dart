@@ -96,6 +96,34 @@ void main() {
       );
     });
 
+    test('professional payload preserves exact selected running weekdays', () {
+      final input = _baseInput(
+        fitnessSource: FitnessSource.strava,
+        stravaCoachingProfile: _stravaProfile(
+          confidence: StravaDataConfidence.medium,
+        ),
+        manualFitness: null,
+        runningDays: {
+          WeekdayChoice.monday,
+          WeekdayChoice.wednesday,
+          WeekdayChoice.sunday,
+        },
+      );
+
+      final scheduleJson = Map<String, dynamic>.from(
+        input.toJson()['schedule'] as Map,
+      );
+      expect(scheduleJson['runningDays'], [
+        WeekdayChoice.monday.key,
+        WeekdayChoice.wednesday.key,
+        WeekdayChoice.sunday.key,
+      ]);
+      expect(
+        ProfessionalPlanInput.fromJson(input.toJson()).schedule.runningDays,
+        input.schedule.runningDays,
+      );
+    });
+
     test(
       'planStartDate uses date-only serialization when included in schedule',
       () {
@@ -139,6 +167,44 @@ void main() {
       },
     );
 
+    test('professional payload serializes and restores club runs', () {
+      const clubRuns = [
+        ClubRunCommitment(
+          name: 'Tuesday Track',
+          days: {WeekdayChoice.tuesday},
+          distanceKm: 8.5,
+          isProtected: true,
+          effort: ClubRunEffort.workout,
+        ),
+        ClubRunCommitment(
+          name: 'Social Sunday',
+          days: {WeekdayChoice.sunday},
+          distanceKm: 6,
+          effort: ClubRunEffort.easySocial,
+        ),
+      ];
+      final input = _baseInput(
+        fitnessSource: FitnessSource.strava,
+        stravaCoachingProfile: _stravaProfile(
+          confidence: StravaDataConfidence.medium,
+        ),
+        manualFitness: null,
+        clubRuns: clubRuns,
+      );
+
+      final scheduleJson = Map<String, dynamic>.from(
+        input.toJson()['schedule'] as Map,
+      );
+      expect(
+        scheduleJson['clubRuns'],
+        clubRuns.map((clubRun) => clubRun.toJson()).toList(growable: false),
+      );
+
+      final restored = ProfessionalPlanInput.fromJson(input.toJson());
+      expect(restored.schedule.clubRuns, clubRuns);
+      expect(restored.toJson(), input.toJson());
+    });
+
     test('professional payload rejects non-date-only planStartDate values', () {
       final input =
           _baseInput(
@@ -179,6 +245,37 @@ void main() {
       );
     });
 
+    test('professional payload rejects unrecognized club run keys', () {
+      final input =
+          _baseInput(
+            fitnessSource: FitnessSource.strava,
+            stravaCoachingProfile: _stravaProfile(
+              confidence: StravaDataConfidence.medium,
+            ),
+            manualFitness: null,
+          ).toJson()..update('schedule', (value) {
+            final schedule = Map<String, dynamic>.from(value as Map);
+            final clubRun = const ClubRunCommitment(
+              days: {WeekdayChoice.wednesday},
+              distanceKm: 7,
+              effort: ClubRunEffort.steady,
+            ).toJson()..['unknownClubRunKey'] = true;
+            schedule['clubRuns'] = [clubRun];
+            return schedule;
+          });
+
+      expect(
+        () => ProfessionalPlanInput.fromJson(input),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message.toString(),
+            'message',
+            contains('unknownClubRunKey'),
+          ),
+        ),
+      );
+    });
+
     test('onboarding draft schedule planStartDate is forwarded to input', () {
       final draft =
           _withAcceptedSuggestedRaceTarget(
@@ -210,6 +307,21 @@ void main() {
     test(
       'non-onboarding generation can omit planStartDate while keeping schedule draft',
       () {
+        const clubRuns = [
+          ClubRunCommitment(
+            name: 'Thursday Tempo',
+            days: {WeekdayChoice.thursday},
+            distanceKm: 9,
+            isProtected: true,
+            effort: ClubRunEffort.workout,
+          ),
+          ClubRunCommitment(
+            name: 'Weekend Group',
+            days: {WeekdayChoice.saturday},
+            distanceKm: 5.5,
+            effort: ClubRunEffort.easySocial,
+          ),
+        ];
         final draft =
             _withAcceptedSuggestedRaceTarget(
               _nonTimeStravaDraftWithoutTargets(),
@@ -221,6 +333,7 @@ void main() {
                 weekendTime: TimeSlot.min90,
                 preferredTimeOfDay: PreferredTimeOfDay.morning,
                 planStartDate: DateTime(2026, 6, 13, 8, 15),
+                clubRuns: clubRuns,
               ),
             );
 
@@ -236,6 +349,11 @@ void main() {
         );
         expect(scheduleJson.containsKey('planStartDate'), isFalse);
         expect(input.schedule.planStartDate, isNull);
+        expect(
+          scheduleJson['clubRuns'],
+          clubRuns.map((clubRun) => clubRun.toJson()).toList(growable: false),
+        );
+        expect(input.schedule.clubRuns, clubRuns);
       },
     );
 
@@ -532,6 +650,8 @@ ProfessionalPlanInput _baseInput({
   required ManualFitnessInput? manualFitness,
   RaceCourseTerrain? raceCourseTerrain = RaceCourseTerrain.rolling,
   DateTime? planStartDate,
+  List<ClubRunCommitment> clubRuns = const [],
+  Set<WeekdayChoice> runningDays = const {},
 }) {
   return ProfessionalPlanInput(
     goal: GoalProfile(
@@ -563,6 +683,8 @@ ProfessionalPlanInput _baseInput({
       weekendTime: TimeSlot.min90,
       preferredTimeOfDay: PreferredTimeOfDay.morning,
       planStartDate: planStartDate,
+      clubRuns: clubRuns,
+      runningDays: runningDays,
     ),
     health: const HealthProfile(
       painLevel: PainLevelChoice.none,

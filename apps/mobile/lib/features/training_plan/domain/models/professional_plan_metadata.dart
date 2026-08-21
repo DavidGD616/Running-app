@@ -140,17 +140,27 @@ class CoachingTaper {
     this.weeks,
     this.volumeReductionPercent,
     this.finalWeekFocus,
+    this.finalWeekFocusKey,
+    this.finalWeekFocusArgs = const {},
   });
 
   final int? weeks;
   final int? volumeReductionPercent;
+
+  /// Legacy generated prose. Canonical plans use [finalWeekFocusKey] and
+  /// [finalWeekFocusArgs], then resolve the translated copy at presentation.
   final String? finalWeekFocus;
+  final String? finalWeekFocusKey;
+  final Map<String, Object?> finalWeekFocusArgs;
 
   Map<String, dynamic> toJson() {
     return removeNullValues({
           'weeks': weeks,
           'volumeReductionPercent': volumeReductionPercent,
-          'finalWeekFocus': finalWeekFocus,
+          if (finalWeekFocus != null) 'finalWeekFocus': finalWeekFocus,
+          'finalWeekFocusKey': finalWeekFocusKey,
+          if (finalWeekFocusArgs.isNotEmpty)
+            'finalWeekFocusArgs': finalWeekFocusArgs,
         })
         as Map<String, dynamic>;
   }
@@ -160,6 +170,91 @@ class CoachingTaper {
       weeks: optionalInt(json['weeks']),
       volumeReductionPercent: optionalInt(json['volumeReductionPercent']),
       finalWeekFocus: stringOrNull(json['finalWeekFocus']),
+      finalWeekFocusKey: stringOrNull(json['finalWeekFocusKey']),
+      finalWeekFocusArgs: _localizedArgsOrEmpty(json['finalWeekFocusArgs']),
+    );
+  }
+}
+
+/// Optional persisted snapshot of the generator's training-intent policy.
+/// Values are canonical keys or numeric policy outputs; localized copy is
+/// resolved only at the presentation boundary.
+class TrainingIntentPolicySnapshot {
+  const TrainingIntentPolicySnapshot({
+    this.raceType,
+    this.requestedTier,
+    this.appliedTier,
+    this.downgradeReason,
+    this.weeklyRampFactor,
+    this.totalGrowthMultiplier18Weeks,
+    this.acwrBound,
+    this.maxQualitySessions,
+    this.longRunTargetKm,
+    this.longRunRampPercent,
+    this.longRunShareAdvisoryPercent,
+    this.deloadEveryWeeks,
+    this.qualityCappedByHealth,
+  });
+
+  final String? raceType;
+  final String? requestedTier;
+  final String? appliedTier;
+  final String? downgradeReason;
+  final double? weeklyRampFactor;
+  final double? totalGrowthMultiplier18Weeks;
+  final double? acwrBound;
+  final int? maxQualitySessions;
+  final double? longRunTargetKm;
+  final double? longRunRampPercent;
+  final double? longRunShareAdvisoryPercent;
+  final int? deloadEveryWeeks;
+  final bool? qualityCappedByHealth;
+
+  Map<String, dynamic> toJson() {
+    return removeNullValues({
+          'raceType': raceType,
+          'requestedTier': requestedTier,
+          'appliedTier': appliedTier,
+          'downgradeReason': downgradeReason,
+          'weeklyRampFactor': weeklyRampFactor,
+          'totalGrowthMultiplier18Weeks': totalGrowthMultiplier18Weeks,
+          'acwrBound': acwrBound,
+          'maxQualitySessions': maxQualitySessions,
+          'longRunTargetKm': longRunTargetKm,
+          'longRunRampPercent': longRunRampPercent,
+          'longRunShareAdvisoryPercent': longRunShareAdvisoryPercent,
+          'deloadEveryWeeks': deloadEveryWeeks,
+          'qualityCappedByHealth': qualityCappedByHealth,
+        })
+        as Map<String, dynamic>;
+  }
+
+  static TrainingIntentPolicySnapshot fromJson(Map<String, dynamic> json) {
+    final qualityCappedByHealth = json['qualityCappedByHealth'];
+    if (qualityCappedByHealth != null && qualityCappedByHealth is! bool) {
+      throw const FormatException(
+        'Invalid training intent policy: qualityCappedByHealth must be a bool.',
+      );
+    }
+
+    return TrainingIntentPolicySnapshot(
+      raceType: stringOrNull(json['raceType']),
+      requestedTier: stringOrNull(json['requestedTier']),
+      appliedTier: stringOrNull(json['appliedTier']),
+      downgradeReason: stringOrNull(json['downgradeReason']),
+      weeklyRampFactor: optionalDouble(json['weeklyRampFactor']),
+      totalGrowthMultiplier18Weeks: optionalDouble(
+        json['totalGrowthMultiplier18Weeks'],
+      ),
+      acwrBound: optionalDouble(json['acwrBound']),
+      maxQualitySessions: optionalInt(json['maxQualitySessions']),
+      longRunTargetKm: optionalDouble(json['longRunTargetKm']),
+      longRunRampPercent: optionalDouble(json['longRunRampPercent']),
+      longRunShareAdvisoryPercent: optionalDouble(
+        json['longRunShareAdvisoryPercent'],
+      ),
+      deloadEveryWeeks: optionalInt(json['deloadEveryWeeks']),
+      qualityCappedByHealth: qualityCappedByHealth as bool?,
     );
   }
 }
@@ -178,6 +273,7 @@ class CoachingBriefSnapshot {
     this.maxWeeklyVolumeKm,
     this.longRunCeilingKm,
     this.weeklyRunDays,
+    this.trainingIntent,
     this.taper,
     this.workoutEmphasis = const [],
     this.evidenceTarget,
@@ -198,6 +294,7 @@ class CoachingBriefSnapshot {
   final double? maxWeeklyVolumeKm;
   final double? longRunCeilingKm;
   final int? weeklyRunDays;
+  final TrainingIntentPolicySnapshot? trainingIntent;
   final CoachingTaper? taper;
   final List<String> workoutEmphasis;
   final CoachingTarget? evidenceTarget;
@@ -221,6 +318,7 @@ class CoachingBriefSnapshot {
           'maxWeeklyVolumeKm': maxWeeklyVolumeKm,
           'longRunCeilingKm': longRunCeilingKm,
           'weeklyRunDays': weeklyRunDays,
+          'trainingIntent': trainingIntent?.toJson(),
           'taper': taper?.toJson(),
           'workoutEmphasis': workoutEmphasis,
           'evidenceTarget': evidenceTarget?.toJson(),
@@ -247,6 +345,7 @@ class CoachingBriefSnapshot {
       maxWeeklyVolumeKm: optionalDouble(json['maxWeeklyVolumeKm']),
       longRunCeilingKm: optionalDouble(json['longRunCeilingKm']),
       weeklyRunDays: optionalInt(json['weeklyRunDays']),
+      trainingIntent: trainingIntentPolicyOrNull(json['trainingIntent']),
       taper: _optionalTaper(json['taper']),
       workoutEmphasis: stringListOrEmpty(json['workoutEmphasis']),
       evidenceTarget: _optionalTarget(json['evidenceTarget']),
@@ -255,6 +354,22 @@ class CoachingBriefSnapshot {
       rationale: stringListOrEmpty(json['rationale']),
     );
   }
+}
+
+TrainingIntentPolicySnapshot? trainingIntentPolicyOrNull(Object? value) {
+  try {
+    if (value is Map<String, dynamic>) {
+      return TrainingIntentPolicySnapshot.fromJson(value);
+    }
+    if (value is Map) {
+      return TrainingIntentPolicySnapshot.fromJson(
+        value.map((key, item) => MapEntry('$key', item)),
+      );
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
 }
 
 CoachingBriefSnapshot? coachingBriefSnapshotOrNull(Object? value) {
@@ -321,3 +436,20 @@ CoachingTaper? _optionalTaper(Object? value) {
 }
 
 CoachingTarget? _optionalTarget(Object? value) => coachingTargetOrNull(value);
+
+Map<String, Object?> _localizedArgsOrEmpty(Object? value) {
+  if (value is! Map) return const {};
+
+  final args = <String, Object?>{};
+  for (final entry in value.entries) {
+    final key = entry.key;
+    final argument = entry.value;
+    if (key is! String || key.trim().isEmpty) continue;
+    if (argument == null || argument is String || argument is bool) {
+      args[key] = argument;
+      continue;
+    }
+    if (argument is num && argument.isFinite) args[key] = argument;
+  }
+  return Map.unmodifiable(args);
+}

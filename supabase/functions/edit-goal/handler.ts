@@ -10,9 +10,9 @@ import {
 import {
   deriveBackendEvidenceFromStravaSummaries,
   mergeDerivedStravaEvidenceProfile,
-  sanitizeProfileForOpenAi,
   type StravaActivitySummaryForEvidence,
-} from "../generate-plan/openai.ts";
+} from "../generate-plan/evidence-utils.ts";
+import { sanitizeProfileForOpenAi } from "../generate-plan/profile-sanitizer.ts";
 
 type JsonObject = Record<string, unknown>;
 type Session = JsonObject & { id: string; date: string };
@@ -20,6 +20,12 @@ type Goal = {
   race: SupportedRace;
   hasRaceDate: boolean;
   raceDate?: string;
+};
+type CanonicalEvidence = {
+  metric: string;
+  date: string;
+  value: number;
+  unit: string;
 };
 type SupportedRace = z.infer<typeof SupportedRaceSchema>;
 type EstimateConfidence = "high" | "medium" | "limited";
@@ -306,7 +312,7 @@ async function previewGoal(
     distanceKm: raceDistanceKm(request.race),
     primaryTimeMs: estimate.centerTimeSeconds * 1000,
     confidence: estimate.confidence,
-    evidence: estimate.evidence,
+    evidence: buildAcceptedRaceTargetEvidence(estimate),
     estimate: {
       centerTimeMs: estimate.centerTimeSeconds * 1000,
       fasterTimeMs: estimate.fasterTimeSeconds * 1000,
@@ -477,6 +483,19 @@ function estimateFor(input: {
   };
 }
 
+function buildAcceptedRaceTargetEvidence(
+  estimate: GoalEditRaceEstimate,
+): CanonicalEvidence[] {
+  return estimate.evidence
+    .filter((entry) => entry.recordedOn != null)
+    .map((entry) => ({
+      metric: `${entry.source}_${entry.reason}`,
+      date: entry.recordedOn!,
+      value: estimate.centerTimeSeconds,
+      unit: "seconds",
+    }));
+}
+
 function buildFitnessCheck(input: {
   summaries: StravaActivitySummaryForEvidence[];
   sourcePlan: JsonObject;
@@ -557,10 +576,15 @@ function applyRaceWeekSafety(
   return {
     ...candidatePlan,
     sessions: sessionsFromPlan(candidatePlan).filter((session) =>
+      isProtectedClubRun(session) ||
       session.date.slice(0, 10) <= request.raceDate! &&
-      allowed.has(sessionType(session))
+        allowed.has(sessionType(session))
     ),
   };
+}
+
+function isProtectedClubRun(session: Session): boolean {
+  return session.isClubRun === true && session.isProtectedClubRun === true;
 }
 
 function isHardOrLongSession(session: Session): boolean {

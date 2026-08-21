@@ -130,14 +130,40 @@ export function buildWorkoutSteps(
       : session.type === "longRun"
       ? resolveTargetZone(session, "longRun")
       : resolveTargetZone(session, "easy");
-    appendSingleWorkBlock(
-      steps,
-      zone,
-      mainWorkMinutes(session, strideBlockSeconds),
-      mainDistanceMeters,
-      paceZones,
-      mainTargetForSession(session, zone, paceZones),
-    );
+    const racePaceSegmentMeters = session.type === "longRun" &&
+        positiveFinite(session.racePaceSegmentKm) != null
+      ? Math.min(
+        mainDistanceMeters ?? 0,
+        Math.round(session.racePaceSegmentKm! * 1_000),
+      )
+      : null;
+    if (racePaceSegmentMeters != null && racePaceSegmentMeters > 0) {
+      appendSingleWorkBlock(
+        steps,
+        zone,
+        null,
+        Math.max(0, (mainDistanceMeters ?? 0) - racePaceSegmentMeters),
+        paceZones,
+        mainTargetForSession(session, zone, paceZones),
+      );
+      appendSingleWorkBlock(
+        steps,
+        "racePace",
+        null,
+        racePaceSegmentMeters,
+        paceZones,
+        mainTargetForSession(session, "racePace", paceZones),
+      );
+    } else {
+      appendSingleWorkBlock(
+        steps,
+        zone,
+        mainWorkMinutes(session, strideBlockSeconds),
+        mainDistanceMeters,
+        paceZones,
+        mainTargetForSession(session, zone, paceZones),
+      );
+    }
   } else if (session.type === "progressionRun") {
     const rawMainMinutes = mainWorkMinutes(session, strideBlockSeconds);
     const mainMinutes = rawMainMinutes == null
@@ -374,4 +400,9 @@ function splitIntoThreeParts(total: number): [number, number, number] {
 function positiveInt(value: number | null | undefined): number | null {
   if (value == null || !Number.isFinite(value) || value <= 0) return null;
   return Math.floor(value);
+}
+
+function positiveFinite(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value <= 0) return null;
+  return value;
 }

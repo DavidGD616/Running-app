@@ -11,6 +11,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
 
   static const _profilesTable = 'runner_profiles';
   static const _draftsTable = 'runner_profile_drafts';
+  static const _remoteReadTimeout = Duration(seconds: 8);
 
   final SupabaseClient _client;
   final String _userId;
@@ -32,7 +33,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
     }
 
     try {
-      final draft = await _fetchDraft();
+      final draft = await _fetchDraft().timeout(_remoteReadTimeout);
       if (draft == null) {
         await _localCache.clearDraft();
         return null;
@@ -52,7 +53,7 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
     }
 
     try {
-      final profile = await _fetchProfile();
+      final profile = await _fetchProfile().timeout(_remoteReadTimeout);
       if (profile == null) {
         await _localCache.clearCachedProfileOnly();
         return null;
@@ -60,14 +61,22 @@ class SupabaseRunnerProfileRepository implements RunnerProfileRepository {
 
       await _localCache.cacheProfile(profile);
       return profile;
-    } catch (_) {
-      return _localCache.loadProfile();
+    } catch (error) {
+      final cachedProfile = _localCache.loadProfile();
+      if (cachedProfile == null) {
+        throw RunnerProfileRemoteUnavailable(error);
+      }
+      return cachedProfile;
     }
   }
 
   @override
   Future<bool> hasPersistedProfileAsync({bool refresh = true}) async {
-    return (await loadProfileAsync(refresh: refresh)) != null;
+    try {
+      return (await loadProfileAsync(refresh: refresh)) != null;
+    } on RunnerProfileRemoteUnavailable {
+      return false;
+    }
   }
 
   @override

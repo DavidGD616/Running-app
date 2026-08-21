@@ -1,58 +1,59 @@
+/**
+ * Deterministic request-path plan finalizer.
+ *
+ * Calendar construction, pace targets, session parameters, and canonical copy
+ * are owned by `plan-builder.ts`. This module only adds persistence/mobile
+ * fields and asserts the established schedule invariants before a plan is
+ * stored. It intentionally contains no model or repair-loop dependency.
+ */
 import type { CoachingBrief } from "./coaching-brief.ts";
-import { generatePlanFromProfile } from "./openai.ts";
+import { buildFitnessModel, type FitnessModel } from "./fitness-model.ts";
+import { buildPlanFromBrief } from "./plan-builder.ts";
 import {
-  type GeneratedPlan,
-  removeSessionsOnRaceDate,
-  StravaCoachingProfileSnapshotSchema,
-} from "./schema.ts";
-import {
-  addStrideDefaults,
-  avoidLegStrengthDayTraining,
   clearUnsupportedEffortRacePaceValues,
-  detectGenericCoachCopyViolations,
   detectSessionTypePolicyViolations,
-  dropSessionsBeforePlanStartDate,
-  enforcePreRaceTaper,
-  ensureFullCalendarWeeks,
-  normalizeFirstPlannedSession,
-  normalizePeakLongRun,
-  normalizeSessionIds,
-  normalizeTaper,
-  normalizeTrainingDayCount,
-  normalizeWeeklyVolumeRamp,
-  normalizeWeekNumbersFromDates,
-  normalizeWorkoutTypesByPhase,
-  phaseForWeekFromCoachingBrief,
-  placeLongRunsOnPreferredDay,
-  restoreSessionCoachNotes,
-  smoothLongRunProgression,
-  snapshotSessionCoachNotesByIds,
-  spaceStressfulSessions,
-  truncateAfterRaceDate,
   validateGeneratedPlanAgainstCoachingBrief,
   validateGeneratedPlanShape,
   validateGeneratedSchedule,
 } from "./plan-rules.ts";
 import {
-  type RepairPolicyViolationsResult,
-  repairPolicyViolationsWithOpenAiPatches,
-} from "./repair-loop.ts";
+  type GeneratedPlan,
+  type GeneratedSession,
+  removeSessionsOnRaceDate,
+  StravaCoachingProfileSnapshotSchema,
+} from "./schema.ts";
 import { buildWorkoutSteps } from "./workout-steps.ts";
 
 export type CoachLocale = "en" | "es";
 export type CandidateProfile = Record<string, unknown> & {
   fitness?: Record<string, unknown>;
 };
-type ProfileShape = CandidateProfile;
+
 type StravaCoachingProfileSnapshot =
   GeneratedPlan["stravaCoachingProfileSnapshot"];
-
-export type CandidatePlan = Omit<GeneratedPlan, "sessions"> & {
-  id?: string;
-  generatedLocale: CoachLocale;
-  sessions: Array<Record<string, unknown>>;
+type FinalizedCandidateSession = GeneratedSession & {
+  description: null;
+  status: "upcoming";
+  workoutSteps: ReturnType<typeof buildWorkoutSteps>;
 };
 
+export type CandidatePlan =
+  & Omit<
+    GeneratedPlan,
+    "id" | "sessions" | "generatedLocale"
+  >
+  & {
+    id?: string;
+    /** Historical plans may retain this; new plans resolve copy at display time. */
+    generatedLocale?: CoachLocale;
+    sessions: Array<Record<string, unknown>>;
+  };
+
+/**
+ * Kept stable for generate-plan, new-goal, and edit-goal. The sanitized and
+ * locale fields are now intentionally ignored: no prompt is constructed and
+ * canonical copy cannot be pinned to the locale at generation time.
+ */
 export type BuildCandidatePlanInput = {
   generationProfileWithPlanStartDate: CandidateProfile;
   sanitizedGenerationProfile: CandidateProfile;
@@ -64,424 +65,188 @@ export type BuildCandidatePlanInput = {
   stravaSnapshotSource: unknown;
 };
 
-export async function buildCandidatePlan({
-  generationProfileWithPlanStartDate,
-  sanitizedGenerationProfile,
-  generationStartedAt,
-  resolvedPlanStartDate,
-  locale,
-  coachingBrief,
-  expectedWeeks,
-  stravaSnapshotSource,
-}: BuildCandidatePlanInput): Promise<Response | CandidatePlan> {
-  let generatedPlan;
+export function buildCandidatePlan(
+  input: BuildCandidatePlanInput,
+): Promise<Response | CandidatePlan> {
+  return Promise.resolve(buildPrimaryCandidatePlan(input));
+}
+
+/**
+ * Pure, synchronous version exposed for deterministic tests and callers that
+ * already have the canonical request data.
+ */
+export function buildPrimaryCandidatePlan(
+  input: BuildCandidatePlanInput,
+): Response | CandidatePlan {
+  let draft: ReturnType<typeof buildPlanFromBrief>;
   try {
-    generatedPlan = await generatePlanFromProfile(
-      sanitizedGenerationProfile,
-      locale,
-      expectedWeeks,
-      coachingBrief,
-    );
-  } catch (err) {
-    console.error("OpenAI generation failed:", err);
-    return new Response(
-      JSON.stringify({ error: "Plan generation failed", detail: String(err) }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
-  }
-
-  generatedPlan = {
-    ...generatedPlan,
-    sessions: clearUnsupportedEffortRacePaceValues(
-      generatedPlan.sessions,
-      coachingBrief,
-    ),
-  };
-
-  const briefViolations = validateGeneratedPlanAgainstCoachingBrief(
-    generatedPlan,
-    coachingBrief,
-  );
-  if (briefViolations.length > 0) {
-    console.error(
-      "Generated plan failed coaching brief validation:",
-      briefViolations,
-    );
-    return new Response(
-      JSON.stringify({
-        error: "Generated plan failed coaching brief validation",
-        violations: briefViolations,
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
-  }
-
-  const plannedWeeksCandidate = expectedWeeks ?? generatedPlan.totalWeeks;
-  const resolvedStravaSnapshot = resolveStravaCoachingProfileSnapshot(
-    generatedPlan.stravaCoachingProfileSnapshot,
-    stravaSnapshotSource,
-  );
-  if (resolvedStravaSnapshot == null) {
-    return new Response(
-      JSON.stringify({
-        error: "Plan generation failed",
-        detail: "Invalid stravaCoachingProfile snapshot payload.",
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
-  }
-
-  const dateNormalizedSessions = normalizeWeekNumbersFromDates(
-    generatedPlan.sessions,
-    generationProfileWithPlanStartDate,
-    generationStartedAt,
-    resolvedPlanStartDate,
-  );
-  const planStartFilteredGeneratedSessions = dropSessionsBeforePlanStartDate(
-    dateNormalizedSessions,
-    resolvedPlanStartDate,
-  );
-  const normalizedMaxWeek = planStartFilteredGeneratedSessions.reduce(
-    (maximum, session) => Math.max(maximum, session.weekNumber),
-    0,
-  );
-
-  const plannedWeeks = expectedWeeks == null
-    ? Math.max(plannedWeeksCandidate, normalizedMaxWeek)
-    : expectedWeeks;
-  const safeGeneratedPlan = {
-    ...generatedPlan,
-    totalWeeks: plannedWeeks,
-    sessions: planStartFilteredGeneratedSessions,
-    currentWeekNumber: generatedPlan.currentWeekNumber ?? 1,
-    generatedLocale: locale,
-    coachingBriefSnapshot: coachingBrief,
-    planRationale: coachingBrief.rationale,
-    evidenceTarget: coachingBrief.evidenceTarget,
-    ambitiousTarget: coachingBrief.ambitiousTarget,
-    confidence: coachingBrief.confidence,
-    phaseStrategy: coachingBrief.phaseStrategy,
-    stravaCoachingProfileSnapshot: resolvedStravaSnapshot,
-  };
-
-  const scheduleNormalizedSessions = normalizeTrainingDayCount(
-    safeGeneratedPlan.sessions,
-    generationProfileWithPlanStartDate,
-    locale,
-    resolvedPlanStartDate,
-  );
-  const longRunPlacedSessions = placeLongRunsOnPreferredDay(
-    scheduleNormalizedSessions,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
-  const stressSpacedSessions = spaceStressfulSessions(
-    longRunPlacedSessions,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
-  const fullCalendarSessions = ensureFullCalendarWeeks(
-    stressSpacedSessions,
-    locale,
-    resolvedPlanStartDate,
-  );
-  const fullCalendarLongRunPlacedSessions = placeLongRunsOnPreferredDay(
-    fullCalendarSessions,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
-  const strengthAdjustedSessions = avoidLegStrengthDayTraining(
-    fullCalendarLongRunPlacedSessions,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
-  const volumeRampedSessions = normalizeWeeklyVolumeRamp(
-    strengthAdjustedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-  );
-  const peakNormalizedSessions = normalizePeakLongRun(
-    volumeRampedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-  );
-  const progressionSmoothedSessions = smoothLongRunProgression(
-    peakNormalizedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-  );
-  const volumeStabilizedSessions = normalizeWeeklyVolumeRamp(
-    progressionSmoothedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-  );
-  const taperNormalizedSessions = normalizeTaper(
-    volumeStabilizedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-  );
-  const policyViolations = detectSessionTypePolicyViolations(
-    taperNormalizedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    coachingBrief,
-  );
-  let policyRepairResult: RepairPolicyViolationsResult = {
-    ok: true,
-    sessions: taperNormalizedSessions,
-    acceptedSessionIds: [],
-    attempts: 0,
-  };
-
-  if (policyViolations.length > 0) {
-    try {
-      policyRepairResult = await repairPolicyViolationsWithOpenAiPatches(
-        taperNormalizedSessions,
-        generationProfileWithPlanStartDate,
-        safeGeneratedPlan.totalWeeks,
-        locale,
-        coachingBrief,
-      );
-    } catch (error) {
-      console.error("Generated plan failed OpenAI repair validation", {
-        attempts: 0,
-        requestedRepairs: policyViolations.length,
-        error: String(error),
-      });
-      return new Response(
-        JSON.stringify({
-          error: "Generated plan failed OpenAI repair validation",
-          detail: String(error),
-        }),
-        { status: 500, headers: { "Content-Type": "application/json" } },
-      );
-    }
-  }
-
-  if (!policyRepairResult.ok) {
-    console.error("Generated plan failed OpenAI repair validation", {
-      attempts: policyRepairResult.attempts,
-      remainingViolations: policyRepairResult.remainingViolations.length,
-      repairFailures: policyRepairResult.repairFailures.length,
-      requestedRepairs: policyViolations.length,
+    draft = buildPlanFromBrief({
+      profileData: input.generationProfileWithPlanStartDate,
+      coachingBrief: input.coachingBrief,
+      planStartDate: input.resolvedPlanStartDate,
     });
-    return new Response(
-      JSON.stringify({
-        error: "Generated plan failed OpenAI repair validation",
-        remainingViolations: policyRepairResult.remainingViolations,
-        repairFailures: policyRepairResult.repairFailures,
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
-  }
-
-  const preservedRepairCoachNotes = snapshotSessionCoachNotesByIds(
-    policyRepairResult.sessions,
-    policyRepairResult.acceptedSessionIds,
-  );
-  const policyRepairedPlanStartFilteredSessions =
-    dropSessionsBeforePlanStartDate(
-      policyRepairResult.sessions,
-      resolvedPlanStartDate,
-    );
-
-  if (policyViolations.length > 0) {
-    console.info("OpenAI repair loop completed", {
-      attempts: policyRepairResult.attempts,
-      repairedSessions: policyRepairResult.acceptedSessionIds.length,
-      requestedRepairs: policyViolations.length,
+  } catch (error) {
+    console.error("Deterministic plan build failed", { error: String(error) });
+    return deterministicPlanFailure("Unable to build a deterministic plan.", {
+      error: String(error),
     });
   }
 
-  const phaseNormalizedSessions = normalizeWorkoutTypesByPhase(
-    policyRepairedPlanStartFilteredSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-    coachingBrief,
-    policyRepairResult.acceptedSessionIds,
+  const validationProfile = withEffectivePlanStartDate(
+    input.generationProfileWithPlanStartDate,
+    draft.planStartDate,
   );
-  const firstSessionNormalizedSessions = normalizeFirstPlannedSession(
-    phaseNormalizedSessions,
-    generationProfileWithPlanStartDate,
-    locale,
+  const normalizedSessions = clearUnsupportedEffortRacePaceValues(
+    draft.sessions,
+    input.coachingBrief,
   );
-  const firstSessionNormalizedWithPreservedCoachNotes =
-    restoreSessionCoachNotes(
-      firstSessionNormalizedSessions,
-      preservedRepairCoachNotes,
-    );
-  const phaseStampedSessions = firstSessionNormalizedWithPreservedCoachNotes
-    .map((
-      session,
-    ) => ({
-      ...session,
-      phase: phaseForWeekFromCoachingBrief(
-        session.weekNumber,
-        safeGeneratedPlan.totalWeeks,
-        generationProfileWithPlanStartDate,
-        coachingBrief,
-      ),
-    }));
-  const phaseStampedSessionsWithPreservedCoachNotes = restoreSessionCoachNotes(
-    phaseStampedSessions,
-    preservedRepairCoachNotes,
-  );
-  const truncatedSessions = truncateAfterRaceDate(
-    phaseStampedSessionsWithPreservedCoachNotes,
-    generationProfileWithPlanStartDate,
-  );
-  const goal = isRecord(generationProfileWithPlanStartDate.goal)
-    ? generationProfileWithPlanStartDate.goal
-    : {};
-  const raceDate = typeof goal.raceDate === "string"
-    ? goal.raceDate
-    : undefined;
-  const sessionsWithoutRaceDate = removeSessionsOnRaceDate(
-    truncatedSessions,
-    raceDate,
-  );
-  const preRaceTaperedSessions = enforcePreRaceTaper(
-    sessionsWithoutRaceDate,
-    generationProfileWithPlanStartDate,
-    locale,
-  );
-  const preRaceTaperedWithPreservedCoachNotes = restoreSessionCoachNotes(
-    preRaceTaperedSessions,
-    preservedRepairCoachNotes,
-  );
-  const raceDayDate = raceDate ?? lastSessionDate(
-    preRaceTaperedWithPreservedCoachNotes,
-  );
-  const sessionsBeforeRaceDayInfo = raceDayDate == null
-    ? preRaceTaperedWithPreservedCoachNotes
-    : removeSessionsOnRaceDate(
-      preRaceTaperedWithPreservedCoachNotes,
-      raceDayDate,
-    );
-  const planStartFilteredSessions = dropSessionsBeforePlanStartDate(
-    sessionsBeforeRaceDayInfo,
-    resolvedPlanStartDate,
-  );
-  const idNormalizedSessions = normalizeSessionIds(planStartFilteredSessions);
-  const genericCoachCopyViolations = detectGenericCoachCopyViolations(
-    idNormalizedSessions,
-  );
-  if (genericCoachCopyViolations.length > 0) {
-    console.error("Generated plan failed generic coach note validation", {
-      attempts: policyRepairResult.attempts,
-      genericCoachCopyViolationCount: genericCoachCopyViolations.length,
-      sessionIds: genericCoachCopyViolations.map((violation) =>
-        violation.sessionId
-      ),
-      repairViolations: policyViolations.length,
-    });
-    return new Response(
-      JSON.stringify({
-        error: "Generated plan failed generic coach note validation",
-        violations: genericCoachCopyViolations,
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
-  }
-
-  const sanitizedForValidation = withoutGoalDate(
-    generationProfileWithPlanStartDate,
-  );
-  const finalViolations = [
+  const invariantViolations = [
     ...validateGeneratedPlanShape(
-      idNormalizedSessions,
-      safeGeneratedPlan.totalWeeks,
-      sanitizedForValidation,
-      generationStartedAt,
-      resolvedPlanStartDate,
+      normalizedSessions,
+      draft.totalWeeks,
+      validationProfile,
+      input.generationStartedAt,
+      draft.planStartDate,
     ),
-    ...validateGeneratedSchedule(idNormalizedSessions, sanitizedForValidation),
+    ...validateGeneratedSchedule(normalizedSessions, validationProfile),
     ...validateGeneratedPlanAgainstCoachingBrief(
       {
-        totalWeeks: safeGeneratedPlan.totalWeeks,
-        raceGuidance: safeGeneratedPlan.raceGuidance,
-        sessions: idNormalizedSessions,
+        totalWeeks: draft.totalWeeks,
+        raceGuidance: draft.raceGuidance,
+        sessions: normalizedSessions,
       },
-      coachingBrief,
+      input.coachingBrief,
+    ),
+    ...detectSessionTypePolicyViolations(
+      normalizedSessions,
+      validationProfile,
+      draft.totalWeeks,
+      input.coachingBrief,
     ),
   ];
-  if (finalViolations.length > 0) {
-    console.error(
-      "Generated plan failed schedule validation:",
-      finalViolations,
-    );
-    return new Response(
-      JSON.stringify({
-        error: "Generated plan failed schedule validation",
-        violations: finalViolations,
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
+  if (invariantViolations.length > 0) {
+    console.error("Deterministic plan violated a scheduling invariant", {
+      invariantViolations,
+    });
+    return deterministicPlanFailure(
+      "Unable to build a plan that satisfies the requested schedule.",
+      { violations: invariantViolations },
     );
   }
 
-  const sessionsWithSteps = addStrideDefaults(
-    idNormalizedSessions,
-    generationProfileWithPlanStartDate,
-    safeGeneratedPlan.totalWeeks,
-    locale,
-  ).map((session) => ({
-    ...session,
-    description: session.coachNote,
-    status: "upcoming",
-    workoutSteps: buildWorkoutSteps(session, safeGeneratedPlan.paceZones),
-  }));
-  const sessionsWithRaceDayInfo = raceDayDate == null ? sessionsWithSteps : [
-    ...sessionsWithSteps,
-    buildRaceDayInfoSession(
-      raceDayDate,
-      safeGeneratedPlan.totalWeeks,
-      locale,
-    ),
-  ];
+  const raceDate = raceDateFromProfile(validationProfile);
+  const sessionsBeforeRaceDay = raceDate == null
+    ? normalizedSessions
+    : removeSessionsOnRaceDate(normalizedSessions, raceDate);
+  const raceDayDate = raceDate ?? lastSessionDate(sessionsBeforeRaceDay);
+  const sessions: FinalizedCandidateSession[] = sessionsBeforeRaceDay.map(
+    (session) => ({
+      ...session,
+      // Canonical localization is resolved on the device. Never duplicate a
+      // key as locale-pinned prose in description/coachNote.
+      description: null,
+      status: "upcoming",
+      workoutSteps: buildWorkoutSteps(session, draft.paceZones),
+    }),
+  );
+  if (raceDayDate != null) {
+    sessions.push(buildCanonicalRaceDayInfoSession({
+      date: raceDayDate,
+      totalWeeks: draft.totalWeeks,
+      planStartDate: draft.planStartDate,
+    }));
+  }
+
+  const fitness = buildFitnessModel(validationProfile);
+  const stravaCoachingProfileSnapshot = snapshotForDeterministicPlan(
+    input.stravaSnapshotSource,
+    input.coachingBrief,
+    fitness,
+  );
+  const { planStartDate: _effectivePlanStartDate, ...generatedPlan } = draft;
 
   return {
-    ...safeGeneratedPlan,
-    sessions: sessionsWithRaceDayInfo,
+    ...generatedPlan,
+    sessions,
+    coachingBriefSnapshot: input.coachingBrief,
+    planRationale: input.coachingBrief.rationale,
+    evidenceTarget: input.coachingBrief.evidenceTarget,
+    ambitiousTarget: input.coachingBrief.ambitiousTarget,
+    confidence: input.coachingBrief.confidence,
+    phaseStrategy: input.coachingBrief.phaseStrategy,
+    stravaCoachingProfileSnapshot,
   } as CandidatePlan;
 }
 
-function lastSessionDate(sessions: { date: string }[]): string | null {
-  const sorted = sessions
-    .map((session) => session.date?.slice(0, 10))
-    .filter((date): date is string =>
-      typeof date === "string" && date.length > 0
-    )
-    .sort();
-  return sorted.length === 0 ? null : sorted[sorted.length - 1];
+function deterministicPlanFailure(
+  detail: string,
+  extras: Record<string, unknown> = {},
+): Response {
+  return new Response(
+    JSON.stringify({ error: "Plan generation failed", detail, ...extras }),
+    { status: 422, headers: { "Content-Type": "application/json" } },
+  );
 }
 
-function buildRaceDayInfoSession(
-  date: string,
-  totalWeeks: number,
-  locale: CoachLocale,
-) {
+function withEffectivePlanStartDate(
+  profile: CandidateProfile,
+  planStartDate: string,
+): CandidateProfile {
   return {
-    id: "race-day-info",
-    date: date.slice(0, 10),
-    weekNumber: Math.max(1, totalWeeks),
+    ...profile,
+    schedule: isRecord(profile.schedule)
+      ? { ...profile.schedule, planStartDate }
+      : { planStartDate },
+  };
+}
+
+function raceDateFromProfile(profile: CandidateProfile): string | null {
+  const goal = isRecord(profile.goal) ? profile.goal : null;
+  const value = goal?.raceDate;
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : null;
+}
+
+function snapshotForDeterministicPlan(
+  source: unknown,
+  coachingBrief: CoachingBrief,
+  fitness: FitnessModel,
+): StravaCoachingProfileSnapshot {
+  const parsed = StravaCoachingProfileSnapshotSchema.safeParse(source);
+  if (parsed.success) return parsed.data;
+
+  return StravaCoachingProfileSnapshotSchema.parse({
+    dataConfidence: coachingBrief.confidence,
+    hasUsableRunHistory: fitness.source === "stravaBestEffort",
+    hasPaceEvidence: fitness.hasPaceEvidence,
+    paceZones: fitness.paceZones,
+  });
+}
+
+function buildCanonicalRaceDayInfoSession(input: {
+  date: string;
+  totalWeeks: number;
+  planStartDate: string;
+}): FinalizedCandidateSession {
+  const weekNumber = weekNumberForDate(
+    input.date,
+    input.planStartDate,
+    input.totalWeeks,
+  );
+  return {
+    id: `w${weekNumber}-${input.date}-raceDay`,
+    date: input.date,
+    weekNumber,
     type: "raceDay",
     phase: "taperRace",
     distanceKm: null,
     durationMinutes: null,
-    coachNote: locale === "es"
-      ? "Revisa tu estrategia de carrera. Esta es una guía, no una sesión para iniciar."
-      : "Review your race strategy. This is guidance, not a workout to start.",
+    coachNote: null,
+    // Race-day copy lives in the dedicated race-guidance surface. This key
+    // provides a stable, neutral session label without adding stored prose.
+    coachNoteKey: "coachCueRestDay",
+    coachNoteArgs: {},
     targetZone: null,
     warmUpMinutes: null,
     coolDownMinutes: null,
@@ -492,149 +257,34 @@ function buildRaceDayInfoSession(
     strideSeconds: null,
     strideRecoverySeconds: null,
     workoutTarget: null,
-    description: locale === "es"
-      ? "Estrategia de carrera y recordatorios finales."
-      : "Race strategy and final reminders.",
+    description: null,
     status: "upcoming",
     workoutSteps: [],
   };
 }
 
-function isRecord(value: unknown): value is CandidateProfile {
-  return value != null && typeof value === "object" && !Array.isArray(value);
-}
-
-const COMPLETE_STRAVA_SNAPSHOT_KEYS = [
-  "dataConfidence",
-  "hasUsableRunHistory",
-  "hasPaceEvidence",
-  "terrain",
-  "provenance",
-  "trainingBase",
-  "endurance",
-  "speedMarkers",
-  "currentBase",
-  "recentState",
-  "experience",
-  "recoveryGuardrails",
-  "raceTargets",
-  "planFocus",
-  "paceZones",
-] as const;
-
-/**
- * Resolve the plan snapshot without letting an older request payload downgrade
- * the complete multi-horizon evidence returned by the model. Source snapshots
- * remain a migration path for legacy model output, but must be complete and
- * demonstrably fresher before they replace a complete model snapshot.
- */
-export function resolveStravaCoachingProfileSnapshot(
-  modelSnapshot: unknown,
-  sourceSnapshot: unknown,
-): StravaCoachingProfileSnapshot | null {
-  const parsedModelSnapshot = sanitizeStravaSnapshot(modelSnapshot);
-  const parsedSourceSnapshot = sanitizeStravaSnapshot(sourceSnapshot);
-
-  if (parsedModelSnapshot == null) return parsedSourceSnapshot;
-  if (parsedSourceSnapshot == null) return parsedModelSnapshot;
-
-  if (shouldUseSourceSnapshot(parsedSourceSnapshot, parsedModelSnapshot)) {
-    return { ...parsedModelSnapshot, ...parsedSourceSnapshot };
-  }
-
-  if (isCompleteStravaSnapshot(parsedModelSnapshot)) {
-    return { ...parsedSourceSnapshot, ...parsedModelSnapshot };
-  }
-
-  // Preserve the legacy source-first behavior when neither snapshot satisfies
-  // the current complete response contract.
-  return { ...parsedModelSnapshot, ...parsedSourceSnapshot };
-}
-
-function shouldUseSourceSnapshot(
-  sourceSnapshot: StravaCoachingProfileSnapshot,
-  modelSnapshot: StravaCoachingProfileSnapshot,
-): boolean {
-  if (!isCompleteStravaSnapshot(sourceSnapshot)) return false;
-  if (!isCompleteStravaSnapshot(modelSnapshot)) return true;
-
-  const sourceDataThroughMs = snapshotDataThroughMs(sourceSnapshot);
-  const modelDataThroughMs = snapshotDataThroughMs(modelSnapshot);
-
-  return sourceDataThroughMs != null &&
-    modelDataThroughMs != null &&
-    sourceDataThroughMs > modelDataThroughMs;
-}
-
-function isCompleteStravaSnapshot(
-  snapshot: StravaCoachingProfileSnapshot,
-): boolean {
-  return COMPLETE_STRAVA_SNAPSHOT_KEYS.every((key) =>
-    Object.prototype.hasOwnProperty.call(snapshot, key) &&
-    snapshot[key] !== undefined
+function weekNumberForDate(
+  date: string,
+  planStartDate: string,
+  totalWeeks: number,
+): number {
+  const start = Date.parse(`${planStartDate}T00:00:00.000Z`);
+  const value = Date.parse(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(value)) return totalWeeks;
+  return Math.max(
+    1,
+    Math.min(totalWeeks, Math.floor((value - start) / 604_800_000) + 1),
   );
 }
 
-function snapshotDataThroughMs(
-  snapshot: StravaCoachingProfileSnapshot,
-): number | null {
-  const provenance = isRecord(snapshot.provenance) ? snapshot.provenance : null;
-  const dataThroughDate = provenance?.dataThroughDate;
-  if (typeof dataThroughDate !== "string") return null;
-
-  const parsed = Date.parse(dataThroughDate);
-  return Number.isFinite(parsed) ? parsed : null;
+function lastSessionDate(sessions: readonly { date: string }[]): string | null {
+  const sorted = sessions
+    .map((session) => session.date.slice(0, 10))
+    .filter((date) => date.length > 0)
+    .sort();
+  return sorted.length === 0 ? null : sorted[sorted.length - 1];
 }
 
-function pickStravaSnapshot(
-  source: unknown,
-): ProfileShape | undefined {
-  if (!isRecord(source)) {
-    return undefined;
-  }
-
-  const allowedKeys = [
-    "dataConfidence",
-    "hasUsableRunHistory",
-    "terrain",
-    "provenance",
-    "trainingBase",
-    "endurance",
-    "speedMarkers",
-    "currentBase",
-    "recentState",
-    "experience",
-    "hasPaceEvidence",
-    "paceZones",
-    "recoveryGuardrails",
-    "raceTargets",
-    "planFocus",
-  ];
-
-  const snapshot: ProfileShape = {};
-  for (const key of allowedKeys) {
-    if (key in source) {
-      snapshot[key] = source[key];
-    }
-  }
-
-  return snapshot;
-}
-
-function withoutGoalDate(profile: ProfileShape): ProfileShape {
-  const goal = isRecord(profile.goal) ? { ...profile.goal } : {};
-  delete goal.raceDate;
-
-  return {
-    ...profile,
-    goal,
-  };
-}
-
-function sanitizeStravaSnapshot(
-  source: unknown,
-): StravaCoachingProfileSnapshot | null {
-  const snapshot = pickStravaSnapshot(source);
-  const parsed = StravaCoachingProfileSnapshotSchema.safeParse(snapshot);
-  return parsed.success ? parsed.data : null;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value != null && typeof value === "object" && !Array.isArray(value);
 }

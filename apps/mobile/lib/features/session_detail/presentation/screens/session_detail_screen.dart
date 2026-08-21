@@ -19,6 +19,7 @@ import '../../../training_plan/domain/models/training_plan.dart';
 import '../../../training_plan/domain/models/training_session.dart';
 import '../../../training_plan/domain/models/workout_target.dart';
 import '../../../training_plan/domain/models/workout_step.dart';
+import '../../../training_plan/presentation/canonical_training_copy_resolver.dart';
 import '../../../training_plan/presentation/training_plan_localization.dart';
 import '../../../training_plan/presentation/training_plan_provider.dart';
 import '../../../user_preferences/domain/user_preferences.dart';
@@ -643,7 +644,12 @@ class SessionDetailScreen extends ConsumerWidget {
       case SessionType.restDay:
       case SessionType.raceDay:
         return phaseType == WorkoutPhaseType.main
-            ? session.description ?? ''
+            ? CanonicalTrainingCopyResolver.sessionDescription(
+                    session: session,
+                    l10n: l10n,
+                    unitSystem: unitSystem,
+                  ) ??
+                  ''
             : '';
     }
   }
@@ -680,34 +686,36 @@ class SessionDetailScreen extends ConsumerWidget {
   }) {
     final l10n = AppLocalizations.of(context)!;
     final guidance = plan?.raceGuidance;
+    final raceDayExecution = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.raceDayExecution(guidance, l10n);
+    final warmup = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.warmup(guidance, l10n);
+    final splitPlan = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.splitPlan(guidance, l10n);
+    final whenToPress = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.whenToPress(guidance, l10n);
+    final whatToAvoid = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.whatToAvoid(guidance, l10n);
+    final coachingNotes = guidance == null
+        ? null
+        : CanonicalTrainingCopyResolver.coachingNotes(guidance, l10n);
     final entries = <({String label, String value})>[
-      if (guidance?.raceDayExecution.trim().isNotEmpty == true)
-        (
-          label: l10n.raceGuidanceExecutionLabel,
-          value: guidance!.raceDayExecution.trim(),
-        ),
-      if (guidance?.warmup?.trim().isNotEmpty == true)
-        (label: l10n.raceGuidanceWarmupLabel, value: guidance!.warmup!.trim()),
-      if (guidance?.splitPlan?.trim().isNotEmpty == true)
-        (
-          label: l10n.raceGuidanceSplitPlanLabel,
-          value: guidance!.splitPlan!.trim(),
-        ),
-      if (guidance?.whenToPress?.trim().isNotEmpty == true)
-        (
-          label: l10n.raceGuidanceWhenToPressLabel,
-          value: guidance!.whenToPress!.trim(),
-        ),
-      if (guidance?.whatToAvoid?.trim().isNotEmpty == true)
-        (
-          label: l10n.raceGuidanceWhatToAvoidLabel,
-          value: guidance!.whatToAvoid!.trim(),
-        ),
-      if (guidance?.coachingNotes?.trim().isNotEmpty == true)
-        (
-          label: l10n.raceGuidanceCoachingNotesLabel,
-          value: guidance!.coachingNotes!.trim(),
-        ),
+      if (raceDayExecution != null)
+        (label: l10n.raceGuidanceExecutionLabel, value: raceDayExecution),
+      if (warmup != null) (label: l10n.raceGuidanceWarmupLabel, value: warmup),
+      if (splitPlan != null)
+        (label: l10n.raceGuidanceSplitPlanLabel, value: splitPlan),
+      if (whenToPress != null)
+        (label: l10n.raceGuidanceWhenToPressLabel, value: whenToPress),
+      if (whatToAvoid != null)
+        (label: l10n.raceGuidanceWhatToAvoidLabel, value: whatToAvoid),
+      if (coachingNotes != null)
+        (label: l10n.raceGuidanceCoachingNotesLabel, value: coachingNotes),
     ];
 
     return Scaffold(
@@ -975,9 +983,17 @@ class SessionDetailScreen extends ConsumerWidget {
         ? '${UnitFormatter.formatDistanceLabel(freshSession.distanceKm!, unitSystem, l10n)} '
         : '';
     final titleWithDistance = '$distanceText$title';
-    final description = freshSession.description?.isNotEmpty == true
-        ? freshSession.description!
-        : _sessionDescription(freshSession, unitSystem, l10n);
+    final description =
+        CanonicalTrainingCopyResolver.sessionDescription(
+          session: freshSession,
+          l10n: l10n,
+          unitSystem: unitSystem,
+        ) ??
+        _sessionDescription(freshSession, unitSystem, l10n);
+    final changeReason = localizedTrainingSessionChangeReason(
+      freshSession,
+      l10n,
+    );
     final coachedGuidance = WorkoutGuidancePresenter(
       l10n: l10n,
       unitSystem: unitSystem,
@@ -1052,6 +1068,31 @@ class SessionDetailScreen extends ConsumerWidget {
                         color: AppColors.textSecondary,
                       ),
                     ),
+                  if (changeReason != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      decoration: BoxDecoration(
+                        color: AppColors.backgroundSecondary,
+                        borderRadius: AppRadius.borderMd,
+                        border: Border.all(color: AppColors.backgroundCard),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.sessionChangeReasonLabel,
+                            style: AppTypography.labelMedium.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(changeReason, style: AppTypography.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
 
                   CoachedWorkoutGuidanceView(guidance: coachedGuidance),

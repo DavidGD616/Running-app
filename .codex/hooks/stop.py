@@ -29,6 +29,7 @@ from orchestrator_state import (
     git_is_ancestor,
     infer_internal_subagent_role_from_transcript,
     strict_agent_session_identity,
+    normalize_transcript_path,
     update_state,
 )
 from subagent_stop import (
@@ -141,8 +142,11 @@ def _coordinator_transcript_paths(turn: dict[str, Any]) -> list[str]:
     if not isinstance(actors, dict):
         return []
     return [
-        path for path, role in actors.items()
-        if isinstance(path, str) and path.strip() and role == "coordinator"
+        normalized_path
+        for path, role in actors.items()
+        if role == "coordinator"
+        and (normalized_path := normalize_transcript_path(path))
+        and normalized_path.endswith(".jsonl")
     ]
 
 
@@ -1693,13 +1697,61 @@ def _validated_headless_restart_chain(
     return ordered
 
 
+def _recover_initial_baseline_head(ledger: dict[str, Any]) -> str:
+    """Recover missing baseline head from pre-commit starts.
+
+    Accept recovery only when the ledger has no recorded baseline and all
+    completed coder passes before the first same-task commit share one
+    nonempty ``start_head``.
+    """
+    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    if baseline_head:
+        return baseline_head
+
+    coder_passes = [
+        item
+        for item in ledger.get("coder_passes", [])
+        if isinstance(item, dict)
+        and isinstance(item.get("start_seq"), int)
+        and isinstance(item.get("stop_seq"), int)
+    ]
+    commits = [
+        item
+        for item in ledger.get("commits", [])
+        if isinstance(item, dict) and isinstance(item.get("seq"), int)
+    ]
+    if not coder_passes or not commits:
+        return ""
+
+    first_commit_seq = min(item["seq"] for item in commits)
+    pre_commit_passes = [
+        item
+        for item in coder_passes
+        if isinstance(item.get("stop_seq"), int)
+        and item["stop_seq"] < first_commit_seq
+    ]
+    if not pre_commit_passes:
+        return ""
+
+    expected_head = str(pre_commit_passes[0].get("start_head", "")).strip()
+    if not expected_head:
+        return ""
+
+    for item in pre_commit_passes:
+        candidate = str(item.get("start_head", "")).strip()
+        if not candidate or candidate != expected_head:
+            return ""
+
+    return expected_head
+
+
 def _approved_same_task_commits_before(
     ledger: dict[str, Any], before_seq: int,
     reviewer_passes: list[dict[str, Any]] | None = None,
     active_history_commits: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Return the uninterrupted approved commit chain preceding a coder pass."""
-    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    baseline_head = _recover_initial_baseline_head(ledger)
     expected_head = baseline_head
     previous_commit_seq = -1
     accepted: list[dict[str, Any]] = []
@@ -1814,11 +1866,13 @@ def _approved_same_task_commits_before(
         commit_snapshot = commit.get("snapshot_signature")
         post_commit_snapshot = commit.get("post_snapshot_signature")
         coder_start_snapshot = first_coder_pass.get("start_snapshot_signature")
-        cycle_baseline_snapshot = (
-            coder_start_snapshot
-            if isinstance(coder_start_snapshot, list)
-            else ledger.get("baseline_signature")
-        )
+        ledger_baseline_snapshot = ledger.get("baseline_signature")
+        if isinstance(ledger_baseline_snapshot, list):
+            cycle_baseline_snapshot = ledger_baseline_snapshot
+        elif isinstance(coder_start_snapshot, list):
+            cycle_baseline_snapshot = coder_start_snapshot
+        else:
+            cycle_baseline_snapshot = None
         snapshots = (
             coder_snapshot, verification_snapshot, review_snapshot, commit_snapshot,
         )
@@ -1961,7 +2015,7 @@ def _cycle_context(
         if approved_prior else None
     )
     prior_commit_hash = str(prior_commit.get("hash", "")).strip() if prior_commit else ""
-    baseline_head = str(ledger.get("baseline_head", "")).strip()
+    baseline_head = _recover_initial_baseline_head(ledger)
 
     restarted = bool(
         final_start_head
@@ -2019,11 +2073,19 @@ def _cycle_context(
         if candidates else final_coder
     )
     first_snapshot = first_coder.get("start_snapshot_signature")
-    baseline_snapshot = (
-        first_snapshot
-        if isinstance(first_snapshot, list)
-        else ledger.get("baseline_signature")
+    prior_commit_snapshot = (
+        prior_commit.get("post_snapshot_signature")
+        if isinstance(prior_commit, dict)
+        else None
     )
+    ledger_baseline_snapshot = ledger.get("baseline_signature")
+    baseline_snapshot = None
+    if prior_boundary == -1 and isinstance(ledger_baseline_snapshot, list):
+        baseline_snapshot = ledger_baseline_snapshot
+    elif isinstance(prior_commit_snapshot, list):
+        baseline_snapshot = prior_commit_snapshot
+    elif isinstance(first_snapshot, list):
+        baseline_snapshot = first_snapshot
     return {
         "active_prior_commits": prior_commits,
         "approved_prior_commits": approved_prior,

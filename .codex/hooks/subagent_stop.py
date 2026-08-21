@@ -418,6 +418,8 @@ def main() -> None:
                 )
                 if not validate_strict_prompt_identity(
                     state["turn"], strict_identity, strict_prompt,
+                    transcript_path=agent_transcript_path,
+                    coordinator_transcript_paths=coordinator_transcript_paths,
                 ):
                     return
                 strict_identity = register_strict_agent_start(

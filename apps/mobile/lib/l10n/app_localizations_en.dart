@@ -977,9 +977,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weekdaySunday => 'Sunday';
 
   @override
-  String get weekdayTimeLabel => 'Weekday time available';
-
-  @override
   String get time20min => '20 min';
 
   @override
@@ -993,9 +990,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get time75plusMin => '75+ min';
-
-  @override
-  String get weekendTimeLabel => 'Weekend time available';
 
   @override
   String get time90min => '90 min';
@@ -1069,28 +1063,101 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planPreferenceLabel => 'Plan preference';
 
   @override
-  String get planSafest => 'Safest possible';
+  String get planSafest => 'Steady';
 
   @override
-  String get planSafestSub => 'Prioritize injury prevention';
+  String get planSafestSub =>
+      'Build slowly, protect against injury. One hard session a week.';
 
   @override
-  String get planBalanced => 'Balanced';
+  String get planBalanced => 'Standard';
 
   @override
-  String get planBalancedSub => 'Mix of safety and progression';
+  String get planBalancedSub =>
+      'Classic race training. Two hard sessions a week.';
 
   @override
-  String get planPerformance => 'Performance-focused';
+  String get planPerformance => 'All-In';
 
   @override
-  String get planPerformanceSub => 'Push for results';
+  String get planPerformanceSub =>
+      'Highest load you can absorb. Longer long runs, faster build-up.';
 
   @override
   String get trainingPrefsTitle => 'Training Preferences';
 
   @override
-  String get trainingPrefsSubtitle => 'Choose how you want your plan to feel.';
+  String get trainingPrefsSubtitle =>
+      'Choose the training load you want to absorb.';
+
+  @override
+  String get trainingPrefsPreviewTitle => 'Projected plan';
+
+  @override
+  String get trainingPrefsPreviewPeakWeek => 'Peak week';
+
+  @override
+  String get trainingPrefsPreviewLongestRun => 'Longest run';
+
+  @override
+  String get trainingPrefsPreviewSessions => 'Runs per week';
+
+  @override
+  String trainingPrefsPreviewDistanceValue(String distance, String unit) {
+    return '$distance $unit';
+  }
+
+  @override
+  String trainingPrefsPreviewSessionsValue(int sessions) {
+    return '$sessions per week';
+  }
+
+  @override
+  String get trainingPrefsDowngradeTitle => 'Safety adjustment';
+
+  @override
+  String trainingPrefsDowngradeNotice(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier is adjusted to $appliedTier: $reason';
+  }
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnderprepared =>
+      'your current base needs more build time';
+
+  @override
+  String get trainingPrefsDowngradeReadinessUnsupported =>
+      'your race choice needs a supported distance';
+
+  @override
+  String get trainingPrefsDowngradeStravaRecovery =>
+      'your recent training suggests easing back';
+
+  @override
+  String get trainingPrefsDowngradeCurrentPain => 'you reported current pain';
+
+  @override
+  String get trainingPrefsDowngradeMultipleInjuries =>
+      'you reported multiple recent injuries';
+
+  @override
+  String get trainingPrefsDowngradeHealthCondition =>
+      'you reported a health condition affecting exercise';
+
+  @override
+  String get trainingPrefsDowngradeGeneric =>
+      'your current training signals call for a safer progression';
+
+  @override
+  String get trainingPrefsLongRunShareTitle => 'Long-run balance';
+
+  @override
+  String trainingPrefsLongRunShareNotice(int sharePercent) {
+    return 'Your longest run is $sharePercent% of peak week. Adding another run would make it a safer share of your week.';
+  }
 
   @override
   String get guidanceModeLabel => 'Preferred guidance mode';
@@ -1638,8 +1705,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String summaryScheduleDetail(String longRun, String weekday) {
-    return 'Long run $longRun · Weekdays $weekday';
+  String summaryScheduleDetail(String longRun) {
+    return 'Long run $longRun';
   }
 
   @override
@@ -1863,6 +1930,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planMetadataRationaleLabel => 'Rationale';
 
   @override
+  String get planMetadataTrainingIntentLabel => 'Training intent';
+
+  @override
+  String planMetadataTrainingIntentDowngrade(
+    String requestedTier,
+    String appliedTier,
+    String reason,
+  ) {
+    return '$requestedTier adjusted to $appliedTier: $reason';
+  }
+
+  @override
+  String get planMetadataDowngradeReadinessUnderprepared =>
+      'your current base needs more build time';
+
+  @override
+  String get planMetadataDowngradeReadinessUnsupported =>
+      'your race choice needs a supported distance';
+
+  @override
+  String get planMetadataDowngradeStravaRecovery =>
+      'your recent training suggests easing back';
+
+  @override
+  String get planMetadataDowngradeCurrentPain => 'you reported current pain';
+
+  @override
+  String get planMetadataDowngradeMultipleInjuries =>
+      'you reported multiple recent injuries';
+
+  @override
+  String get planMetadataDowngradeHealthCondition =>
+      'you reported a health condition affecting exercise';
+
+  @override
+  String get planMetadataDowngradeGeneric =>
+      'your current training signals call for a safer progression';
+
+  @override
+  String get planMetadataLongRunAdvisoryLabel => 'Long-run balance';
+
+  @override
+  String planMetadataLongRunAdvisory(int sharePercent) {
+    return 'The longest run is $sharePercent% of peak week. Adding another run would make it a safer share of your week.';
+  }
+
+  @override
   String get planMetadataReadinessRaceReady => 'Race ready';
 
   @override
@@ -1951,6 +2065,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planMetadataPhaseUnsupportedFallback => 'Fallback';
+
+  @override
+  String get planMetadataTaperFocusLabel => 'Taper focus';
+
+  @override
+  String get planMetadataTaperFocusShortPlan =>
+      'Freshen up; no fitness-building workouts remain.';
+
+  @override
+  String get planMetadataTaperFocusFiveK =>
+      'Keep strides sharp and reduce total volume.';
+
+  @override
+  String get planMetadataTaperFocusTenK =>
+      'Keep one light 10K-rhythm touch and arrive fresh.';
+
+  @override
+  String get planMetadataTaperFocusHalfMarathon =>
+      'Reduce long-run load and preserve threshold feel.';
+
+  @override
+  String get planMetadataTaperFocusMarathon =>
+      'Protect freshness, fueling, sleep, and easy movement.';
+
+  @override
+  String get planMetadataTaperFocusUnsupported =>
+      'Reduce volume and keep all running comfortable.';
 
   @override
   String get planGuidancePaceZonesTitle => 'Pace Zones';
@@ -2415,6 +2556,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trainingPlanEffortVeryEasy => 'Very Easy';
+
+  @override
+  String get sessionChangeReasonLabel => 'Why this session changed';
+
+  @override
+  String get changeReasonRaceWeek => 'Reduced for race week.';
+
+  @override
+  String get changeReasonTaper => 'Reduced for taper and race readiness.';
+
+  @override
+  String get changeReasonDeload => 'Reduced for a recovery week.';
+
+  @override
+  String changeReasonUnselectedWeekday(String day) {
+    return 'Rest day: $day is not one of your selected running days.';
+  }
+
+  @override
+  String get changeReasonHealthGuardrail =>
+      'Reduced to respect your health guardrails.';
+
+  @override
+  String get changeReasonRecoveryGuardrail =>
+      'Reduced to protect your recovery.';
+
+  @override
+  String get changeReasonInfeasibleWeek =>
+      'Adjusted to keep this week manageable.';
+
+  @override
+  String get changeReasonBeforeLongRun => 'Rest before your long run.';
+
+  @override
+  String get changeReasonScheduledRest =>
+      'Scheduled rest supports your training balance.';
+
+  @override
+  String get changeReasonQualityBudget =>
+      'Easy or rest work keeps quality training within this week\'s limit.';
 
   @override
   String sessionCompletedAt(String time) {
@@ -5230,4 +5411,343 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changeScheduleComparisonSessionListSeparator => '; ';
+
+  @override
+  String canonicalCopyTimeHours(int hours) {
+    return '$hours h';
+  }
+
+  @override
+  String canonicalCopyTimeHoursMinutes(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String canonicalCopyTimeHoursMinutesSeconds(
+    int hours,
+    int minutes,
+    int seconds,
+  ) {
+    return '$hours h $minutes min $seconds s';
+  }
+
+  @override
+  String canonicalCopyTimeMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String canonicalCopyTimeMinutesSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String canonicalCopyTimeSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get coachCueRestDay => 'Rest today. Let recovery do its work.';
+
+  @override
+  String get coachCueCrossTraining =>
+      'Keep cross-training light and leave your legs fresh.';
+
+  @override
+  String coachCueEasy(int durationMinutes) {
+    return 'Run $durationMinutes min at an easy, conversational effort.';
+  }
+
+  @override
+  String coachCueEasyWithStrides(int strideReps, int strideSeconds) {
+    return 'Run easy, then add $strideReps × $strideSeconds-second relaxed strides.';
+  }
+
+  @override
+  String coachCueRecovery(int durationMinutes) {
+    return 'Keep this $durationMinutes-minute run very easy to absorb the work.';
+  }
+
+  @override
+  String coachCueLongRun(int durationMinutes) {
+    return 'Settle in for $durationMinutes minutes at a patient, sustainable effort.';
+  }
+
+  @override
+  String coachCueShortLongRun(int durationMinutes) {
+    return 'Keep this shortened long run to $durationMinutes minutes and finish fresh.';
+  }
+
+  @override
+  String coachCueProgression(int durationMinutes) {
+    return 'Build gradually across $durationMinutes minutes; finish stronger, not strained.';
+  }
+
+  @override
+  String coachCueTempo(int durationMinutes) {
+    return 'Hold a controlled, comfortably hard rhythm for $durationMinutes minutes.';
+  }
+
+  @override
+  String coachCueThreshold(int durationMinutes) {
+    return 'Stay strong and repeatable for $durationMinutes minutes around threshold effort.';
+  }
+
+  @override
+  String coachCueIntervals(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  ) {
+    return '$intervalReps × $intervalRepDistanceMeters with $intervalRecoverySeconds s easy recovery. Keep each rep controlled.';
+  }
+
+  @override
+  String coachCueHillRepeats(int intervalReps) {
+    return 'Run $intervalReps hill repeats with powerful, controlled form.';
+  }
+
+  @override
+  String coachCueFartlek(int durationMinutes) {
+    return 'Use $durationMinutes minutes of smooth surges; recover fully between changes of pace.';
+  }
+
+  @override
+  String coachCueRacePace(int durationMinutes) {
+    return 'Practice race rhythm for $durationMinutes minutes while keeping form relaxed.';
+  }
+
+  @override
+  String coachCueSharpener(
+    int intervalReps,
+    String intervalRepDistanceMeters,
+    int intervalRecoverySeconds,
+  ) {
+    return '$intervalReps × $intervalRepDistanceMeters to sharpen the legs; take $intervalRecoverySeconds s easy recovery.';
+  }
+
+  @override
+  String get coachCueClubRun =>
+      'Treat the club run as today’s planned session and keep the effort appropriate.';
+
+  @override
+  String get coachCueProtectedClubRun =>
+      'Keep this protected club run within its planned effort; do not turn it into an extra hard day.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionFiveK =>
+      'Start controlled for the first kilometer, then build into your 5K effort.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionTenK =>
+      'Settle into controlled 10K rhythm early; race the final third with intent.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionHalfMarathon =>
+      'Run the opening miles patiently, then commit to your half-marathon rhythm.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionMarathon =>
+      'Protect the early miles, fuel on schedule, and let your marathon effort build late.';
+
+  @override
+  String get raceGuidanceRaceDayExecutionOther =>
+      'Start controlled, settle into rhythm, and finish with your strongest sustainable effort.';
+
+  @override
+  String raceGuidanceWarmupFiveK(int warmupMinutes) {
+    return 'Warm up for $warmupMinutes min: easy jog, drills, then a few relaxed strides.';
+  }
+
+  @override
+  String raceGuidanceWarmupTenK(int warmupMinutes) {
+    return 'Warm up for $warmupMinutes min: easy jog and light strides to feel ready.';
+  }
+
+  @override
+  String raceGuidanceWarmupHalfMarathon(int warmupMinutes) {
+    return 'Warm up for $warmupMinutes min: easy movement, mobility, and a few short pickups.';
+  }
+
+  @override
+  String raceGuidanceWarmupMarathon(int warmupMinutes) {
+    return 'Warm up for $warmupMinutes min: stay easy and save energy for the race.';
+  }
+
+  @override
+  String raceGuidanceWarmupOther(int warmupMinutes) {
+    return 'Warm up for $warmupMinutes min: easy movement and a few controlled pickups.';
+  }
+
+  @override
+  String raceGuidanceTargetTime(
+    String primaryTargetSec,
+    String stretchTargetSec,
+  ) {
+    return 'Aim for $primaryTargetSec; $stretchTargetSec is your stretch target.';
+  }
+
+  @override
+  String raceGuidanceTargetTimePrimaryOnly(String primaryTargetSec) {
+    return 'Aim for $primaryTargetSec.';
+  }
+
+  @override
+  String get raceGuidanceTargetByEffort =>
+      'Race by effort: controlled early, steady through the middle, and stronger late.';
+
+  @override
+  String get raceGuidanceSplitEven =>
+      'Aim for even effort and even splits. Save a little for the last segment.';
+
+  @override
+  String get raceGuidanceSplitRolling =>
+      'Run the climbs by effort, recover smoothly on descents, and avoid chasing pace.';
+
+  @override
+  String get raceGuidanceSplitHilly =>
+      'Stay patient uphill, use the descents with control, and race by effort.';
+
+  @override
+  String get raceGuidanceSplitByEffort =>
+      'Run by effort: controlled early, steady through the middle, and stronger late.';
+
+  @override
+  String get raceGuidanceWhenToPressFiveK =>
+      'Begin to press after halfway if your form and breathing remain controlled.';
+
+  @override
+  String get raceGuidanceWhenToPressTenK =>
+      'Assess at halfway, then press from the final third if you can stay composed.';
+
+  @override
+  String get raceGuidanceWhenToPressHalfMarathon =>
+      'Wait until the final 5 km before pressing, unless effort is clearly sustainable.';
+
+  @override
+  String get raceGuidanceWhenToPressMarathon =>
+      'Stay patient until late; only press after fueling and effort both remain under control.';
+
+  @override
+  String get raceGuidanceWhenToPressOther =>
+      'Press only when your form is stable and the effort remains sustainable.';
+
+  @override
+  String get raceGuidanceWhatToAvoidFiveK =>
+      'Avoid going out too fast or responding to every early surge.';
+
+  @override
+  String get raceGuidanceWhatToAvoidTenK =>
+      'Avoid forcing pace in the opening kilometers; keep early effort controlled.';
+
+  @override
+  String get raceGuidanceWhatToAvoidHalfMarathon =>
+      'Avoid chasing pace on hills or spending energy before the final third.';
+
+  @override
+  String get raceGuidanceWhatToAvoidMarathon =>
+      'Avoid surging early, skipping fuel, or trying to bank time.';
+
+  @override
+  String get raceGuidanceWhatToAvoidOther =>
+      'Avoid early surges and any effort you cannot sustain to the finish.';
+
+  @override
+  String get raceGuidanceCoachingNotesFiveK =>
+      'Trust your speed: stay relaxed early and use your kick when it matters.';
+
+  @override
+  String get raceGuidanceCoachingNotesTenK =>
+      'Keep your rhythm simple: controlled early, committed late.';
+
+  @override
+  String get raceGuidanceCoachingNotesHalfMarathon =>
+      'Be patient, fuel calmly, and let your durable rhythm carry you late.';
+
+  @override
+  String get raceGuidanceCoachingNotesMarathon =>
+      'Respect the distance: fuel, stay patient, and make decisions late.';
+
+  @override
+  String get raceGuidanceCoachingNotesOther =>
+      'Trust the plan, stay composed, and adjust only for what the course gives you.';
+
+  @override
+  String get raceGuidanceSleepNotes =>
+      'Prioritize a calm routine and a full night of sleep before race day.';
+
+  @override
+  String get raceGuidanceFuelingFiveK =>
+      'Fuel normally before the start; no mid-race fueling is needed.';
+
+  @override
+  String get raceGuidanceFuelingTenK =>
+      'Fuel normally before the start; focus on a familiar pre-race meal.';
+
+  @override
+  String raceGuidanceFuelingHalfMarathon(int fuelingIntervalMinutes) {
+    return 'Take fuel every $fuelingIntervalMinutes min and use the plan you practiced.';
+  }
+
+  @override
+  String raceGuidanceFuelingMarathon(int fuelingIntervalMinutes) {
+    return 'Begin fueling early, then take fuel every $fuelingIntervalMinutes min.';
+  }
+
+  @override
+  String raceGuidanceFuelingOther(int fuelingIntervalMinutes) {
+    return 'Take fuel every $fuelingIntervalMinutes min if your practiced race plan calls for it.';
+  }
+
+  @override
+  String get raceGuidanceHydrationFlat =>
+      'Sip to thirst and take regular small drinks at aid stations.';
+
+  @override
+  String get raceGuidanceHydrationRolling =>
+      'Take small drinks consistently, especially before longer climbs.';
+
+  @override
+  String get raceGuidanceHydrationHilly =>
+      'Drink early and consistently; climbs can make dehydration feel worse.';
+
+  @override
+  String get raceGuidanceHydrationUnknown =>
+      'Use your practiced hydration plan and adjust for conditions.';
+
+  @override
+  String get raceGuidanceTaperFiveK =>
+      'Keep the taper light: short easy runs, relaxed strides, and plenty of sleep.';
+
+  @override
+  String get raceGuidanceTaperTenK =>
+      'Reduce volume, keep a little rhythm, and arrive eager to race.';
+
+  @override
+  String get raceGuidanceTaperHalfMarathon =>
+      'Protect fresh legs: reduce volume, keep routines calm, and prioritize sleep.';
+
+  @override
+  String get raceGuidanceTaperMarathon =>
+      'Keep the taper conservative: protect sleep, fuel well, and avoid extra fatigue.';
+
+  @override
+  String get raceGuidanceTaperOther =>
+      'Reduce unnecessary fatigue and keep race-week routines simple.';
+
+  @override
+  String get raceGuidanceWeatherCourseFlat =>
+      'Check the forecast, dress for the conditions, and use the flat course to hold steady effort.';
+
+  @override
+  String get raceGuidanceWeatherCourseRolling =>
+      'Check the forecast and let effort—not pace—guide the hills.';
+
+  @override
+  String get raceGuidanceWeatherCourseHilly =>
+      'Study the climbs and descents, then plan effort rather than chasing pace.';
+
+  @override
+  String get raceGuidanceWeatherCourseUnknown =>
+      'Check the forecast and course details, then adjust effort on race day.';
 }

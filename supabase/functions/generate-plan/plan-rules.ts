@@ -1,13 +1,15 @@
 import type {
   GeneratedPlan,
   GeneratedSession,
-  TargetedSessionRepairPatchItem,
+  PreferredTimeOfDay,
+  SameDayOrder,
 } from "./schema.ts";
 import type {
   CoachingBrief,
   CoachingRaceType,
   ReadinessLevel,
 } from "./coaching-brief.ts";
+import { isQualitySessionType } from "./session-params.ts";
 
 type RacePrepPhase = "base" | "build" | "specific" | "peak" | "taperRace";
 type PlanRaceKey =
@@ -25,6 +27,103 @@ type RuleContext = {
   race: PlanRaceKey | string;
   experience: ExperienceKey | string;
 };
+
+export type RecoveryTiming = {
+  preferredTimeOfDay: PreferredTimeOfDay;
+  sameDayOrder: SameDayOrder;
+};
+
+const DEFAULT_RECOVERY_TIMING: RecoveryTiming = {
+  preferredTimeOfDay: "time_of_day_no_preference",
+  sameDayOrder: "it_depends",
+};
+
+/**
+ * Minimum elapsed time between the end of one stressful run and the start of
+ * the next. The old calendar rule was effectively "not the next day"; this
+ * keeps that safety boundary while allowing the planner to account for
+ * session timing and strength work.
+ */
+export const MINIMUM_STRESS_RECOVERY_HOURS = 36;
+export const MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS = 22;
+
+/**
+ * Calculate elapsed recovery hours between two scheduled sessions. Running
+ * time is a canonical preference, while leg-strength work uses a stable
+ * evening anchor when the runner has not supplied a separate lift time. The
+ * result is deliberately numeric: callers decide whether to place, soften,
+ * or move a session.
+ */
+export function recoveryHoursBetweenSessions(
+  previousDate: string,
+  nextDate: string,
+  timing: RecoveryTiming,
+  previousKind: "run" | "legStrength" = "run",
+): number {
+  const previous = parseDateOnly(previousDate);
+  const next = parseDateOnly(nextDate);
+  if (previous == null || next == null) return Number.NEGATIVE_INFINITY;
+
+  const days = (next.getTime() - previous.getTime()) / 86_400_000;
+  if (days < 0) return Number.NEGATIVE_INFINITY;
+
+  const runStartHour = runStartHourFor(timing.preferredTimeOfDay);
+  const previousEndHour = previousKind === "legStrength"
+    ? strengthEndHourFor(timing)
+    : runStartHour + 1.5;
+  return days * 24 + runStartHour - previousEndHour;
+}
+
+function runStartHourFor(preferredTimeOfDay: PreferredTimeOfDay): number {
+  switch (preferredTimeOfDay) {
+    case "time_of_day_early_morning":
+      return 6;
+    case "time_of_day_morning":
+      return 9;
+    case "time_of_day_afternoon":
+      return 15;
+    case "time_of_day_evening":
+      return 19;
+    case "time_of_day_no_preference":
+      return 12;
+  }
+}
+
+function strengthEndHourFor(timing: RecoveryTiming): number {
+  if (timing.sameDayOrder === "run_first") {
+    // Run, transition, then a compact strength block. Cap at 23:00 so an
+    // evening run never creates an impossible next-day clock value.
+    return Math.min(23, runStartHourFor(timing.preferredTimeOfDay) + 3);
+  }
+
+  // Strength has no independent time-of-day answer in the current product.
+  // A stable early-evening anchor makes morning-vs-evening run preferences
+  // meaningful without inventing persisted display text.
+  return 19;
+}
+
+function recoveryTimingForProfile(
+  profileData: Record<string, unknown>,
+): RecoveryTiming {
+  const schedule = objectOrNull(profileData.schedule);
+  const strength = objectOrNull(profileData.strengthPreferences);
+  const preferredTimeOfDay = typeof schedule?.preferredTimeOfDay === "string" &&
+      [
+        "time_of_day_early_morning",
+        "time_of_day_morning",
+        "time_of_day_afternoon",
+        "time_of_day_evening",
+        "time_of_day_no_preference",
+      ].includes(schedule.preferredTimeOfDay)
+    ? schedule.preferredTimeOfDay as PreferredTimeOfDay
+    : DEFAULT_RECOVERY_TIMING.preferredTimeOfDay;
+  const sameDayOrder = typeof strength?.sameDayOrder === "string" &&
+      ["run_first", "lift_first", "separate_sessions", "it_depends"]
+        .includes(strength.sameDayOrder)
+    ? strength.sameDayOrder as SameDayOrder
+    : DEFAULT_RECOVERY_TIMING.sameDayOrder;
+  return { preferredTimeOfDay, sameDayOrder };
+}
 
 type PeakLongRunRange = {
   minKm: number;
@@ -129,6 +228,7 @@ function experienceKeyFromCoachingBrief(
   coachingBrief: CoachingBrief | null | undefined,
 ): ExperienceKey | null {
   if (coachingBrief == null) return null;
+  if (coachingBrief.experience != null) return coachingBrief.experience;
   return experienceKeyFromReadinessLevel(coachingBrief.readinessLevel);
 }
 
@@ -347,7 +447,7 @@ export function workoutPolicyForPhase(
     case "base":
       return basePhasePolicy(experience);
     case "build":
-      return buildPhasePolicy(experience);
+      return buildPhasePolicy(experience, raceType);
     case "specific":
       return specificPhasePolicy(experience, raceType);
     case "peak":
@@ -363,11 +463,9 @@ export function normalizeWorkoutTypesByPhase(
   totalWeeks: number,
   locale: CoachNoteLocale = "en",
   coachingBrief: CoachingBrief | null = null,
-  preserveCoachNoteForSessionIds: readonly string[] = [],
 ): GeneratedSession[] {
   const context = ruleContextFor(profileData, coachingBrief);
   const _raceDate = goalRaceDate(profileData);
-  const preservedCoachNotes = new Set(preserveCoachNoteForSessionIds);
 
   return sessions.map((session) => {
     if (session.type === "restDay") return session;
@@ -394,378 +492,7 @@ export function normalizeWorkoutTypesByPhase(
       context.experience,
       policy.allowedTypes,
     );
-    const preserveCoachNote = preservedCoachNotes.has(session.id);
-    return withDowngradedType(session, replacement, locale, preserveCoachNote);
-  });
-}
-
-export type SessionRepairCandidate = {
-  sessionId: string;
-  repairedSession: GeneratedSession;
-};
-
-export type SessionRepairMergeResult = {
-  sessions: GeneratedSession[];
-  preservedCoachNoteSessionIds: string[];
-};
-
-export type SessionRepairPatchFailure = {
-  sessionId: string;
-  reason: string;
-};
-
-export type SessionRepairPatchMergeResult = {
-  sessions: GeneratedSession[];
-  acceptedSessionIds: string[];
-  rejectedRepairs: SessionRepairPatchFailure[];
-  preservedCoachNoteSessionIds: string[];
-};
-
-export function mergeTargetedSessionRepairs(
-  sessions: readonly GeneratedSession[],
-  requestedSessionIds: readonly string[],
-  repairs: readonly SessionRepairCandidate[],
-  profileData: Record<string, unknown> = {},
-  totalWeeks: number | null = null,
-  coachingBrief: CoachingBrief | null = null,
-): SessionRepairMergeResult {
-  const requested = new Set(requestedSessionIds);
-  const originalById = new Map(
-    sessions.map((session) => [session.id, session]),
-  );
-  const repairedById = new Map<string, GeneratedSession>();
-  const resolvedTotalWeeks = totalWeeks == null || totalWeeks < 1
-    ? sessions.reduce(
-      (maxWeek, session) => Math.max(maxWeek, session.weekNumber),
-      1,
-    )
-    : totalWeeks;
-  const policyContext = ruleContextFor(profileData, coachingBrief);
-
-  for (const item of repairs) {
-    if (!requested.has(item.sessionId)) {
-      continue;
-    }
-
-    const original = originalById.get(item.sessionId);
-    if (original == null) {
-      continue;
-    }
-
-    const repaired = item.repairedSession;
-    if (
-      repaired.id !== original.id ||
-      repaired.date !== original.date ||
-      repaired.weekNumber !== original.weekNumber
-    ) {
-      continue;
-    }
-
-    const phase = phaseForWeekFromCoachingBrief(
-      repaired.weekNumber,
-      resolvedTotalWeeks,
-      profileData,
-      coachingBrief,
-    );
-    const policy = workoutPolicyForPhase(
-      phase,
-      policyContext.race,
-      policyContext.experience,
-    );
-    if (!policy.allowedTypes.includes(repaired.type)) {
-      continue;
-    }
-
-    if (!repairedById.has(item.sessionId)) {
-      repairedById.set(item.sessionId, repaired);
-    }
-  }
-
-  const repairedIds = [...repairedById.keys()];
-  return {
-    sessions: sessions.map((session) =>
-      repairedById.get(session.id) ?? session
-    ),
-    preservedCoachNoteSessionIds: repairedIds,
-  };
-}
-
-const restrictedCoachNoteCopyPatterns: (string | RegExp)[] = [
-  "adjusted to match phase-appropriate training",
-  "phase-appropriate training",
-  "adjusted to keep hard training days spaced safely",
-  "moved to keep hard training days spaced safely",
-  "adjusted to match peak long run target",
-  "evidence-based increase is currently blocked by guardrails",
-  "backend coaching brief",
-  "policy reason",
-  "to satisfy a policy",
-  "adjusted to match the phase",
-  "adjusted to match phase",
-  "adjusted to phase-appropriate",
-  "adjusted to phase appropriate",
-  "ajustado para",
-  "entrenamiento apropiado de la fase",
-  "entrenamiento apropiado para la fase",
-  "coincidir con el entrenamiento apropiado de la fase",
-  /\bbackend\b/i,
-  /\bsistema\b/i,
-  /\bsistema\b.*pol[ií]tica/i,
-  /\bpol[ií]tica\b/i,
-  /\ballowed\s+types\b/i,
-  /\ballowedtype(s)?\b/i,
-  /\bbackend\b.*\bpolicy\b/i,
-  /\bpolicy\b.*\bbackend\b/i,
-  /\benforcement\b/i,
-  /\benforcement\b.*\bpolicy\b/i,
-  /\bpolicy\b.*\benforcement\b/i,
-  /\bguardrail\b/i,
-  /\bguardrails?\b/i,
-  /\bguardarr[ií]l\b/i,
-] as const;
-
-export function mergeTargetedSessionRepairPatches(
-  sessions: readonly GeneratedSession[],
-  requestedSessionIds: readonly string[],
-  repairs: readonly TargetedSessionRepairPatchItem[],
-  profileData: Record<string, unknown> = {},
-  totalWeeks: number | null = null,
-  coachingBrief: CoachingBrief | null = null,
-): SessionRepairPatchMergeResult {
-  const requested = new Set(requestedSessionIds);
-  const originalById = new Map(
-    sessions.map((session) => [session.id, session]),
-  );
-  const acceptedById = new Map<string, GeneratedSession>();
-  const acceptedSessionIds: string[] = [];
-  const rejectedRepairs: SessionRepairPatchFailure[] = [];
-  const resolvedTotalWeeks = totalWeeks == null || totalWeeks < 1
-    ? sessions.reduce(
-      (maxWeek, session) => Math.max(maxWeek, session.weekNumber),
-      1,
-    )
-    : totalWeeks;
-  const policyContext = ruleContextFor(profileData, coachingBrief);
-
-  const addRejection = (sessionId: string, reason: string): void => {
-    rejectedRepairs.push({ sessionId, reason });
-  };
-
-  for (const patch of repairs) {
-    if (!requested.has(patch.sessionId)) {
-      addRejection(
-        patch.sessionId,
-        "Session was not requested for repair in this pass.",
-      );
-      continue;
-    }
-
-    const original = originalById.get(patch.sessionId);
-    if (original == null) {
-      addRejection(
-        patch.sessionId,
-        "Session id does not match an existing session in the current plan.",
-      );
-      continue;
-    }
-
-    const normalizedCoachNote = patch.coachNote.trim();
-    if (normalizedCoachNote.length === 0) {
-      addRejection(
-        patch.sessionId,
-        "coachNote must be non-empty.",
-      );
-      continue;
-    }
-
-    const restrictedCopy = restrictedCoachNoteCopy(
-      normalizedCoachNote,
-    );
-    if (restrictedCopy != null) {
-      addRejection(
-        patch.sessionId,
-        `coachNote contains disallowed policy-explanation copy (${restrictedCopy}).`,
-      );
-      continue;
-    }
-
-    const phase = phaseForWeekFromCoachingBrief(
-      original.weekNumber,
-      resolvedTotalWeeks,
-      profileData,
-      coachingBrief,
-    );
-    const policy = workoutPolicyForPhase(
-      phase,
-      policyContext.race,
-      policyContext.experience,
-    );
-    if (!policy.allowedTypes.includes(patch.type)) {
-      addRejection(
-        patch.sessionId,
-        `Patch type '${patch.type}' is not allowed in ${phase} phase for this profile.`,
-      );
-      continue;
-    }
-
-    const mergedSession = mergeSessionWithTargetedPatch(original, patch);
-    if (
-      isRunSessionType(mergedSession.type) &&
-      mergedSession.workoutTarget == null
-    ) {
-      addRejection(
-        patch.sessionId,
-        "Run sessions must keep or supply a non-null workoutTarget.",
-      );
-      continue;
-    }
-
-    if (!acceptedById.has(patch.sessionId)) {
-      acceptedById.set(patch.sessionId, mergedSession);
-      acceptedSessionIds.push(patch.sessionId);
-    }
-  }
-
-  return {
-    sessions: sessions.map((session) =>
-      acceptedById.get(session.id) ?? session
-    ),
-    acceptedSessionIds,
-    rejectedRepairs,
-    preservedCoachNoteSessionIds: acceptedSessionIds,
-  };
-}
-
-function mergeSessionWithTargetedPatch(
-  session: GeneratedSession,
-  patch: TargetedSessionRepairPatchItem,
-): GeneratedSession {
-  const merged: GeneratedSession = {
-    ...session,
-    type: patch.type,
-    coachNote: patch.coachNote,
-    id: session.id,
-    date: session.date,
-    weekNumber: session.weekNumber,
-  };
-
-  if (patch.workoutTarget !== undefined) {
-    merged.workoutTarget = patch.workoutTarget;
-  }
-  if (patch.distanceKm !== undefined) {
-    merged.distanceKm = patch.distanceKm;
-  }
-  if (patch.durationMinutes !== undefined) {
-    merged.durationMinutes = patch.durationMinutes;
-  }
-  if (patch.targetZone !== undefined) {
-    merged.targetZone = patch.targetZone;
-  }
-  if (patch.warmUpMinutes !== undefined) {
-    merged.warmUpMinutes = patch.warmUpMinutes;
-  }
-  if (patch.coolDownMinutes !== undefined) {
-    merged.coolDownMinutes = patch.coolDownMinutes;
-  }
-  if (patch.intervalReps !== undefined) {
-    merged.intervalReps = patch.intervalReps;
-  }
-  if (patch.intervalRepDistanceMeters !== undefined) {
-    merged.intervalRepDistanceMeters = patch.intervalRepDistanceMeters;
-  }
-  if (patch.intervalRecoverySeconds !== undefined) {
-    merged.intervalRecoverySeconds = patch.intervalRecoverySeconds;
-  }
-  if (patch.strideReps !== undefined) {
-    merged.strideReps = patch.strideReps;
-  }
-  if (patch.strideSeconds !== undefined) {
-    merged.strideSeconds = patch.strideSeconds;
-  }
-  if (patch.strideRecoverySeconds !== undefined) {
-    merged.strideRecoverySeconds = patch.strideRecoverySeconds;
-  }
-
-  return merged;
-}
-
-function isRunSessionType(type: GeneratedSession["type"]): boolean {
-  return type !== "restDay" && type !== "crossTraining" && type !== "raceDay";
-}
-
-function restrictedCoachNoteCopy(value: string): string | null {
-  const normalized = value.toLowerCase();
-  const match = restrictedCoachNoteCopyPatterns.find((pattern) => {
-    if (typeof pattern === "string") {
-      return normalized.includes(pattern);
-    }
-
-    return pattern.test(value);
-  });
-  return match == null
-    ? null
-    : typeof match === "string"
-    ? match
-    : "restricted pattern";
-}
-
-export type GenericCoachCopyViolation = {
-  sessionId: string;
-  reason: string;
-};
-
-export function snapshotSessionCoachNotesByIds(
-  sessions: readonly GeneratedSession[],
-  sessionIds: readonly string[],
-): Record<string, string> {
-  const acceptedIds = new Set(sessionIds);
-  const notes: Record<string, string> = Object.create(null);
-
-  for (const session of sessions) {
-    if (!acceptedIds.has(session.id)) continue;
-    if (typeof session.coachNote === "string" && session.coachNote.length > 0) {
-      notes[session.id] = session.coachNote;
-    }
-  }
-
-  return notes;
-}
-
-export function restoreSessionCoachNotes(
-  sessions: readonly GeneratedSession[],
-  preservedNotes: Readonly<Record<string, string>>,
-): GeneratedSession[] {
-  if (Object.keys(preservedNotes).length === 0) return [...sessions];
-
-  return sessions.map((session) => {
-    const preservedNote = Object.prototype.hasOwnProperty.call(
-        preservedNotes,
-        session.id,
-      )
-      ? preservedNotes[session.id]
-      : null;
-    if (preservedNote == null) return session;
-    return { ...session, coachNote: preservedNote };
-  });
-}
-
-export function detectGenericCoachCopyViolations(
-  sessions: readonly GeneratedSession[],
-): GenericCoachCopyViolation[] {
-  return sessions.flatMap((session) => {
-    const coachNote = typeof session.coachNote === "string"
-      ? session.coachNote.trim()
-      : "";
-    if (coachNote.length === 0) return [];
-
-    const restriction = restrictedCoachNoteCopy(coachNote);
-    if (restriction == null) return [];
-
-    return [{
-      sessionId: session.id,
-      reason:
-        `coachNote contains disallowed policy-explanation copy (${restriction}).`,
-    }];
+    return withDowngradedType(session, replacement, locale);
   });
 }
 
@@ -791,6 +518,10 @@ export function detectSessionTypePolicyViolations(
 
   return sessions.flatMap((session) => {
     if (session.type === "restDay") return [];
+    // Protected club commitments are immutable user schedule facts. They can
+    // deliberately sit in a zero-quality/taper phase, so phase policy only
+    // applies to sessions the planner is free to change.
+    if (isProtectedClubCommitment(session)) return [];
     if (isGoalRaceSession(session, profileData)) return [];
 
     const phase = phaseForWeekFromCoachingBrief(
@@ -1313,7 +1044,6 @@ function withDowngradedType(
   session: GeneratedSession,
   newType: string,
   locale: CoachNoteLocale,
-  preserveCoachNote = false,
 ): GeneratedSession {
   const isLongRun = session.type === "longRun";
   return {
@@ -1327,7 +1057,7 @@ function withDowngradedType(
         ? Math.max(35, session.durationMinutes ?? 45)
         : Math.min(35, Math.max(25, session.durationMinutes ?? 30)))
       : session.durationMinutes,
-    coachNote: preserveCoachNote ? session.coachNote : trainingDayCue(
+    coachNote: trainingDayCue(
       "adjustedForPhase",
       locale,
     ),
@@ -1341,6 +1071,7 @@ function withDowngradedType(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
   };
 }
 
@@ -1357,7 +1088,7 @@ function basePhasePolicy(experience: string): WorkoutPolicy {
   return base;
 }
 
-function buildPhasePolicy(experience: string): WorkoutPolicy {
+function buildPhasePolicy(experience: string, raceType: string): WorkoutPolicy {
   const policy: WorkoutPolicy = {
     allowedTypes: [
       "easyRun",
@@ -1380,12 +1111,26 @@ function buildPhasePolicy(experience: string): WorkoutPolicy {
     return policy;
   }
 
+  const policyRace = normalizeRaceForPolicy(raceType);
   policy.allowedTypes.push("progressionRun", "tempoRun", "hillRepeats");
   if (isIntermediateExperience(experience)) {
+    if (policyRace === "race_5k" || policyRace === "race_10k") {
+      policy.allowedTypes.push("intervals");
+    }
+    if (
+      policyRace === "race_10k" || policyRace === "race_half_marathon" ||
+      policyRace === "race_marathon"
+    ) {
+      policy.allowedTypes.push("thresholdRun");
+    }
     return policy;
   }
 
-  policy.allowedTypes.push("intervals", "racePaceRun");
+  policy.allowedTypes.push(
+    "intervals",
+    "racePaceRun",
+    "thresholdRun",
+  );
   return policy;
 }
 
@@ -1492,6 +1237,7 @@ function taperRacePhasePolicy(experience: string): WorkoutPolicy {
   const allowed: string[] = [
     "easyRun",
     "recoveryRun",
+    "longRun",
     "restDay",
     "fartlek",
   ];
@@ -1503,7 +1249,6 @@ function taperRacePhasePolicy(experience: string): WorkoutPolicy {
   if (
     isIntermediateExperience(experience) || isExperiencedExperience(experience)
   ) {
-    allowed.push("longRun");
     allowed.push("racePaceRun");
   }
 
@@ -2333,6 +2078,7 @@ function placeWeekLongRun(
     index !== longRunIndex &&
     dayKeyForDate(session.date) === preferredDay &&
     isLowStressSession(session) &&
+    !isProtectedClubCommitment(session) &&
     !legStrengthDays.has(dayKeyForDate(session.date)) &&
     !wouldCreateAdjacentStress(adjusted, longRunIndex, session.date)
   );
@@ -2387,7 +2133,7 @@ function separateAdjacentStressDays(
     for (let i = 1; i < adjusted.length; i += 1) {
       const previous = adjusted[i - 1];
       const current = adjusted[i];
-      if (!isAdjacentStressPair(previous, current)) continue;
+      if (!isAdjacentStressPair(previous, current, profileData)) continue;
 
       const stressIndex = stressIndexToMove(adjusted, i - 1, i, profileData);
       if (stressIndex == null) continue;
@@ -2396,6 +2142,7 @@ function separateAdjacentStressDays(
         adjusted,
         stressIndex,
         legStrengthDays,
+        profileData,
       );
       if (swapIndex != null) {
         const stressSession = adjusted[stressIndex];
@@ -2574,6 +2321,7 @@ function stressDowngradeScore(session: GeneratedSession): number {
 function isAdjacentStressPair(
   previous: GeneratedSession,
   current: GeneratedSession,
+  profileData: Record<string, unknown> = {},
 ): boolean {
   if (!isStressfulSession(previous) || !isStressfulSession(current)) {
     return false;
@@ -2583,10 +2331,19 @@ function isAdjacentStressPair(
   const currentDate = parseDateOnly(current.date);
   if (previousDate == null || currentDate == null) return false;
 
-  const dayDifference = Math.round(
-    (currentDate.getTime() - previousDate.getTime()) / 86_400_000,
+  const timing = recoveryTimingForProfile(profileData);
+  const previousIsLegStrength = legStrengthDaySetFor(profileData).has(
+    dayKeyForDate(previous.date),
   );
-  return dayDifference === 1;
+  const minimumHours = previousIsLegStrength
+    ? MINIMUM_POST_LEG_STRENGTH_RECOVERY_HOURS
+    : MINIMUM_STRESS_RECOVERY_HOURS;
+  return recoveryHoursBetweenSessions(
+    previous.date,
+    current.date,
+    timing,
+    previousIsLegStrength ? "legStrength" : "run",
+  ) < minimumHours;
 }
 
 function stressIndexToMove(
@@ -2633,6 +2390,7 @@ function findSpacingSwapIndex(
   sessions: GeneratedSession[],
   stressIndex: number,
   legStrengthDays: Set<string>,
+  profileData: Record<string, unknown> = {},
 ): number | null {
   const stressSession = sessions[stressIndex];
   let bestIndex: number | null = null;
@@ -2644,7 +2402,14 @@ function findSpacingSwapIndex(
     const candidate = sessions[i];
     if (!isLowStressSession(candidate)) continue;
     if (legStrengthDays.has(dayKeyForDate(candidate.date))) continue;
-    if (wouldCreateAdjacentStress(sessions, stressIndex, candidate.date)) {
+    if (
+      wouldCreateAdjacentStress(
+        sessions,
+        stressIndex,
+        candidate.date,
+        profileData,
+      )
+    ) {
       continue;
     }
 
@@ -2662,6 +2427,7 @@ function wouldCreateAdjacentStress(
   sessions: GeneratedSession[],
   stressIndex: number,
   candidateDate: string,
+  profileData: Record<string, unknown> = {},
 ): boolean {
   const stressSession = sessions[stressIndex];
   const movedSession = { ...stressSession, date: candidateDate };
@@ -2669,7 +2435,9 @@ function wouldCreateAdjacentStress(
   return sessions.some((session, index) => {
     if (index === stressIndex) return false;
     if (!isStressfulSession(session)) return false;
-    return areDatesAdjacent(movedSession.date, session.date);
+    const first = movedSession.date <= session.date ? movedSession : session;
+    const second = movedSession.date <= session.date ? session : movedSession;
+    return isAdjacentStressPair(first, second, profileData);
   });
 }
 
@@ -2727,6 +2495,7 @@ function toRestDay(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -2753,6 +2522,7 @@ function toEasyTrainingDay(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -2778,6 +2548,7 @@ function toEasyStressFallback(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -3244,6 +3015,10 @@ function isStressfulSession(session: GeneratedSession): boolean {
     "thresholdRun",
     "racePaceRun",
   ].includes(session.type);
+}
+
+function isProtectedClubCommitment(session: GeneratedSession): boolean {
+  return session.isClubRun === true && session.isProtectedClubRun === true;
 }
 
 function isGoalRaceSession(
@@ -4277,6 +4052,7 @@ function toFirstSessionEasyRun(
     intervalReps: null,
     intervalRepDistanceMeters: null,
     intervalRecoverySeconds: null,
+    racePaceSegmentKm: null,
     strideReps: null,
     strideSeconds: null,
     strideRecoverySeconds: null,
@@ -4316,9 +4092,13 @@ export type ScheduleValidationViolation = {
     | "first_session_is_stressful"
     | "session_before_plan_start"
     | "session_id_date_mismatch"
+    | "session_on_unselected_running_day"
     | "long_run_not_on_preferred_day"
+    | "long_run_not_longest_in_week"
     | "session_after_race_date"
     | "stressful_session_before_race"
+    | "race_eve_session_too_long"
+    | "long_run_inside_race_week"
     | "missing_plan_week"
     | "session_week_after_total_weeks"
     | "session_date_week_mismatch"
@@ -4327,6 +4107,7 @@ export type ScheduleValidationViolation = {
     | "coaching_brief_weekly_volume_above_max"
     | "coaching_brief_long_run_above_ceiling"
     | "coaching_brief_taper_phase_mismatch"
+    | "plan_has_no_quality_sessions"
     | "coaching_brief_unsupported_ambitious_target";
   sessionId: string;
   date: string;
@@ -4373,7 +4154,7 @@ export function clearUnsupportedEffortRacePaceValues(
       );
     if (
       !usesRacePaceTarget ||
-      workoutTarget?.type !== "effort" ||
+      workoutTarget == null ||
       mentionsUnsupportedTarget
     ) {
       return session;
@@ -4383,6 +4164,7 @@ export function clearUnsupportedEffortRacePaceValues(
       ...session,
       workoutTarget: {
         ...workoutTarget,
+        type: "effort",
         paceMinSecPerKm: null,
         paceMaxSecPerKm: null,
       },
@@ -4408,8 +4190,20 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   }
 
   const weeklyVolumes = weeklyRunVolumeKm(sessions);
+  const protectedClubVolumes = weeklyRunVolumeKm(
+    sessions.filter(isProtectedClubCommitment),
+  );
   for (const [weekNumber, weeklyVolumeKm] of weeklyVolumes) {
-    if (weeklyVolumeKm <= coachingBrief.maxWeeklyVolumeKm + 0.1) continue;
+    const protectedClubVolumeKm = protectedClubVolumes.get(weekNumber) ?? 0;
+    const regularVolumeKm = weeklyVolumeKm - protectedClubVolumeKm;
+    const regularVolumeBudgetKm = Math.max(
+      0,
+      coachingBrief.maxWeeklyVolumeKm - protectedClubVolumeKm,
+    );
+    // A protected commitment is user-owned ground truth. It is allowed to
+    // exceed the weekly target by itself, but the builder must not use that as
+    // permission to add regular volume beyond the remaining weekly budget.
+    if (regularVolumeKm <= regularVolumeBudgetKm + 0.1) continue;
     violations.push({
       rule: "coaching_brief_weekly_volume_above_max",
       sessionId: `week-${weekNumber}`,
@@ -4440,6 +4234,7 @@ export function validateGeneratedPlanAgainstCoachingBrief(
   for (const session of sessions) {
     if (
       session.type !== "longRun" ||
+      isProtectedClubCommitment(session) ||
       session.distanceKm == null ||
       session.distanceKm <= coachingBrief.longRunCeilingKm + 0.1
     ) continue;
@@ -4466,6 +4261,64 @@ export function validateGeneratedPlanAgainstCoachingBrief(
       message:
         `Session in brief taper window has phase ${session.phase}, expected taperRace.`,
     });
+  }
+
+  if (
+    plan.totalWeeks >= 6 &&
+    coachingBrief.intensityPolicy.maxQualitySessions >= 1 &&
+    coachingBrief.readinessLevel !== "underprepared"
+  ) {
+    const qualityPhases = new Set(
+      sessions
+        .filter((session) => isQualitySessionType(session.type))
+        .map((session) => session.phase),
+    );
+    const requiredPhases = coachingBrief.phaseStrategy
+      .filter((phase) => phase.weeks > 0)
+      .map((phase) => phase.phase)
+      .filter((phase): phase is "build" | "specific" | "peak" =>
+        phase === "build" || phase === "specific" || phase === "peak"
+      );
+
+    for (const phase of new Set(requiredPhases)) {
+      if (qualityPhases.has(phase)) continue;
+      const regularRunDistancesByWeek = new Map<number, number[]>();
+      for (const session of sessions) {
+        if (
+          session.phase !== phase ||
+          isProtectedClubCommitment(session) ||
+          session.type === "longRun" ||
+          session.type === "raceDay" ||
+          session.distanceKm == null ||
+          session.distanceKm <= 0
+        ) continue;
+        const distances = regularRunDistancesByWeek.get(session.weekNumber) ??
+          [];
+        distances.push(session.distanceKm);
+        regularRunDistancesByWeek.set(
+          session.weekNumber,
+          distances,
+        );
+      }
+      // The builder only exposes a quality slot when there are at least two
+      // regular non-long runs to keep one easier day alongside the workout.
+      // A tiny sub-3 km week cannot fit the minimum structured shell, so it
+      // remains intentionally easy-only even when the policy allows quality.
+      if (
+        ![...regularRunDistancesByWeek.values()].some((distances) =>
+          distances.length >= 2 && distances.some((distance) => distance >= 3)
+        )
+      ) {
+        continue;
+      }
+      violations.push({
+        rule: "plan_has_no_quality_sessions",
+        sessionId: `phase-${phase}`,
+        date: "",
+        message:
+          `Plan phase ${phase} has no quality session despite the coaching brief allowing workouts.`,
+      });
+    }
   }
 
   if (!coachingBrief.ambitiousTarget.supported) {
@@ -4751,14 +4604,31 @@ export function validateGeneratedSchedule(
 ): ScheduleValidationViolation[] {
   const legStrengthDays = legStrengthDaySetFor(profileData);
   const preferredLongRunDay = preferredLongRunDayFor(profileData);
+  const selectedRunningDays = selectedRunningDaysFor(profileData);
   const violations: ScheduleValidationViolation[] = [];
   const sorted = [...sessions].sort(compareSessionsByDate);
 
   for (const session of sorted) {
     const dayKey = dayKeyForDate(session.date);
     if (
+      selectedRunningDays != null &&
+      isTrainingDay(session) &&
+      !selectedRunningDays.has(dayKey) &&
+      !isProtectedClubCommitment(session) &&
+      !isGoalRaceSession(session, profileData)
+    ) {
+      violations.push({
+        rule: "session_on_unselected_running_day",
+        sessionId: session.id,
+        date: session.date,
+        message:
+          `${session.type} is scheduled on unselected weekday ${dayKey}.`,
+      });
+    }
+    if (
       legStrengthDays.has(dayKey) &&
       isStressfulSession(session) &&
+      !isProtectedClubCommitment(session) &&
       !isGoalRaceSession(session, profileData)
     ) {
       violations.push({
@@ -4784,7 +4654,11 @@ export function validateGeneratedSchedule(
   const firstTraining = sorted.find((session) =>
     isTrainingDay(session) && !isGoalRaceSession(session, profileData)
   );
-  if (firstTraining != null && isStressfulSession(firstTraining)) {
+  if (
+    firstTraining != null &&
+    isStressfulSession(firstTraining) &&
+    !isProtectedClubCommitment(firstTraining)
+  ) {
     violations.push({
       rule: "first_session_is_stressful",
       sessionId: firstTraining.id,
@@ -4806,10 +4680,16 @@ export function validateGeneratedSchedule(
       const longRun = weekSessions.find((session) =>
         session.type === "longRun"
       );
+      const preferredDayHasProtectedClubCommitment = weekSessions.some(
+        (session) =>
+          dayKeyForDate(session.date) === preferredLongRunDay &&
+          isProtectedClubCommitment(session),
+      );
       if (
         longRun != null &&
         !isGoalRaceSession(longRun, profileData) &&
         dayKeyForDate(longRun.date) !== preferredLongRunDay &&
+        !preferredDayHasProtectedClubCommitment &&
         weekSessions.some((session) =>
           dayKeyForDate(session.date) === preferredLongRunDay &&
           isLowStressSession(session)
@@ -4822,6 +4702,40 @@ export function validateGeneratedSchedule(
           message: `Long run is not on preferred day ${preferredLongRunDay}.`,
         });
       }
+    }
+  }
+
+  for (
+    const weekNumber of new Set(sorted.map((session) => session.weekNumber))
+  ) {
+    const weekSessions = sorted.filter((session) =>
+      session.weekNumber === weekNumber
+    );
+    const longRun = weekSessions.find((session) =>
+      session.type === "longRun" &&
+      session.distanceKm != null &&
+      !isProtectedClubCommitment(session)
+    );
+    if (longRun?.distanceKm == null) continue;
+
+    for (const session of weekSessions) {
+      if (
+        session.type === "longRun" ||
+        session.distanceKm == null ||
+        isProtectedClubCommitment(session) ||
+        isGoalRaceSession(session, profileData)
+      ) {
+        continue;
+      }
+      if (session.distanceKm <= longRun.distanceKm) continue;
+
+      violations.push({
+        rule: "long_run_not_longest_in_week",
+        sessionId: session.id,
+        date: session.date,
+        message:
+          `${session.type} is ${session.distanceKm} km, longer than the week's long run at ${longRun.distanceKm} km.`,
+      });
     }
   }
 
@@ -4847,11 +4761,48 @@ export function validateGeneratedSchedule(
 
     for (const session of sorted) {
       const daysBeforeRace = dateDifferenceDays(session.date, raceAnchorDate);
+      const isProtected = isProtectedClubCommitment(session);
+      const isGoalRace = isGoalRaceSession(session, profileData);
+
+      if (
+        daysBeforeRace === 1 &&
+        session.type !== "restDay" &&
+        session.distanceKm != null &&
+        session.distanceKm > 4 &&
+        !isProtected &&
+        !isGoalRace
+      ) {
+        violations.push({
+          rule: "race_eve_session_too_long",
+          sessionId: session.id,
+          date: session.date,
+          message:
+            `Session is ${session.distanceKm} km on the day before the goal race; race-eve running must be 4 km or less.`,
+        });
+      }
+
+      if (
+        daysBeforeRace >= 0 &&
+        daysBeforeRace < 7 &&
+        session.type === "longRun" &&
+        !isProtected &&
+        !isGoalRace
+      ) {
+        violations.push({
+          rule: "long_run_inside_race_week",
+          sessionId: session.id,
+          date: session.date,
+          message:
+            `Long run is scheduled ${daysBeforeRace} days before the goal race; the final seven days must be long-run-free.`,
+        });
+      }
+
       if (
         daysBeforeRace > 0 &&
         daysBeforeRace <= quietWindowDays &&
         isStressfulSession(session) &&
-        !isGoalRaceSession(session, profileData)
+        !isProtected &&
+        !isGoalRace
       ) {
         violations.push({
           rule: "stressful_session_before_race",
@@ -4865,4 +4816,19 @@ export function validateGeneratedSchedule(
   }
 
   return violations;
+}
+
+function selectedRunningDaysFor(
+  profileData: Record<string, unknown>,
+): Set<string> | null {
+  const schedule = objectOrNull(profileData.schedule);
+  if (
+    !Array.isArray(schedule?.runningDays) || schedule.runningDays.length === 0
+  ) {
+    return null;
+  }
+  const selected = schedule.runningDays.filter((day): day is string =>
+    typeof day === "string" && day.startsWith("day_")
+  );
+  return new Set(selected);
 }

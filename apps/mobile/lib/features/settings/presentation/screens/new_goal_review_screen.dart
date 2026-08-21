@@ -17,9 +17,9 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../onboarding/presentation/onboarding_values.dart';
 import '../../../training_plan/domain/models/plan_week.dart';
 import '../../../training_plan/domain/models/training_plan.dart';
-import '../../../training_plan/domain/models/professional_plan_metadata.dart';
 import '../../../training_plan/domain/models/session_type.dart';
 import '../../../training_plan/domain/models/training_session.dart';
+import '../../../training_plan/presentation/training_plan_localization.dart';
 import '../../../profile/domain/models/runner_profile.dart';
 import '../../domain/new_goal_models.dart';
 import '../new_goal_provider.dart';
@@ -556,20 +556,6 @@ class _DraftSummaryScreen extends StatelessWidget {
                             label: l10n.longRunDayLabel,
                             value: OnboardingValues.localizeDay(
                               draft.schedule.longRunDay.key,
-                              l10n,
-                            ),
-                          ),
-                          _LoadingRow(
-                            label: l10n.weekdayTimeLabel,
-                            value: OnboardingValues.localizeTimeSlot(
-                              draft.schedule.weekdayTime.key,
-                              l10n,
-                            ),
-                          ),
-                          _LoadingRow(
-                            label: l10n.weekendTimeLabel,
-                            value: OnboardingValues.localizeTimeSlot(
-                              draft.schedule.weekendTime.key,
                               l10n,
                             ),
                           ),
@@ -1665,24 +1651,11 @@ String _proposalPhaseSummary(NewGoalProposal proposal, AppLocalizations l10n) {
       .take(4)
       .map(
         (phase) => l10n.planMetadataPhaseWeeks(
-          _proposalPhaseLabel(phase.phase, l10n),
+          coachingPhaseLabel(phase.phase, l10n),
           phase.weeks,
         ),
       )
       .join(' · ');
-}
-
-String _proposalPhaseLabel(CoachingPhase phase, AppLocalizations l10n) {
-  return switch (phase) {
-    CoachingPhase.base => l10n.planMetadataPhaseBase,
-    CoachingPhase.build => l10n.planMetadataPhaseBuild,
-    CoachingPhase.specific => l10n.planMetadataPhaseSpecific,
-    CoachingPhase.peak => l10n.planMetadataPhasePeak,
-    CoachingPhase.taperRace => l10n.planMetadataPhaseTaperRace,
-    CoachingPhase.safeBuild => l10n.planMetadataPhaseSafeBuild,
-    CoachingPhase.unsupportedFallback =>
-      l10n.planMetadataPhaseUnsupportedFallback,
-  };
 }
 
 List<PlanWeek> _proposalWeeksFromPlan(NewGoalProposal proposal) {

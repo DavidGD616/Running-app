@@ -472,13 +472,12 @@ final changeScheduleCacheReconcilerProvider =
           failure = error;
         }
 
-        ref.invalidate(runnerProfileProvider);
-        ref.invalidate(trainingPlanProvider);
         try {
-          await ref.read(runnerProfileProvider.future);
+          await ref.read(runnerProfileProvider.notifier).reloadFromStorage();
         } catch (error) {
           failure ??= error;
         }
+        ref.invalidate(trainingPlanProvider);
         try {
           await ref.read(trainingPlanProvider.future);
         } catch (error) {
@@ -584,12 +583,19 @@ final changeScheduleActivationCacheReconcilerProvider =
             );
         await SharedPreferencesRunnerProfileRepository(
           ref.read(sharedPreferencesProvider),
+          userId: ref.read(currentUserProvider)?.id,
         ).cacheProfile(profile);
 
-        ref.invalidate(runnerProfileProvider);
+        try {
+          await ref.read(runnerProfileProvider.notifier).reloadFromStorage();
+        } catch (error) {
+          throw ChangeScheduleActivationReconciliationException(
+            ChangeScheduleFailureReason.stale,
+          );
+        }
         ref.invalidate(trainingPlanProvider);
 
-        final refreshedProfile = await ref.read(runnerProfileProvider.future);
+        final refreshedProfile = ref.read(runnerProfileProvider).value;
         if (refreshedProfile == null) {
           throw const ChangeScheduleActivationReconciliationException(
             ChangeScheduleFailureReason.stale,
@@ -745,12 +751,19 @@ final changeScheduleUndoCacheReconcilerProvider =
             );
         await SharedPreferencesRunnerProfileRepository(
           ref.read(sharedPreferencesProvider),
+          userId: ref.read(currentUserProvider)?.id,
         ).cacheProfile(profile);
 
-        ref.invalidate(runnerProfileProvider);
+        try {
+          await ref.read(runnerProfileProvider.notifier).reloadFromStorage();
+        } catch (error) {
+          throw const ChangeScheduleUndoReconciliationException(
+            ChangeScheduleFailureReason.stale,
+          );
+        }
         ref.invalidate(trainingPlanProvider);
 
-        final refreshedProfile = await ref.read(runnerProfileProvider.future);
+        final refreshedProfile = ref.read(runnerProfileProvider).value;
         if (refreshedProfile == null) {
           throw const ChangeScheduleUndoReconciliationException(
             ChangeScheduleFailureReason.stale,
@@ -787,8 +800,9 @@ class ChangeScheduleNotifier extends Notifier<ChangeScheduleState> {
       final now = ref.read(changeScheduleClockProvider)();
       final activePlan = initial.activePlan;
       final sourcePlanId = activePlan.id;
-      final lifecycle = await ref
-          .read(changeScheduleLifecycleLoaderProvider)(sourcePlanId);
+      final lifecycle = await ref.read(changeScheduleLifecycleLoaderProvider)(
+        sourcePlanId,
+      );
       final hydrated = _hydrateLifecycle(
         lifecycle,
         activePlan: activePlan,
@@ -928,11 +942,7 @@ class ChangeScheduleNotifier extends Notifier<ChangeScheduleState> {
       wasRebased: wasRebased,
     );
     unawaited(
-      _persist(
-        draft,
-        sourcePlanId,
-        status: ChangeScheduleDraftStatus.editing,
-      ),
+      _persist(draft, sourcePlanId, status: ChangeScheduleDraftStatus.editing),
     );
   }
 
@@ -1602,7 +1612,9 @@ class ChangeScheduleNotifier extends Notifier<ChangeScheduleState> {
     await ref.read(changeScheduleCacheReconcilerProvider)(acceptance);
   }
 
-  Future<void> _cacheActivated(ChangeScheduleActivatedResponse activated) async {
+  Future<void> _cacheActivated(
+    ChangeScheduleActivatedResponse activated,
+  ) async {
     await ref.read(changeScheduleActivationCacheReconcilerProvider)(activated);
   }
 
@@ -1805,7 +1817,9 @@ ChangeScheduleWeekComparison _comparisonForPreview({
 }) {
   if (sourcePlan.id != sourcePlanId ||
       preview.sourcePlanVersionId != sourcePlanId) {
-    throw const FormatException('Change schedule preview source plan mismatch.');
+    throw const FormatException(
+      'Change schedule preview source plan mismatch.',
+    );
   }
 
   final candidatePlan = TrainingPlan.fromJson(preview.candidatePlan);
@@ -1983,7 +1997,8 @@ void _validateUndoneResponse(
       !hasCompleteUndoProof ||
       undone.proposalId != proposalId ||
       expectedPriorPlanVersionId == acceptance.versionId ||
-      expectedPriorAvailabilityVersionId == expectedAcceptedAvailabilityVersionId ||
+      expectedPriorAvailabilityVersionId ==
+          expectedAcceptedAvailabilityVersionId ||
       undone.priorPlanVersionId != expectedPriorPlanVersionId ||
       undone.priorAvailabilityVersionId != expectedPriorAvailabilityVersionId ||
       deactivatedPlanVersionId != acceptance.versionId ||

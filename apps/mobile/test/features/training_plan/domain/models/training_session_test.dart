@@ -56,6 +56,37 @@ void main() {
       expect(session.workoutSteps, hasLength(3));
     });
 
+    test('parses canonical coach copy while retaining legacy prose', () {
+      final session = TrainingSession.fromJson({
+        'id': 'canonical-session-1',
+        'date': '2026-04-14T00:00:00.000Z',
+        'type': 'intervals',
+        'status': 'upcoming',
+        'weekNumber': 1,
+        'coachNote': 'Legacy interval instructions.',
+        'coachNoteKey': 'coachCueIntervals',
+        'coachNoteArgs': {
+          'intervalReps': 4,
+          'intervalRepDistanceMeters': 400,
+          'intervalRecoverySeconds': 90,
+          'nullableValue': null,
+          'unsupportedNestedValue': {'ignore': true},
+        },
+      });
+
+      expect(session, isNotNull);
+      expect(session!.description, 'Legacy interval instructions.');
+      expect(session.coachNoteKey, 'coachCueIntervals');
+      expect(session.coachNoteArgs, {
+        'intervalReps': 4,
+        'intervalRepDistanceMeters': 400,
+        'intervalRecoverySeconds': 90,
+        'nullableValue': null,
+      });
+      expect(session.toJson()['coachNoteKey'], 'coachCueIntervals');
+      expect(session.toJson()['coachNoteArgs'], session.coachNoteArgs);
+    });
+
     test('parses nested repeat block with stride and recovery children', () {
       final sessionJson = {
         'id': 'gen-session-stride-1',

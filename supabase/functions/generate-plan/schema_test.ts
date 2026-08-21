@@ -1,14 +1,52 @@
 import { strict as assert } from "node:assert";
 import {
   GeneratedPlanSchema,
+  GeneratedSessionSchema,
   GeneratePlanRequestSchema,
   removeSessionsOnRaceDate,
   StravaCoachingProfileSnapshotSchema,
-  targetedSessionRepairPatchResponseJsonSchema,
-  TargetedSessionRepairPatchResponseSchema,
-  targetedSessionRepairResponseJsonSchema,
-  TargetedSessionRepairResponseSchema,
 } from "./schema.ts";
+
+Deno.test("GeneratedSessionSchema bounds race-pace long-run segments", () => {
+  const base = {
+    id: "peak-long-run",
+    date: "2026-09-20",
+    weekNumber: 8,
+    type: "longRun",
+    phase: "peak",
+    distanceKm: 28,
+    durationMinutes: 180,
+    coachNote: null,
+    targetZone: "longRun",
+    warmUpMinutes: null,
+    coolDownMinutes: null,
+    intervalReps: null,
+    intervalRepDistanceMeters: null,
+    intervalRecoverySeconds: null,
+    strideReps: null,
+    strideSeconds: null,
+    strideRecoverySeconds: null,
+    racePaceSegmentKm: 7,
+    workoutTarget: {
+      schemaVersion: 1,
+      type: "effort",
+      zone: "longRun",
+      paceMinSecPerKm: null,
+      paceMaxSecPerKm: null,
+    },
+  } as const;
+
+  assert.equal(
+    GeneratedSessionSchema.parse(base).racePaceSegmentKm,
+    7,
+  );
+  assert.throws(() =>
+    GeneratedSessionSchema.parse({ ...base, racePaceSegmentKm: 29 })
+  );
+  assert.throws(() =>
+    GeneratedSessionSchema.parse({ ...base, type: "easyRun" })
+  );
+});
 
 const professionalPlanInputStrava = {
   goal: {
@@ -158,6 +196,85 @@ const generatedPlan = {
   },
 };
 
+const canonicalRaceGuidance = {
+  schemaVersion: 1,
+  raceDayExecutionKey: "raceGuidanceRaceDayExecutionHalfMarathon",
+  raceDayExecutionArgs: {
+    raceType: "halfMarathon",
+    terrain: "rolling",
+    hasTarget: true,
+  },
+  warmupKey: "raceGuidanceWarmupHalfMarathon",
+  warmupArgs: { warmupMinutes: 14 },
+  targetKey: "raceGuidanceTargetTime",
+  targetArgs: { primaryTargetSec: 6900, stretchTargetSec: null },
+  primaryTargetSec: 6900,
+  splitPlanKey: "raceGuidanceSplitRolling",
+  splitPlanArgs: { terrain: "rolling" },
+  whenToPressKey: "raceGuidanceWhenToPressHalfMarathon",
+  whenToPressArgs: { distanceKm: 21.097 },
+  whatToAvoidKey: "raceGuidanceWhatToAvoidHalfMarathon",
+  whatToAvoidArgs: { targetSource: "accepted" },
+  coachingNotesKey: "raceGuidanceCoachingNotesHalfMarathon",
+  coachingNotesArgs: { raceType: "halfMarathon" },
+  sleepNotesKey: "raceGuidanceSleepNotes",
+  sleepNotesArgs: { sleepHours: 8 },
+  fuelingNotesKey: "raceGuidanceFuelingHalfMarathon",
+  fuelingNotesArgs: { fuelingIntervalMinutes: 30 },
+  hydrationNotesKey: "raceGuidanceHydrationRolling",
+  hydrationNotesArgs: { terrain: "rolling" },
+  taperRemindersKey: "raceGuidanceTaperHalfMarathon",
+  taperRemindersArgs: { daysToRace: 3 },
+  weatherCourseNotesKey: "raceGuidanceWeatherCourseRolling",
+  weatherCourseNotesArgs: { terrain: "rolling", noWeatherData: null },
+};
+
+function canonicalLocalizedPlan(): Record<string, unknown> {
+  const { generatedLocale: _legacyLocale, ...withoutLegacyLocale } =
+    generatedPlan;
+
+  return {
+    ...withoutLegacyLocale,
+    sessions: generatedPlan.sessions.map((session, index) => {
+      const { coachNote: _legacyCoachNote, ...withoutLegacyCoachNote } =
+        session;
+      return {
+        ...withoutLegacyCoachNote,
+        coachNoteKey: index === 0 ? "coachCueEasy" : "coachCueRestDay",
+        coachNoteArgs: {
+          sessionIndex: index,
+          distanceKm: session.distanceKm,
+          isRaceDay: session.type === "raceDay",
+          optionalValue: null,
+        },
+        ...(index === 0
+          ? {
+            isClubRun: true,
+            isProtectedClubRun: true,
+            isClubWorkout: false,
+            countsTowardMaxStressDays: false,
+          }
+          : {}),
+      };
+    }),
+    raceGuidance: canonicalRaceGuidance,
+  };
+}
+
+function assertInvalidCanonicalPlan(
+  plan: Record<string, unknown>,
+  expectedPathSegment: string,
+): void {
+  const result = GeneratedPlanSchema.safeParse(plan);
+  assert.equal(result.success, false);
+  if (result.success) return;
+  assert.ok(
+    result.error.issues.some((issue) =>
+      issue.path.includes(expectedPathSegment)
+    ),
+  );
+}
+
 Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   const parsed = GeneratePlanRequestSchema.parse({
     requestedBy: "onboarding",
@@ -172,12 +289,31 @@ Deno.test("GeneratePlanRequestSchema accepts strong Strava input", () => {
   assert.deepEqual(
     Object.keys(parsed.professionalPlanInput?.schedule ?? {}).sort(),
     [
+      "clubRuns",
       "longRunDay",
       "preferredTimeOfDay",
       "trainingDays",
       "weekdayTime",
       "weekendTime",
     ],
+  );
+});
+
+Deno.test("GeneratePlanRequestSchema accepts profiles without retired time fields", () => {
+  const { weekdayTime: _weekdayTime, weekendTime: _weekendTime, ...schedule } =
+    professionalPlanInputStrava.schedule;
+  const parsed = GeneratePlanRequestSchema.parse({
+    requestedBy: "onboarding",
+    locale: "en",
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule,
+    },
+  });
+
+  assert.deepEqual(
+    Object.keys(parsed.professionalPlanInput?.schedule ?? {}).sort(),
+    ["clubRuns", "longRunDay", "preferredTimeOfDay", "trainingDays"],
   );
 });
 
@@ -204,6 +340,103 @@ Deno.test("GeneratePlanRequestSchema accepts schedule.planStartDate in YYYY-MM-D
     parsed.professionalPlanInput?.schedule?.planStartDate,
     "2026-06-08",
   );
+});
+
+Deno.test("GeneratePlanRequestSchema preserves selected running weekdays", () => {
+  const parsed = GeneratePlanRequestSchema.parse({
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule: {
+        ...professionalPlanInputStrava.schedule,
+        runningDays: ["day_mon", "day_wed", "day_sun"],
+      },
+    },
+  });
+
+  assert.deepEqual(parsed.professionalPlanInput?.schedule.runningDays, [
+    "day_mon",
+    "day_wed",
+    "day_sun",
+  ]);
+});
+
+Deno.test("GeneratePlanRequestSchema preserves protected and flexible club runs", () => {
+  const parsed = GeneratePlanRequestSchema.parse({
+    professionalPlanInput: {
+      ...professionalPlanInputStrava,
+      schedule: {
+        ...professionalPlanInputStrava.schedule,
+        clubRuns: [
+          {
+            name: "Wednesday club",
+            days: ["day_wed"],
+            distanceKm: 12,
+            isProtected: true,
+            effort: "workout",
+          },
+          {
+            days: ["day_sat", "day_sun"],
+            distanceKm: 6.5,
+            isProtected: false,
+            effort: "easy_social",
+          },
+        ],
+      },
+    },
+  });
+
+  assert.deepEqual(parsed.professionalPlanInput?.schedule.clubRuns, [
+    {
+      name: "Wednesday club",
+      days: ["day_wed"],
+      distanceKm: 12,
+      isProtected: true,
+      effort: "workout",
+    },
+    {
+      days: ["day_sat", "day_sun"],
+      distanceKm: 6.5,
+      isProtected: false,
+      effort: "easy_social",
+    },
+  ]);
+});
+
+Deno.test("GeneratePlanRequestSchema rejects malformed club-run commitments", () => {
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        schedule: {
+          ...professionalPlanInputStrava.schedule,
+          clubRuns: [{
+            days: [],
+            distanceKm: 0,
+            isProtected: true,
+            effort: "workout",
+          }],
+        },
+      },
+    });
+  }, /days|distanceKm/i);
+
+  assert.throws(() => {
+    GeneratePlanRequestSchema.parse({
+      professionalPlanInput: {
+        ...professionalPlanInputStrava,
+        schedule: {
+          ...professionalPlanInputStrava.schedule,
+          clubRuns: [{
+            days: ["day_wed"],
+            distanceKm: 8,
+            isProtected: true,
+            effort: "steady",
+            arbitraryCoachCopy: "do not accept me",
+          }],
+        },
+      },
+    });
+  }, /arbitraryCoachCopy|unrecognized/i);
 });
 
 Deno.test("GeneratePlanRequestSchema rejects unknown schedule fields", () => {
@@ -365,6 +598,109 @@ Deno.test("GeneratedPlanSchema accepts new required fields and race day info ses
   assert.equal(parsed.paceZones.recovery.paceMinSecPerKm, 360);
 });
 
+Deno.test(
+  "GeneratedPlanSchema accepts deterministic canonical localized sessions and guidance",
+  () => {
+    const parsed = GeneratedPlanSchema.parse(canonicalLocalizedPlan());
+
+    assert.equal(parsed.generatedLocale, undefined);
+    assert.equal(parsed.sessions[0].coachNote, null);
+    assert.equal(parsed.sessions[0].coachNoteKey, "coachCueEasy");
+    assert.deepEqual(parsed.sessions[0].coachNoteArgs, {
+      sessionIndex: 0,
+      distanceKm: 10,
+      isRaceDay: false,
+      optionalValue: null,
+    });
+    assert.deepEqual(
+      {
+        isClubRun: parsed.sessions[0].isClubRun,
+        isProtectedClubRun: parsed.sessions[0].isProtectedClubRun,
+        isClubWorkout: parsed.sessions[0].isClubWorkout,
+        countsTowardMaxStressDays: parsed.sessions[0].countsTowardMaxStressDays,
+      },
+      {
+        isClubRun: true,
+        isProtectedClubRun: true,
+        isClubWorkout: false,
+        countsTowardMaxStressDays: false,
+      },
+    );
+    assert.equal(parsed.raceGuidance.raceDayExecution, undefined);
+    assert.deepEqual(
+      Object.keys(parsed.raceGuidance)
+        .filter((field) => field.endsWith("Key"))
+        .sort(),
+      [
+        "coachingNotesKey",
+        "fuelingNotesKey",
+        "hydrationNotesKey",
+        "raceDayExecutionKey",
+        "sleepNotesKey",
+        "splitPlanKey",
+        "taperRemindersKey",
+        "targetKey",
+        "warmupKey",
+        "weatherCourseNotesKey",
+        "whatToAvoidKey",
+        "whenToPressKey",
+      ],
+    );
+    assert.deepEqual(parsed.raceGuidance.targetArgs, {
+      primaryTargetSec: 6900,
+      stretchTargetSec: null,
+    });
+  },
+);
+
+Deno.test("GeneratedPlanSchema rejects invalid canonical localization contracts", () => {
+  const argsWithoutKey = canonicalLocalizedPlan();
+  const argsWithoutKeySessions = argsWithoutKey.sessions as Array<
+    Record<string, unknown>
+  >;
+  delete argsWithoutKeySessions[0].coachNoteKey;
+  assertInvalidCanonicalPlan(argsWithoutKey, "coachNoteArgs");
+
+  const nestedArgs = canonicalLocalizedPlan();
+  const nestedArgsSessions = nestedArgs.sessions as Array<
+    Record<string, unknown>
+  >;
+  nestedArgsSessions[0].coachNoteArgs = {
+    nested: { locale: "en" },
+  };
+  assertInvalidCanonicalPlan(nestedArgs, "coachNoteArgs");
+
+  const blankKey = canonicalLocalizedPlan();
+  const blankKeyGuidance = blankKey.raceGuidance as Record<string, unknown>;
+  blankKeyGuidance.warmupKey = "   ";
+  assertInvalidCanonicalPlan(blankKey, "warmupKey");
+
+  const guidanceArgsWithoutKey = canonicalLocalizedPlan();
+  const guidance = guidanceArgsWithoutKey.raceGuidance as Record<
+    string,
+    unknown
+  >;
+  delete guidance.targetKey;
+  assertInvalidCanonicalPlan(guidanceArgsWithoutKey, "targetArgs");
+
+  const missingRaceDayMessage = canonicalLocalizedPlan();
+  const missingRaceDayGuidance = missingRaceDayMessage.raceGuidance as Record<
+    string,
+    unknown
+  >;
+  delete missingRaceDayGuidance.raceDayExecutionKey;
+  delete missingRaceDayGuidance.raceDayExecutionArgs;
+  assertInvalidCanonicalPlan(missingRaceDayMessage, "raceDayExecution");
+
+  const blankLegacyRaceDayMessage = canonicalLocalizedPlan();
+  const blankLegacyRaceDayGuidance = blankLegacyRaceDayMessage
+    .raceGuidance as Record<string, unknown>;
+  delete blankLegacyRaceDayGuidance.raceDayExecutionKey;
+  delete blankLegacyRaceDayGuidance.raceDayExecutionArgs;
+  blankLegacyRaceDayGuidance.raceDayExecution = "   ";
+  assertInvalidCanonicalPlan(blankLegacyRaceDayMessage, "raceDayExecution");
+});
+
 Deno.test("GeneratedPlanSchema accepts one- and two-week race-window plans", () => {
   for (const totalWeeks of [1, 2]) {
     const parsed = GeneratedPlanSchema.parse({
@@ -411,12 +747,24 @@ Deno.test("GeneratedPlanSchema accepts coaching brief metadata fields", () => {
       planLengthWeeks: 8,
       phaseStrategy,
       maxWeeklyVolumeKm: 68,
+      volumeCurve: [52, 56, 60, 48, 64, 68, 48, 34],
       longRunCeilingKm: 23,
+      longRunShareMax: 0.3,
+      intensityPolicy: {
+        easyVolumeShareMin: 0.8,
+        maxQualitySessions: 2,
+      },
+      feasibility: {
+        verdict: "reachable",
+        reason: "feasibility_reachable",
+        alternatives: [],
+      },
       weeklyRunDays: 5,
       taper: {
         weeks: 2,
         volumeReductionPercent: 35,
-        finalWeekFocus: "Fresh legs.",
+        finalWeekFocusKey: "taperFinalWeekFocusHalfMarathon",
+        finalWeekFocusArgs: {},
       },
       workoutEmphasis: ["aerobic volume", "threshold"],
       evidenceTarget: coachingTarget,
@@ -450,6 +798,22 @@ Deno.test("GeneratedPlanSchema accepts coaching brief metadata fields", () => {
   assert.equal(parsed.ambitiousTarget?.supported, false);
   assert.equal(parsed.confidence, "high");
   assert.equal(parsed.phaseStrategy?.at(-1)?.phase, "taperRace");
+
+  const legacyParsed = GeneratedPlanSchema.parse({
+    ...generatedPlan,
+    coachingBriefSnapshot: {
+      ...parsed.coachingBriefSnapshot,
+      taper: {
+        weeks: 2,
+        volumeReductionPercent: 35,
+        finalWeekFocus: "Fresh legs.",
+      },
+    },
+  });
+  assert.equal(
+    legacyParsed.coachingBriefSnapshot?.taper.finalWeekFocus,
+    "Fresh legs.",
+  );
 });
 
 Deno.test("GeneratedPlanSchema rejects generated supportSessions output", () => {
@@ -519,6 +883,41 @@ Deno.test("GeneratedPlanSchema rejects pace zones with prose-only pace values", 
   }, /invalid_type/);
 });
 
+Deno.test("GeneratedPlanSchema accepts all-null pace zones for effort-only plans", () => {
+  const effortOnly = JSON.parse(JSON.stringify(generatedPlan));
+  for (
+    const zone of Object.values(effortOnly.paceZones) as Array<
+      Record<string, unknown>
+    >
+  ) {
+    zone.paceMinSecPerKm = null;
+    zone.paceMaxSecPerKm = null;
+  }
+
+  const parsed = GeneratedPlanSchema.parse(effortOnly);
+  assert.equal(parsed.paceZones.easy.paceMinSecPerKm, null);
+  assert.equal(parsed.paceZones.easy.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace zones with only one nullable endpoint", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.paceZones.easy.paceMinSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Pace zones require both pace values or both null/);
+});
+
+Deno.test("GeneratedPlanSchema rejects pace zones with an inverted numeric range", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.paceZones.easy.paceMinSecPerKm = 500;
+  invalid.paceZones.easy.paceMaxSecPerKm = 300;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /paceMinSecPerKm must be <=/);
+});
+
 Deno.test("GeneratedPlanSchema rejects workoutTarget prose-only pace values", () => {
   const invalid = JSON.parse(JSON.stringify(generatedPlan));
   invalid.sessions[0].workoutTarget.paceMinSecPerKm = "easy pace";
@@ -538,6 +937,16 @@ Deno.test("GeneratedPlanSchema permits effort targets without pace values", () =
   assert.equal(parsed.sessions[0].workoutTarget?.type, "effort");
   assert.equal(parsed.sessions[0].workoutTarget?.paceMinSecPerKm, null);
   assert.equal(parsed.sessions[0].workoutTarget?.paceMaxSecPerKm, null);
+});
+
+Deno.test("GeneratedPlanSchema rejects workout targets with only one nullable endpoint", () => {
+  const invalid = JSON.parse(JSON.stringify(generatedPlan));
+  invalid.sessions[0].workoutTarget.type = "effort";
+  invalid.sessions[0].workoutTarget.paceMinSecPerKm = null;
+
+  assert.throws(() => {
+    GeneratedPlanSchema.parse(invalid);
+  }, /Workout targets require both pace values or both null/);
 });
 
 Deno.test("GeneratedPlanSchema rejects pace targets without both pace values", () => {
@@ -592,278 +1001,6 @@ Deno.test(
     assert.equal(filtered[0].id, "c");
     assert.ok(
       !filtered.some((session) => session.date.startsWith("2026-10-18")),
-    );
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairResponseSchema accepts valid repair response with full repaired session",
-  () => {
-    const repairResponse = {
-      schemaVersion: 1,
-      sessions: [
-        {
-          sessionId: "w1-mon-easy",
-          repairedSession: generatedPlan.sessions[0],
-        },
-      ],
-    };
-
-    const parsed = TargetedSessionRepairResponseSchema.parse(repairResponse);
-    assert.equal(parsed.schemaVersion, 1);
-    assert.equal(parsed.sessions.length, 1);
-    assert.equal(parsed.sessions[0].sessionId, "w1-mon-easy");
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairResponseSchema rejects repaired run session missing workoutTarget",
-  () => {
-    const invalid = {
-      schemaVersion: 1,
-      sessions: [
-        {
-          sessionId: "w1-mon-easy",
-          repairedSession: {
-            ...generatedPlan.sessions[0],
-            workoutTarget: undefined,
-          },
-        },
-      ],
-    };
-
-    assert.throws(() => {
-      TargetedSessionRepairResponseSchema.parse(invalid);
-    }, /workoutTarget/);
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairResponseSchema rejects empty sessions",
-  () => {
-    const invalid = {
-      schemaVersion: 1,
-      sessions: [],
-    };
-
-    assert.throws(() => {
-      TargetedSessionRepairResponseSchema.parse(invalid);
-    }, /sessions/);
-  },
-);
-
-Deno.test(
-  "targetedSessionRepairResponseJsonSchema is strict with required top-level fields",
-  () => {
-    const required = targetedSessionRepairResponseJsonSchema
-      .required as string[];
-    assert.equal(required.includes("schemaVersion"), true);
-    assert.equal(required.includes("sessions"), true);
-
-    const sessionsItems = (
-      targetedSessionRepairResponseJsonSchema.properties as {
-        sessions: {
-          items: { additionalProperties: boolean; required: string[] };
-        };
-      }
-    ).sessions.items;
-
-    assert.equal(
-      (targetedSessionRepairResponseJsonSchema as {
-        additionalProperties?: boolean;
-      })
-        .additionalProperties,
-      false,
-    );
-    assert.equal(sessionsItems.additionalProperties, false);
-    assert.equal(sessionsItems.required.includes("sessionId"), true);
-    assert.equal(sessionsItems.required.includes("repairedSession"), true);
-    assert.equal(
-      (
-        targetedSessionRepairResponseJsonSchema.properties as {
-          sessions: { minItems?: number };
-        }
-      ).sessions.minItems,
-      1,
-    );
-  },
-);
-
-Deno.test(
-  "targetedSessionRepairResponseJsonSchema requires repairedSession.workoutTarget object",
-  () => {
-    const repairedSession = (
-      targetedSessionRepairResponseJsonSchema.properties as {
-        sessions: {
-          items: {
-            properties: {
-              repairedSession: { properties: { workoutTarget: unknown } };
-            };
-          };
-        };
-      }
-    ).sessions.items.properties.repairedSession;
-    const workoutTargetType = (
-      repairedSession as {
-        properties: { workoutTarget: { type: string | string[] } };
-      }
-    ).properties.workoutTarget.type;
-
-    assert.equal(workoutTargetType, "object");
-  },
-);
-
-Deno.test(
-  "targetedSessionRepairResponseJsonSchema has no additionalProperties:true flags",
-  () => {
-    const schema = targetedSessionRepairResponseJsonSchema as unknown as Record<
-      string,
-      unknown
-    >;
-    let violation = "";
-    const walk = (node: unknown, path = "root") => {
-      if (node == null || typeof node !== "object") return;
-      if (Array.isArray(node)) {
-        node.forEach((child, index) => walk(child, `${path}[${index}]`));
-        return;
-      }
-
-      const objectNode = node as Record<string, unknown>;
-      if (objectNode.additionalProperties === true) {
-        violation = `${path}.additionalProperties=true`;
-        return;
-      }
-
-      for (const [key, child] of Object.entries(objectNode)) {
-        walk(child, `${path}.${key}`);
-        if (violation) return;
-      }
-    };
-
-    walk(schema);
-    assert.equal(violation, "");
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairPatchResponseSchema accepts a valid targeted patch response",
-  () => {
-    const repairPatchResponse = {
-      schemaVersion: 1,
-      repairs: [
-        {
-          sessionId: "w1-mon-easy",
-          type: "easyRun",
-          coachNote: "Keep this easy and controlled.",
-          distanceKm: 8.0,
-          durationMinutes: 50,
-          targetZone: "easy",
-          warmUpMinutes: 10,
-          coolDownMinutes: 5,
-          intervalReps: null,
-          intervalRepDistanceMeters: null,
-          intervalRecoverySeconds: null,
-          strideReps: 4,
-          strideSeconds: 20,
-          strideRecoverySeconds: 60,
-          workoutTarget: {
-            schemaVersion: 1,
-            type: "pace",
-            zone: "easy",
-            paceMinSecPerKm: 360,
-            paceMaxSecPerKm: 390,
-            effortCue: "easy",
-          },
-        },
-      ],
-    };
-
-    const parsed = TargetedSessionRepairPatchResponseSchema.parse(
-      repairPatchResponse,
-    );
-    assert.equal(parsed.schemaVersion, 1);
-    assert.equal(parsed.repairs.length, 1);
-    assert.equal(parsed.repairs[0].type, "easyRun");
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairPatchResponseSchema rejects empty repairs array",
-  () => {
-    const invalid = {
-      schemaVersion: 1,
-      repairs: [],
-    };
-
-    assert.throws(() => {
-      TargetedSessionRepairPatchResponseSchema.parse(invalid);
-    }, /repairs/);
-  },
-);
-
-Deno.test(
-  "TargetedSessionRepairPatchResponseSchema rejects blank coachNote",
-  () => {
-    const invalid = {
-      schemaVersion: 1,
-      repairs: [
-        {
-          sessionId: "w1-mon-easy",
-          type: "easyRun",
-          coachNote: "   ",
-        },
-      ],
-    };
-
-    assert.throws(() => {
-      TargetedSessionRepairPatchResponseSchema.parse(invalid);
-    }, /coachNote/);
-  },
-);
-
-Deno.test(
-  "targetedSessionRepairPatchResponseJsonSchema requires required top-level and item fields",
-  () => {
-    const required = targetedSessionRepairPatchResponseJsonSchema
-      .required as string[];
-    assert.equal(required.includes("schemaVersion"), true);
-    assert.equal(required.includes("repairs"), true);
-
-    const repairsItems = (
-      targetedSessionRepairPatchResponseJsonSchema.properties as {
-        repairs: {
-          items: { additionalProperties: boolean; required: string[] };
-        };
-      }
-    ).repairs.items;
-
-    const expectedItemRequiredFields = [
-      "sessionId",
-      "type",
-      "coachNote",
-      "distanceKm",
-      "durationMinutes",
-      "targetZone",
-      "warmUpMinutes",
-      "coolDownMinutes",
-      "intervalReps",
-      "intervalRepDistanceMeters",
-      "intervalRecoverySeconds",
-      "strideReps",
-      "strideSeconds",
-      "strideRecoverySeconds",
-      "workoutTarget",
-    ];
-
-    for (const field of expectedItemRequiredFields) {
-      assert.equal(repairsItems.required.includes(field), true);
-    }
-
-    assert.equal(
-      (targetedSessionRepairPatchResponseJsonSchema.properties as {
-        repairs: { minItems?: number };
-      }).repairs.minItems,
-      1,
     );
   },
 );

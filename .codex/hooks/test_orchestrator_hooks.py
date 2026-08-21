@@ -153,6 +153,38 @@ class OrchestratorHookTests(unittest.TestCase):
         )
         return coordinator_path, subagent_path
 
+    def _write_opaque_correlated_role_transcripts(
+        self,
+        role: str,
+        task_id: str,
+        task_name: str | None = None,
+    ) -> tuple[Path, Path]:
+        effective_task_name = task_name or f"{role}__{task_id}__legacy"
+        coordinator_thread_id = f"coordinator-{effective_task_name}"
+        coordinator_path = self._write_coordinator_transcript(
+            coordinator_thread_id,
+            [
+                {
+                    "payload": {
+                        "type": "function_call",
+                        "name": "spawn_agent",
+                        "namespace": "collaboration",
+                        "arguments": json.dumps(
+                            {
+                                "task_name": effective_task_name,
+                                "message": VALID_OPAQUE_MESSAGE,
+                            }
+                        ),
+                    }
+                }
+            ],
+        )
+        subagent_path = self._write_spawned_subagent_transcript(
+            effective_task_name,
+            parent_thread_id=coordinator_thread_id,
+        )
+        return coordinator_path, subagent_path
+
     def _legacy_reviewer_provenance_fixture(
         self,
         *,
@@ -279,8 +311,22 @@ class OrchestratorHookTests(unittest.TestCase):
         parent_thread_id: str = "coordinator-thread",
         depth: int = 1,
         agent_path: str | None = None,
+        omit_agent_path: bool = False,
+        agent_path_is_null: bool = False,
         thread_id: str | None = None,
+        omit_is_subagent: bool = False,
     ) -> Path:
+        thread_spawn: dict[str, Any] = {
+            "parent_thread_id": parent_thread_id,
+            "depth": depth,
+            "is_subagent": True,
+        }
+        if omit_is_subagent:
+            thread_spawn.pop("is_subagent")
+        if agent_path_is_null:
+            thread_spawn["agent_path"] = None
+        elif not omit_agent_path:
+            thread_spawn["agent_path"] = agent_path or f"/root/{task_name}"
         records: list[dict[str, Any]] = [
             {
                 "type": "session_meta",
@@ -288,11 +334,7 @@ class OrchestratorHookTests(unittest.TestCase):
                     "id": thread_id or f"subagent-{task_name}-{depth}",
                     "source": {
                         "subagent": {
-                            "thread_spawn": {
-                                "parent_thread_id": parent_thread_id,
-                                "depth": depth,
-                                "agent_path": agent_path or f"/root/{task_name}",
-                            }
+                            "thread_spawn": thread_spawn,
                         }
                     }
                 },
@@ -769,6 +811,92 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertEqual("coordinator", actors.get(str(coord_path)))
         self.assertEqual("coder", actors.get(str(coder_path)))
 
+    def test_user_prompt_submit_ignores_none_transcript_path_for_tool_call_actor(self) -> None:
+        orchestrator_state.save_state(orchestrator_state.default_state(), with_lock=False)
+        self._run_hook(
+            user_prompt_submit,
+            {
+                "prompt": "orchestrator implement task",
+                "raw": {"transcript_path": None},
+            },
+        )
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertNotIn("None", actors)
+        self.assertEqual({}, actors)
+
+    def test_malformed_tool_call_actors_are_sanitized_before_coordinator_recovery(self) -> None:
+        task_id = "recover_root"
+        task_name = f"coder__{task_id}__nonce"
+        coordinator_path, coder_path = self._write_correlated_role_transcripts(
+            "coder", task_id, task_name,
+        )
+        corrupted_state = orchestrator_state.default_state()
+        corrupted_state["active"] = True
+        corrupted_state["turn"]["triggered"] = True
+        corrupted_state["turn"]["implementation_oriented"] = True
+        corrupted_state["turn"]["commit_requested"] = True
+        corrupted_state["turn"]["tool_call_actors"] = {"None": "coordinator"}
+        orchestrator_state.save_state(corrupted_state, with_lock=False)
+
+        self._run_hook(
+            user_prompt_submit,
+            {
+                "prompt": f"orchestrator implement task with Task ID: {task_id}",
+                "raw": {"transcript_path": str(coordinator_path)},
+            },
+        )
+        with patch.object(
+            pre_tool_use,
+            "git_changed_file_signatures",
+            return_value=[],
+        ):
+            self._run_hook(
+                pre_tool_use,
+                self._spawn_tool_event(
+                    coordinator_path,
+                    "coder",
+                    task_id,
+                    task_name,
+                ),
+            )
+            self._run_hook(pre_tool_use, self._pre_tool_event(coder_path))
+
+        turn = self._load_state()["turn"]
+        actors = turn.get("tool_call_actors", {})
+        self.assertNotIn("None", actors)
+        self.assertEqual("coordinator", actors.get(str(coordinator_path)))
+        self.assertEqual("coder", actors.get(str(coder_path)))
+        self.assertEqual(task_id, turn["agents"]["coder_last_task_id"])
+        self.assertEqual(task_id, turn["current_task_id"])
+
+    def test_root_transcript_is_bound_as_coordinator_for_pre_tool_recovery(self) -> None:
+        coordinator_path = self._write_coordinator_transcript("recovery-root-thread")
+
+        self._set_unstarted_active_turn_state({"None": "coordinator"})
+
+        with patch.object(pre_tool_use, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(pre_tool_use, self._pre_tool_event(coordinator_path))
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertEqual("coordinator", actors.get(str(coordinator_path)))
+        self.assertEqual(
+            str(coordinator_path),
+            self._load_state()["turn"]["events"][-1]["details"]["transcript_path"],
+        )
+
+    def test_subagent_transcript_is_not_bound_as_coordinator(self) -> None:
+        subagent_path = self._write_spawned_subagent_transcript("coder__recovery_guard")
+
+        self._set_unstarted_active_turn_state({"None": "coordinator"})
+
+        with patch.object(pre_tool_use, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(pre_tool_use, self._pre_tool_event(subagent_path))
+
+        actors = self._load_state()["turn"].get("tool_call_actors", {})
+        self.assertNotEqual("coordinator", actors.get(str(subagent_path)))
+        self.assertNotIn(str(subagent_path), actors)
+
     def test_main_agent_file_edit_detected_only_for_coordinator_actor(self) -> None:
         coord_path = Path(self._tempdir.name) / "coordinator-tool.jsonl"
         coder_path = Path(self._tempdir.name) / "coder-tool.jsonl"
@@ -891,6 +1019,100 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertTrue(coder_pass["start_snapshot_recorded"])
         self.assertEqual(["M_|app.py|before"], coder_pass["start_snapshot_signature"])
         self.assertEqual(1, len(turn["task_ledgers"][task_id]["coder_passes"]))
+
+    def test_pre_tool_recovered_coder_prompt_validation_clears_stale_exact_task_prompt_violation(self) -> None:
+        task_id = "pre_tool_clear"
+        other_task = "other_task"
+        stale_message = (
+            "coder prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        coordinator_path, coder_path = self._write_correlated_role_transcripts(
+            "coder",
+            task_id,
+            f"coder__{task_id}__pt",
+        )
+        self._set_unstarted_active_turn_state(
+            {str(coordinator_path): "coordinator"},
+        )
+
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {
+                "task_id": task_id,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": other_task,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": task_id,
+                "message": "coder prompt Task ID does not exactly match encoded collaboration name",
+                "at": "2000-01-01T00:00:00",
+            },
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [
+                    stale_message,
+                    "coder prompt Task ID does not exactly match encoded collaboration name",
+                ],
+            },
+            other_task: {
+                "task_id": other_task,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(
+            pre_tool_use,
+            "git_changed_file_signatures",
+            return_value=["M_|app.py|before"],
+        ):
+            self._run_hook(pre_tool_use, self._pre_tool_event(coder_path))
+
+        turn = self._load_state()["turn"]
+        self.assertEqual(task_id, turn["current_task_id"])
+        self.assertTrue(turn["agents"]["coder_started"])
+        self.assertTrue(turn["agents"]["coder_passes"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertTrue(any(
+            item.get("task_id") == other_task
+            and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertEqual(
+            ["coder prompt Task ID does not exactly match encoded collaboration name"],
+            turn["task_ledgers"][task_id]["violations"],
+        )
+        self.assertEqual(
+            [stale_message],
+            turn["task_ledgers"][other_task]["violations"],
+        )
 
     def test_plaintext_correlation_rejects_nested_agent_path_collision(self) -> None:
         coordinator_path, _ = self._write_correlated_role_transcripts(
@@ -2931,6 +3153,358 @@ class OrchestratorHookTests(unittest.TestCase):
 
         self.assertEqual([], approved)
 
+    def test_strict_zero_baseline_recovers_from_precommit_head_chain(self) -> None:
+        repo, base_hash = self._new_git_history_repo()
+        (repo / "recovery.txt").write_text("base\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery step one")
+        first_hash = self._git(repo, "rev-parse", "HEAD")
+        (repo / "recovery.txt").write_text("base\nwith\nwork\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery step two")
+        second_hash = self._git(repo, "rev-parse", "HEAD")
+
+        turn = orchestrator_state.default_state()["turn"]
+        baseline_signature = ["100|recovery.txt|base"]
+        pre_snapshot = ["100|recovery.txt|intermediate"]
+        final_snapshot = ["100|recovery.txt|final"]
+
+        turn["task_ledgers"] = {
+            "recovered_chunk": {
+                "task_id": "recovered_chunk",
+                "baseline_signature": baseline_signature,
+                "baseline_head": "",
+                "changed": True,
+                "blocking_review_seq": None,
+                "coder_passes": [
+                    {
+                        "start_seq": 1, "stop_seq": 2,
+                        "agent_identity": "coder-pre-1", "agent_name": "coder-pre-1",
+                        "start_head": base_hash,
+                        "start_snapshot_signature": baseline_signature,
+                        "stop_snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "start_seq": 3, "stop_seq": 4,
+                        "agent_identity": "coder-pre-2", "agent_name": "coder-pre-2",
+                        "start_head": base_hash,
+                        "start_snapshot_signature": pre_snapshot,
+                        "stop_snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "start_seq": 11, "stop_seq": 12,
+                        "agent_identity": "coder-post", "agent_name": "coder-post",
+                        "start_head": first_hash,
+                        "start_snapshot_signature": pre_snapshot,
+                        "stop_snapshot_signature": final_snapshot,
+                    },
+                ],
+                "reviewer_passes": [
+                    {
+                        "seq": 6,
+                        "agent_identity": "reviewer-pre",
+                        "blocking": False,
+                        "snapshot_signature": pre_snapshot,
+                    },
+                    {
+                        "seq": 15,
+                        "agent_identity": "reviewer-post",
+                        "blocking": False,
+                        "snapshot_signature": final_snapshot,
+                    },
+                ],
+                "verifications": [
+                    {"seq": 5, "snapshot_signature": pre_snapshot},
+                    {"seq": 14, "snapshot_signature": final_snapshot},
+                ],
+                "commits": [
+                    {
+                        "seq": 7,
+                        "hash": first_hash,
+                        "head_before": base_hash,
+                        "first_parent": base_hash,
+                        "snapshot_signature": pre_snapshot,
+                        "post_snapshot_signature": baseline_signature,
+                    },
+                    {
+                        "seq": 16,
+                        "hash": second_hash,
+                        "head_before": first_hash,
+                        "first_parent": first_hash,
+                        "snapshot_signature": final_snapshot,
+                        "post_snapshot_signature": baseline_signature,
+                    },
+                ],
+                "violations": [],
+            },
+        }
+
+        with patch.object(orchestrator_state, "ROOT", repo):
+            self.assertEqual([], stop._missing_task_ledger_requirements(turn))
+
+    def test_strict_zero_baseline_recovery_rejects_mismatched_or_missing_precommit_start_head(self) -> None:
+        repo, base_hash = self._new_git_history_repo()
+        (repo / "recovery.txt").write_text("base\nwith\nwork\n", encoding="utf-8")
+        self._git(repo, "add", "recovery.txt")
+        self._git(repo, "commit", "-q", "-m", "recovery commit")
+        commit_hash = self._git(repo, "rev-parse", "HEAD")
+
+        baseline_signature = ["100|recovery.txt|base"]
+        work_snapshot = ["100|recovery.txt|work"]
+
+        for label, second_head in (
+            ("mismatched", "other-head"),
+            ("missing", ""),
+        ):
+            with self.subTest(label=label):
+                ledger = {
+                    "task_id": "recovery_reject_chunk",
+                    "baseline_signature": baseline_signature,
+                    "baseline_head": "",
+                    "changed": True,
+                    "blocking_review_seq": None,
+                    "coder_passes": [
+                        {
+                            "start_seq": 1,
+                            "stop_seq": 2,
+                            "agent_identity": "coder-pre-1",
+                            "agent_name": "coder-pre-1",
+                            "start_head": base_hash,
+                            "start_snapshot_signature": baseline_signature,
+                            "stop_snapshot_signature": work_snapshot,
+                        },
+                        {
+                            "start_seq": 3,
+                            "stop_seq": 4,
+                            "agent_identity": "coder-pre-2",
+                            "agent_name": "coder-pre-2",
+                            "start_head": second_head,
+                            "start_snapshot_signature": work_snapshot,
+                            "stop_snapshot_signature": work_snapshot,
+                        },
+                    ],
+                    "reviewer_passes": [
+                        {
+                            "seq": 6,
+                            "agent_identity": "reviewer-pre",
+                            "blocking": False,
+                            "snapshot_signature": work_snapshot,
+                        },
+                    ],
+                    "verifications": [
+                        {"seq": 5, "snapshot_signature": work_snapshot},
+                    ],
+                    "commits": [
+                        {
+                            "seq": 7,
+                            "hash": commit_hash,
+                            "head_before": base_hash,
+                            "first_parent": base_hash,
+                            "snapshot_signature": work_snapshot,
+                            "post_snapshot_signature": baseline_signature,
+                        },
+                    ],
+                    "violations": [],
+                }
+                with patch.object(orchestrator_state, "ROOT", repo):
+                    self.assertEqual([], stop._approved_same_task_commits_before(ledger, 99))
+
+    def test_missing_task_ledger_requirements_accepts_empty_baseline_with_dirty_first_coder(self) -> None:
+        turn = orchestrator_state.default_state()["turn"]
+        ledger = self._strict_ledger(
+            "recovery_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = []
+        ledger["coder_passes"][0]["start_snapshot_signature"] = [
+            "100|recovery_chunk.py|dirty",
+        ]
+        ledger["coder_passes"][0]["stop_snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["verifications"][0]["snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["reviewer_passes"][0]["snapshot_signature"] = [
+            "100|recovery_chunk.py|work",
+        ]
+        ledger["commits"][0]["post_snapshot_signature"] = []
+        turn["task_ledgers"] = {"recovery_chunk": ledger}
+
+        self.assertEqual([], stop._missing_task_ledger_requirements(turn))
+
+    def test_approved_same_task_commits_prefers_recorded_empty_baseline_signature(self) -> None:
+        ledger = {
+            "task_id": "closure_recovery_chunk",
+            "baseline_signature": [],
+            "baseline_head": "active-baseline",
+            "changed": True,
+            "blocking_review_seq": None,
+            "coder_passes": [
+                {
+                    "start_seq": 1,
+                    "stop_seq": 2,
+                    "agent_identity": "recovery-coder",
+                    "agent_name": "recovery-coder",
+                    "start_head": "active-baseline",
+                    "start_snapshot_signature": ["100|recovery.txt|dirty"],
+                    "stop_snapshot_signature": ["100|recovery.txt|task-work"],
+                },
+            ],
+            "reviewer_passes": [
+                {
+                    "seq": 4,
+                    "agent_identity": "recovery-reviewer",
+                    "blocking": False,
+                    "snapshot_signature": ["100|recovery.txt|task-work"],
+                },
+            ],
+            "verifications": [
+                {"seq": 3, "snapshot_signature": ["100|recovery.txt|task-work"]},
+            ],
+            "commits": [
+                {
+                    "seq": 5,
+                    "hash": "recovery-hash",
+                    "head_before": "active-baseline",
+                    "first_parent": "active-baseline",
+                    "snapshot_signature": ["100|recovery.txt|task-work"],
+                    "post_snapshot_signature": [],
+                },
+            ],
+            "violations": [],
+        }
+
+        approved = stop._approved_same_task_commits_before(ledger, 6)
+        self.assertEqual([ledger["commits"][0]], approved)
+
+    def test_approved_same_task_commits_rejects_missing_start_snapshot_with_malformed_baseline(self) -> None:
+        ledger = {
+            "task_id": "ambiguous_chunk",
+            "baseline_signature": "not-a-signature-list",
+            "baseline_head": "active-baseline",
+            "changed": True,
+            "blocking_review_seq": None,
+            "coder_passes": [
+                {
+                    "start_seq": 1,
+                    "stop_seq": 2,
+                    "agent_identity": "ambiguous-coder",
+                    "agent_name": "ambiguous-coder",
+                    "start_head": "active-baseline",
+                    "stop_snapshot_signature": ["100|ambiguous.txt|task-work"],
+                },
+            ],
+            "reviewer_passes": [
+                {
+                    "seq": 4,
+                    "agent_identity": "ambiguous-reviewer",
+                    "blocking": False,
+                    "snapshot_signature": ["100|ambiguous.txt|task-work"],
+                },
+            ],
+            "verifications": [
+                {"seq": 3, "snapshot_signature": ["100|ambiguous.txt|task-work"]},
+            ],
+            "commits": [
+                {
+                    "seq": 5,
+                    "hash": "ambiguous-hash",
+                    "head_before": "active-baseline",
+                    "first_parent": "active-baseline",
+                    "snapshot_signature": ["100|ambiguous.txt|task-work"],
+                    "post_snapshot_signature": [],
+                },
+            ],
+            "violations": [],
+        }
+
+        self.assertEqual([], stop._approved_same_task_commits_before(ledger, 6))
+
+    def test_cycle_context_prefers_recorded_empty_baseline_signature(self) -> None:
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = []
+        ledger["coder_passes"][0]["start_snapshot_signature"] = [
+            "100|recovery.txt|dirty",
+        ]
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][0],
+            "active-baseline",
+        )
+        self.assertEqual([], cycle["baseline_snapshot"])
+
+    def test_cycle_context_falls_back_to_first_coder_snapshot_when_baseline_signature_malformed(self) -> None:
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="recovery-coder",
+            reviewer_identity="recovery-reviewer", commit_hash="recovery-hash",
+        )
+        ledger["baseline_signature"] = "not-a-signature-list"
+        baseline_start_snapshot = [
+            "100|recovery.txt|dirty",
+        ]
+        ledger["coder_passes"][0]["start_snapshot_signature"] = baseline_start_snapshot
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][0],
+            "active-baseline",
+        )
+        self.assertEqual(baseline_start_snapshot, cycle["baseline_snapshot"])
+
+    def test_follow_up_cycle_baseline_uses_prior_commit_snapshot(self) -> None:
+        turn = orchestrator_state.default_state()["turn"]
+        ledger = self._strict_ledger(
+            "closure_context_chunk", coder_identity="coder-initial",
+            reviewer_identity="reviewer-initial", commit_hash="initial-hash",
+        )
+        ledger["coder_passes"].append({
+            "start_seq": 6,
+            "stop_seq": 7,
+            "agent_identity": "coder-followup",
+            "start_snapshot_signature": [
+                "100|unrelated.txt|dirty",
+            ],
+            "start_head": "initial-hash",
+            "stop_snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["verifications"].append({
+            "seq": 8,
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["reviewer_passes"].append({
+            "seq": 9,
+            "agent_identity": "reviewer-followup",
+            "blocking": False,
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+        })
+        ledger["commits"].append({
+            "seq": 10,
+            "hash": "followup-hash",
+            "head_before": "initial-hash",
+            "first_parent": "initial-hash",
+            "snapshot_signature": ["100|closure_context_chunk.py|repair"],
+            "post_snapshot_signature": [
+                "100|unrelated.txt|dirty",
+            ],
+        })
+
+        cycle = stop._cycle_context(
+            ledger,
+            ledger["coder_passes"][1],
+            "followup-hash",
+        )
+        self.assertEqual([], cycle["baseline_snapshot"])
+
+        turn["task_ledgers"] = {"closure_context_chunk": ledger}
+        missing = stop._missing_task_ledger_requirements(turn)
+        self.assertTrue(any(
+            "did not consume exactly" in item
+            for item in missing
+        ))
+
     def test_post_commit_verification_does_not_replace_authorizing_tuple(self) -> None:
         turn = orchestrator_state.default_state()["turn"]
         ledger = self._strict_ledger(
@@ -3667,6 +4241,60 @@ class OrchestratorHookTests(unittest.TestCase):
         self.assertEqual(before["current_task_id"], turn["current_task_id"])
         self.assertEqual(before["agent_identity_usage"], turn["agent_identity_usage"])
 
+    def test_strict_encoded_coder_start_with_missing_prompt_uses_recovered_opaque_spawn(self) -> None:
+        task_id = "opaque_start_chunk"
+        coordinator_path, path = self._write_opaque_correlated_role_transcripts(
+            "coder",
+            task_id,
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "coder prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {"task_id": task_id, "message": stale_message, "at": "2000-01-01T00:00:00"},
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_start, "git_changed_file_signatures", return_value=[]):
+            self._run_hook(subagent_start, {
+                "agent_type": "coder",
+                "agent_transcript_path": str(path),
+                "raw": {"transcript_path": str(path)},
+            })
+
+        turn = self._load_state()["turn"]
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertFalse(any(
+            "exactly one Task ID line" in item.get("message", "")
+            for item in turn["lifecycle_violations"]
+        ))
+        evidence = turn["collaboration_spawn_evidence"]
+        self.assertEqual(1, len([item for item in evidence if item.get("message_kind") == "opaque_encrypted"]))
+        self.assertIn("/coder__opaque_start_chunk__legacy|", str(
+            turn["agents"]["coder_passes"][0].get("agent_identity", ""),
+        ))
+        self.assertEqual("opaque_start_chunk", turn["agents"]["coder_passes"][0]["start_task_id"])
+
     def test_new_non_strict_coder_stop_blocks_without_mutating_legacy_lifecycle(self) -> None:
         self._set_unstarted_active_turn_state()
         before = self._load_state()["turn"]
@@ -3786,6 +4414,271 @@ class OrchestratorHookTests(unittest.TestCase):
         )
         self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
 
+    def test_strict_adapter_identity_accepts_missing_agent_path_with_explicit_task_name(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertTrue(state["turn"]["agents"]["coder_started"])
+        self.assertEqual(task_id, state["turn"]["current_task_id"])
+        self.assertFalse(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+        self.assertEqual(f"/root/{task_name}", identity["agent_path"])
+        self.assertEqual("coordinator-adapter", identity["parent_thread_id"])
+        self.assertEqual(1, identity["depth"])
+
+    def test_strict_adapter_identity_accepts_null_agent_path_with_explicit_task_name(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-null-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            agent_path_is_null=True,
+            omit_agent_path=False,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertTrue(state["turn"]["agents"]["coder_started"])
+        self.assertEqual(task_id, state["turn"]["current_task_id"])
+        self.assertFalse(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+        self.assertEqual(f"/root/{task_name}", identity["agent_path"])
+        self.assertEqual("coordinator-adapter", identity["parent_thread_id"])
+        self.assertEqual(1, identity["depth"])
+
+    def test_strict_adapter_identity_accepts_null_agent_path_without_is_subagent_marker(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-null-no-flag-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            agent_path_is_null=True,
+            omit_is_subagent=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: {task_name}\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        identity = orchestrator_state.strict_agent_session_identity(path, "coder")
+        self.assertIsNotNone(identity)
+        assert identity is not None
+        self.assertEqual("coder", identity["role"])
+        self.assertEqual(task_id, identity["task_id"])
+
+    def test_strict_adapter_identity_rejects_missing_task_name_line(self) -> None:
+        task_id = "adapter_missing_name"
+        path = self._write_spawned_subagent_transcript(
+            "coder__adapter_missing_name__sync",
+            thread_id="adapter-missing-name-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_rejects_task_name_task_id_mismatch(self) -> None:
+        task_id = "adapter_task"
+        path = self._write_spawned_subagent_transcript(
+            "coder__adapter_task__sync",
+            thread_id="adapter-mismatch-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Task ID: {task_id}\n"
+                            "Collaboration task: coder__different_task__sync\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_rejects_mismatched_collaboration_task_role(self) -> None:
+        self._set_unstarted_active_turn_state()
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-role-mismatch-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: reviewer__{task_id}__sync\n"
+                            f"Task ID: {task_id}\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self._run_hook(
+            subagent_start,
+            {
+                "agent_type": "coder",
+                "prompt": (
+                    "Codex-Orchestrator-Internal-Subagent: coder\n"
+                    f"Collaboration task: reviewer__{task_id}__sync\n"
+                    f"Task ID: {task_id}\n"
+                ),
+                "agent_transcript_path": str(path),
+            },
+        )
+        state = self._load_state()
+        self.assertFalse(state["turn"]["agents"]["coder_started"])
+        self.assertTrue(any(
+            "new coder session must use strict name" in item["message"]
+            for item in state["turn"]["lifecycle_violations"]
+        ))
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
+    def test_strict_adapter_identity_rejects_multiple_collaboration_task_lines(self) -> None:
+        task_id = "adapter_task"
+        task_name = f"coder__{task_id}__sync"
+        path = self._write_spawned_subagent_transcript(
+            task_name,
+            thread_id="adapter-multiple-collab-line-thread",
+            parent_thread_id="coordinator-adapter",
+            depth=1,
+            omit_agent_path=True,
+            extra_records=[
+                {
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": (
+                            "Codex-Orchestrator-Internal-Subagent: coder\n"
+                            f"Collaboration task: {task_name}\n"
+                            f"Task ID: {task_id}\n"
+                            "Collaboration task: coder__other_task__sync\n"
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertIsNone(orchestrator_state.strict_agent_session_identity(path, "coder"))
+
     def test_strict_reviewer_session_reuse_is_rejected(self) -> None:
         turn = orchestrator_state.default_state()["turn"]
         path = self._write_spawned_subagent_transcript(
@@ -3845,9 +4738,172 @@ class OrchestratorHookTests(unittest.TestCase):
         turn = orchestrator_state.default_state()["turn"]
         self.assertFalse(orchestrator_state.validate_strict_prompt_identity(turn, identity, ""))
         self.assertTrue(any(
-            "exactly one Task ID line" in item["message"]
+            "exactly one Task ID line" in item["message"] 
             for item in turn["lifecycle_violations"]
         ))
+
+    def test_strict_reviewer_stop_with_missing_prompt_uses_recovered_opaque_spawn(self) -> None:
+        task_id = "opaque_review_chunk"
+        coordinator_path, path = self._write_opaque_correlated_role_transcripts(
+            "reviewer",
+            task_id,
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "reviewer prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {"task_id": task_id, "message": stale_message, "at": "2000-01-01T00:00:00"},
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_stop, "git_changed_file_signatures", return_value=["M_|app.py|reviewed"]):
+            self._run_hook(
+                subagent_stop,
+                {
+                    "hook_event_name": "SubagentStop",
+                    "agent_type": "reviewer",
+                    "agent_id": "reviewer-agent",
+                    "last_assistant_message": (
+                        "No findings.\n\nOverall Assessment: APPROVE"
+                    ),
+                    "agent_transcript_path": str(path),
+                },
+            )
+
+        turn = self._load_state()["turn"]
+        self.assertTrue(turn["agents"]["reviewer_stopped"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertFalse(any(
+            "exactly one Task ID line" in item.get("message", "")
+            for item in turn["lifecycle_violations"]
+        ))
+        reviewer_stop = turn["agents"]["reviewer_stops"][0]
+        self.assertEqual(task_id, reviewer_stop["task_id"])
+        self.assertEqual(1, reviewer_stop["task_id_count"])
+        evidence = turn["collaboration_spawn_evidence"]
+        self.assertTrue(any(
+            item.get("message_kind") == "opaque_encrypted"
+            and item.get("task_name") == f"reviewer__{task_id}__legacy"
+            for item in evidence
+        ))
+
+    def test_strict_reviewer_stop_with_missing_prompt_clears_stale_plaintext_identity_violation(self) -> None:
+        task_id = "plaintext_review_chunk"
+        coordinator_path, path = self._write_correlated_role_transcripts(
+            "reviewer",
+            task_id,
+            f"reviewer__{task_id}__r1",
+        )
+        self._set_unstarted_active_turn_state({str(coordinator_path): "coordinator"})
+        stale_message = (
+            "reviewer prompt must contain exactly one Task ID line matching "
+            "encoded collaboration name"
+        )
+        state = self._load_state()
+        state["turn"]["lifecycle_violations"] = [
+            {
+                "task_id": task_id,
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": "unrelated_task",
+                "message": stale_message,
+                "at": "2000-01-01T00:00:00",
+            },
+            {
+                "task_id": task_id,
+                "message": "reviewer prompt Task ID does not exactly match encoded collaboration name",
+                "at": "2000-01-01T00:00:00",
+            },
+        ]
+        state["turn"]["task_ledgers"] = {
+            task_id: {
+                "task_id": task_id,
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [
+                    stale_message,
+                    "reviewer prompt Task ID does not exactly match encoded collaboration name",
+                ],
+            },
+            "unrelated_task": {
+                "task_id": "unrelated_task",
+                "baseline_signature": [],
+                "baseline_head": "",
+                "changed": False,
+                "blocking_review_seq": None,
+                "coder_passes": [],
+                "reviewer_passes": [],
+                "verifications": [],
+                "commits": [],
+                "violations": [stale_message],
+            },
+        }
+        orchestrator_state.save_state(state, with_lock=False)
+
+        with patch.object(subagent_stop, "git_changed_file_signatures", return_value=["M_|app.py|reviewed"]):
+            self._run_hook(
+                subagent_stop,
+                {
+                    "hook_event_name": "SubagentStop",
+                    "agent_type": "reviewer",
+                    "agent_id": "reviewer-agent",
+                    "last_assistant_message": (
+                        "No findings.\n\nOverall Assessment: APPROVE"
+                    ),
+                    "agent_transcript_path": str(path),
+                },
+            )
+
+        turn = self._load_state()["turn"]
+        self.assertTrue(turn["agents"]["reviewer_stopped"])
+        self.assertFalse(any(
+            item.get("task_id") == task_id and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertTrue(any(
+            item.get("task_id") == "unrelated_task"
+            and item.get("message") == stale_message
+            for item in turn["lifecycle_violations"]
+        ))
+        self.assertEqual(
+            ["reviewer prompt Task ID does not exactly match encoded collaboration name"],
+            turn["task_ledgers"][task_id]["violations"],
+        )
+        self.assertEqual(
+            [stale_message],
+            turn["task_ledgers"]["unrelated_task"]["violations"],
+        )
+        reviewer_stop = turn["agents"]["reviewer_stops"][0]
+        self.assertEqual(task_id, reviewer_stop["task_id"])
+        self.assertEqual(1, reviewer_stop["task_id_count"])
 
     def test_strict_empty_or_unrelated_commit_cannot_close_chunk(self) -> None:
         turn = orchestrator_state.default_state()["turn"]

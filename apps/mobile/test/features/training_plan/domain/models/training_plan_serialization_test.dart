@@ -18,6 +18,8 @@ void main() {
         distanceKm: 8.0,
         durationMinutes: 50,
         description: 'Easy aerobic run',
+        changeReasonKey: 'changeReasonHealthGuardrail',
+        changeReasonArgs: {'weekNumber': 3},
         effort: TrainingSessionEffort.easy,
         workoutTarget: WorkoutTarget.effort(TargetZone.easy),
         workoutSteps: [
@@ -40,6 +42,8 @@ void main() {
       expect(restored.distanceKm, 8.0);
       expect(restored.durationMinutes, 50);
       expect(restored.description, 'Easy aerobic run');
+      expect(restored.changeReasonKey, 'changeReasonHealthGuardrail');
+      expect(restored.changeReasonArgs, {'weekNumber': 3});
       expect(restored.effort, TrainingSessionEffort.easy);
       expect(restored.workoutTarget, isNotNull);
       expect(restored.workoutTarget!.zone, TargetZone.easy);

@@ -7,11 +7,17 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/unit_formatter.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_progress_bar.dart';
+import '../../../user_preferences/domain/user_preferences.dart';
+import '../../../user_preferences/presentation/user_preferences_provider.dart';
+import '../../domain/training_plan_preview.dart';
 import '../onboarding_provider.dart';
 import '../onboarding_values.dart';
+import '../training_plan_preview_provider.dart';
+import '../training_plan_preview_localization.dart';
 import '../../../profile/domain/models/runner_profile.dart';
 import '../../../../l10n/app_localizations.dart';
 
@@ -65,6 +71,9 @@ class _TrainingPreferencesScreenState
     }
 
     final l10n = AppLocalizations.of(context)!;
+    final previewState = ref.watch(trainingPlanPreviewProvider);
+    final unitSystem =
+        ref.watch(userPreferencesProvider).value?.unitSystem ?? UnitSystem.km;
     final isSettingsFlow =
         widget.mode != TrainingPreferencesFlowMode.onboarding;
     final nextRoute = switch (widget.mode) {
@@ -79,16 +88,19 @@ class _TrainingPreferencesScreenState
         key: OnboardingValues.planSafest,
         label: l10n.planSafest,
         subtitle: l10n.planSafestSub,
+        preview: previewState.previewFor(OnboardingValues.planSafest),
       ),
       (
         key: OnboardingValues.planBalanced,
         label: l10n.planBalanced,
         subtitle: l10n.planBalancedSub,
+        preview: previewState.previewFor(OnboardingValues.planBalanced),
       ),
       (
         key: OnboardingValues.planPerformance,
         label: l10n.planPerformance,
         subtitle: l10n.planPerformanceSub,
+        preview: previewState.previewFor(OnboardingValues.planPerformance),
       ),
     ];
     return Scaffold(
@@ -133,7 +145,7 @@ class _TrainingPreferencesScreenState
                         ),
                         Text(
                           l10n.onboardingStep(7, 9),
-                          style: AppTypography.textTheme.labelSmall?.copyWith(
+                          style: AppTypography.caption.copyWith(
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
@@ -182,6 +194,13 @@ class _TrainingPreferencesScreenState
                       style: AppTypography.labelLarge,
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    Text(
+                      l10n.trainingPrefsPreviewTitle,
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
                     ...planPreferenceOptions.asMap().entries.map((entry) {
                       final option = entry.value;
                       return Padding(
@@ -193,12 +212,20 @@ class _TrainingPreferencesScreenState
                         child: _SelectCard(
                           label: option.label,
                           subtitle: option.subtitle,
+                          preview: option.preview,
+                          unitSystem: unitSystem,
                           isSelected: _planPreference == option.key,
                           onTap: () =>
                               setState(() => _planPreference = option.key),
                         ),
                       );
                     }),
+                    if (_planPreference != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _PreviewNotice(
+                        preview: previewState.previewFor(_planPreference!),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -237,12 +264,16 @@ class _SelectCard extends StatelessWidget {
   const _SelectCard({
     required this.label,
     required this.subtitle,
+    required this.preview,
+    required this.unitSystem,
     required this.isSelected,
     required this.onTap,
   });
 
   final String label;
   final String subtitle;
+  final TrainingPlanPreview? preview;
+  final UnitSystem unitSystem;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -283,9 +314,171 @@ class _SelectCard extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ),
+            if (preview != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _PreviewMetrics(preview: preview!, unitSystem: unitSystem),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PreviewMetrics extends StatelessWidget {
+  const _PreviewMetrics({required this.preview, required this.unitSystem});
+
+  final TrainingPlanPreview preview;
+  final UnitSystem unitSystem;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Wrap(
+      spacing: AppSpacing.lg,
+      runSpacing: AppSpacing.sm,
+      children: [
+        _PreviewStat(
+          label: l10n.trainingPrefsPreviewPeakWeek,
+          value: l10n.trainingPrefsPreviewDistanceValue(
+            UnitFormatter.formatDistanceCompactValue(
+              preview.peakWeeklyDistanceKm,
+              unitSystem,
+            ),
+            UnitFormatter.unitLabel(unitSystem, l10n),
+          ),
+        ),
+        _PreviewStat(
+          label: l10n.trainingPrefsPreviewLongestRun,
+          value: l10n.trainingPrefsPreviewDistanceValue(
+            UnitFormatter.formatDistanceCompactValue(
+              preview.longestRunKm,
+              unitSystem,
+            ),
+            UnitFormatter.unitLabel(unitSystem, l10n),
+          ),
+        ),
+        _PreviewStat(
+          label: l10n.trainingPrefsPreviewSessions,
+          value: l10n.trainingPrefsPreviewSessionsValue(
+            preview.sessionsPerWeek,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PreviewStat extends StatelessWidget {
+  const _PreviewStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(value, style: AppTypography.labelLarge),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+}
+
+class _PreviewNotice extends StatelessWidget {
+  const _PreviewNotice({required this.preview});
+
+  final TrainingPlanPreview? preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (preview == null ||
+        (!preview!.wasDowngraded && !preview!.hasLongRunShareAdvisory)) {
+      return const SizedBox.shrink();
+    }
+
+    final notices = <Widget>[];
+    if (preview!.wasDowngraded) {
+      notices.add(
+        _NoticeText(
+          title: l10n.trainingPrefsDowngradeTitle,
+          body: l10n.trainingPrefsDowngradeNotice(
+            OnboardingValues.localizePlanPreference(
+              preview!.requestedTierKey,
+              l10n,
+            ),
+            OnboardingValues.localizePlanPreference(
+              preview!.appliedTierKey,
+              l10n,
+            ),
+            localizeTrainingIntentPreviewReason(
+              preview!.downgradeReasonKey!,
+              l10n,
+            ),
+          ),
+        ),
+      );
+    }
+    if (preview!.hasLongRunShareAdvisory) {
+      notices.add(
+        _NoticeText(
+          title: l10n.trainingPrefsLongRunShareTitle,
+          body: l10n.trainingPrefsLongRunShareNotice(
+            (preview!.longRunShare * 100).round(),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.base),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundSecondary,
+        borderRadius: AppRadius.borderLg,
+        border: Border.all(color: AppColors.borderDefault),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < notices.length; index++) ...[
+            notices[index],
+            if (index < notices.length - 1)
+              const SizedBox(height: AppSpacing.base),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _NoticeText extends StatelessWidget {
+  const _NoticeText({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: AppTypography.labelLarge),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          body,
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }

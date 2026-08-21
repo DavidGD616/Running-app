@@ -1,0 +1,64 @@
+appId: com.davidgd616.striviq
+name: Full Plan Phase Chip Smoke
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      text: "Welcome to StrivIQ|Bienvenido a StrivIQ"
+    timeout: 30000
+- tapOn:
+    text: "Continue with Google|Continuar con Google"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    text: "Continue"
+- waitForAnimationToEnd:
+    timeout: 1500
+- extendedWaitUntil:
+    visible:
+      text: ".*@gmail.com"
+    timeout: 10000
+- tapOn:
+    text: ".*@gmail.com"
+- extendedWaitUntil:
+    visible:
+      text: "Continue"
+    timeout: 10000
+- tapOn:
+    text: "Continue"
+- extendedWaitUntil:
+    visible:
+      text: "Today|Hoy"
+    timeout: 30000
+- tapOn:
+    text: "Plan"
+- scrollUntilVisible:
+    element:
+      text: "View Full Plan|Ver Plan Completo"
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 80
+- extendedWaitUntil:
+    visible:
+      text: "View Full Plan|Ver Plan Completo"
+    timeout: 10000
+- tapOn:
+    text: "View Full Plan|Ver Plan Completo"
+- extendedWaitUntil:
+    visible:
+      text: "Full Plan|Plan Completo"
+    timeout: 10000
+- assertVisible:
+    # The week header exposes its week, status, and phase as one semantic
+    # element, so match the phase within the full accessible label.
+    text: ".*(Base|Build|Specific|Peak|Taper|Construcción|Específica|Pico|Descarga).*"
+- swipe:
+    direction: UP
+    duration: 400
+- assertVisible:
+    # Collapsed weeks keep their localized weekly distance visible beside the
+    # smaller phase chip.
+    text: "(?s).*(Week|Semana) [0-9]+.*(km|mi).*"

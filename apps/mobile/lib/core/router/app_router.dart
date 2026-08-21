@@ -66,10 +66,9 @@ import '../../features/profile/data/runner_profile_repository.dart';
 import '../../features/profile/domain/models/runner_profile.dart';
 import '../../features/profile/presentation/runner_profile_provider.dart';
 import '../../features/active_run/presentation/active_run_progress_provider.dart';
-import '../persistence/shared_preferences_provider.dart';
 
 enum AppBootstrapState {
-  loading,
+  coldStartAuthChecking,
   unauthenticated,
   authenticatedNeedsProfile,
   authenticatedReady,
@@ -107,7 +106,7 @@ const _profileSetupRoutes = <String>{
 final appBootstrapStateProvider = Provider<AppBootstrapState>((ref) {
   final authState = ref.watch(authStateProvider);
   if (authState.isLoading) {
-    return AppBootstrapState.loading;
+    return AppBootstrapState.coldStartAuthChecking;
   }
 
   final user = ref.watch(currentUserProvider);
@@ -117,29 +116,33 @@ final appBootstrapStateProvider = Provider<AppBootstrapState>((ref) {
 
   final profileState = ref.watch(runnerProfileProvider);
   if (profileState.isLoading) {
-    return AppBootstrapState.loading;
+    return AppBootstrapState.coldStartAuthChecking;
   }
 
   if (profileState.hasError) {
+    final error = profileState.error;
+    if (error is RunnerProfileRemoteUnavailable) {
+      return AppBootstrapState.coldStartAuthChecking;
+    }
+
     final repository = ref.watch(runnerProfileRepositoryProvider);
     final profile = repository.loadProfile();
     if (profile == null) return AppBootstrapState.authenticatedNeedsProfile;
-    return _isOnboardingComplete(ref, profile)
+    return _isOnboardingComplete(profile)
         ? AppBootstrapState.authenticatedReady
         : AppBootstrapState.authenticatedNeedsProfile;
   }
 
   final profile = profileState.value;
   if (profile == null) return AppBootstrapState.authenticatedNeedsProfile;
-  return _isOnboardingComplete(ref, profile)
+  return _isOnboardingComplete(profile)
       ? AppBootstrapState.authenticatedReady
       : AppBootstrapState.authenticatedNeedsProfile;
 });
 
-bool _isOnboardingComplete(Ref ref, RunnerProfile profile) {
+bool _isOnboardingComplete(RunnerProfile profile) {
   if (profile.isOnboardingComplete) return true;
-  return ref.watch(sharedPreferencesProvider).getBool('onboarding_completed') ??
-      false;
+  return false;
 }
 
 String? resolveLegacyOnboardingRedirect(String matchedLocation) {
@@ -167,7 +170,7 @@ String? resolveAppRedirect({
   final isProfileSetupRoute = _profileSetupRoutes.contains(matchedLocation);
 
   switch (bootstrapState) {
-    case AppBootstrapState.loading:
+    case AppBootstrapState.coldStartAuthChecking:
       return isSplashRoute ? null : RouteNames.splash;
     case AppBootstrapState.unauthenticated:
       if (isSplashRoute) return RouteNames.welcome;
@@ -190,10 +193,7 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier();
 
-  ref.listen<AsyncValue<dynamic>>(authStateProvider, (_, _) {
-    refreshNotifier.refresh();
-  });
-  ref.listen(runnerProfileProvider, (_, _) {
+  ref.listen<AppBootstrapState>(appBootstrapStateProvider, (_, _) {
     refreshNotifier.refresh();
   });
   ref.listen<AsyncValue<bool>>(passwordRecoveryProvider, (_, _) {

@@ -705,6 +705,8 @@ ScheduleProfile? _scheduleForProfessionalInput(
     longRunDay: schedule.longRunDay,
     weekdayTime: schedule.weekdayTime,
     weekendTime: schedule.weekendTime,
+    runningDays: schedule.runningDays,
+    clubRuns: schedule.clubRuns,
     preferredTimeOfDay: schedule.preferredTimeOfDay,
     planStartDate: null,
   );
@@ -813,18 +815,24 @@ ScheduleProfile _requiredScheduleProfile(
     context: nestedContext,
     parse: WeekdayChoice.fromKey,
   );
-  final weekdayTime = requiredEnumFromKey(
+  final weekdayTime = optionalEnumFromKey(
     value,
     'weekdayTime',
     context: nestedContext,
     parse: TimeSlot.fromKey,
+    fieldLabel: 'weekdayTime',
   );
-  final weekendTime = requiredEnumFromKey(
+  final weekendTime = optionalEnumFromKey(
     value,
     'weekendTime',
     context: nestedContext,
     parse: TimeSlot.fromKey,
+    fieldLabel: 'weekendTime',
   );
+  final runningDayKeys = stringListOrEmpty(value['runningDays']);
+  final runningDays = WeekdayChoice.values
+      .where((day) => runningDayKeys.contains(day.key))
+      .toSet();
 
   final preferredTimeOfDay = optionalEnumFromKey(
     value,
@@ -833,6 +841,7 @@ ScheduleProfile _requiredScheduleProfile(
     parse: PreferredTimeOfDay.fromKey,
     fieldLabel: 'preferredTimeOfDay',
   );
+  final clubRuns = _clubRunsFromJson(value, context: nestedContext);
   final parsedPlanStartDate = _parseDateOnly(
     value,
     'planStartDate',
@@ -844,6 +853,8 @@ ScheduleProfile _requiredScheduleProfile(
     longRunDay: longRunDay,
     weekdayTime: weekdayTime,
     weekendTime: weekendTime,
+    runningDays: runningDays,
+    clubRuns: clubRuns,
     preferredTimeOfDay: preferredTimeOfDay,
     planStartDate: parsedPlanStartDate,
   );
@@ -854,9 +865,59 @@ const _professionalScheduleJsonKeys = <String>{
   'longRunDay',
   'weekdayTime',
   'weekendTime',
+  'runningDays',
+  'clubRuns',
   'preferredTimeOfDay',
   'planStartDate',
 };
+
+const _clubRunCommitmentJsonKeys = <String>{
+  'name',
+  'days',
+  'distanceKm',
+  'isProtected',
+  'effort',
+};
+
+List<ClubRunCommitment> _clubRunsFromJson(
+  Map<String, dynamic> json, {
+  required String context,
+}) {
+  if (!json.containsKey('clubRuns')) return const [];
+
+  final rawClubRuns = json['clubRuns'];
+  if (rawClubRuns is! List) {
+    throw FormatException('Invalid $context: clubRuns must be a list.');
+  }
+
+  final clubRuns = <ClubRunCommitment>[];
+  for (var index = 0; index < rawClubRuns.length; index++) {
+    final rawClubRun = rawClubRuns[index];
+    if (rawClubRun is! Map) {
+      throw FormatException(
+        'Invalid $context: clubRuns[$index] must be an object.',
+      );
+    }
+
+    final clubRun = <String, dynamic>{};
+    for (final entry in rawClubRun.entries) {
+      if (entry.key is! String) {
+        throw FormatException(
+          'Invalid $context: clubRuns[$index] keys must be strings.',
+        );
+      }
+      clubRun[entry.key as String] = entry.value;
+    }
+    _assertOnlyAllowedKeys(
+      clubRun,
+      _clubRunCommitmentJsonKeys,
+      context: '$context.clubRuns[$index]',
+    );
+    clubRuns.add(ClubRunCommitment.fromJson(clubRun));
+  }
+
+  return clubRuns;
+}
 
 void _assertOnlyAllowedKeys(
   Map<String, dynamic> json,
@@ -917,8 +978,15 @@ Map<String, dynamic> _scheduleProfileToJson(ScheduleProfile value) {
   return removeNullValues({
         'trainingDays': value.trainingDays,
         'longRunDay': value.longRunDay.key,
-        'weekdayTime': value.weekdayTime.key,
-        'weekendTime': value.weekendTime.key,
+        'weekdayTime': value.weekdayTime?.key,
+        'weekendTime': value.weekendTime?.key,
+        if (value.runningDays.isNotEmpty)
+          'runningDays': value.runningDays
+              .map((day) => day.key)
+              .toList(growable: false),
+        'clubRuns': value.clubRuns
+            .map((clubRun) => clubRun.toJson())
+            .toList(growable: false),
         'preferredTimeOfDay': value.preferredTimeOfDay?.key,
         'planStartDate': _dateToDateOnlyString(value.planStartDate),
       })

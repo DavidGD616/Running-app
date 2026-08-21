@@ -1,7 +1,11 @@
 import { strict as assert } from "node:assert";
+import { buildCoachingBrief } from "./coaching-brief.ts";
 import { normalizeWeeklyVolumeRamp } from "./plan-rules.ts";
 import type { CoachingBrief } from "./coaching-brief.ts";
 import type { GeneratedSession } from "./schema.ts";
+import { SCENARIO_FIXTURES } from "./test-fixtures/scenarios.ts";
+
+const VOLUME_INVARIANT_EPSILON = 0.000001;
 
 function session(
   overrides: Partial<GeneratedSession> & Pick<GeneratedSession, "id" | "date">,
@@ -147,7 +151,18 @@ function coachingBriefFixture(
       { phase: "taperRace", weeks: 2, focus: "Freshen up." },
     ],
     maxWeeklyVolumeKm: 56,
+    volumeCurve: [20, 23, 26, 29, 23, 33, 39, 28],
     longRunCeilingKm: 24,
+    longRunShareMax: 0.3,
+    intensityPolicy: {
+      easyVolumeShareMin: 0.8,
+      maxQualitySessions: 2,
+    },
+    feasibility: {
+      verdict: "reachable",
+      reason: "feasibility_reachable",
+      alternatives: [],
+    },
     weeklyRunDays: 4,
     taper: {
       weeks: 2,
@@ -165,6 +180,175 @@ function coachingBriefFixture(
     rationale: [],
     ...overrides,
   };
+}
+
+function briefForScenarioFixture(
+  fixture: (typeof SCENARIO_FIXTURES)[number],
+): ReturnType<typeof buildCoachingBrief> {
+  const input = fixture.request.professionalPlanInput;
+  return buildCoachingBrief({
+    profileData: fixture.profile,
+    startDate: new Date(`${fixture.dimensions.planStartDate}T00:00:00.000Z`),
+    raceDate: new Date(`${fixture.dimensions.raceDate}T00:00:00.000Z`),
+    requestedRaceType: input.goal.race,
+  });
+}
+
+type LoadingWeek = {
+  weekNumber: number;
+  volumeKm: number;
+};
+
+type LoadingCycle = {
+  loadingWeekNumbers: number[];
+  peakKm: number;
+  peakWeekNumber: number;
+  deloadKm: number | null;
+  deloadWeekNumber: number | null;
+};
+
+type LoadingCadence = {
+  loadingWeeksBeforeDeload: number;
+  label: string;
+  expectedDeloadWeekNumbers: number[];
+};
+
+// The documented raw cadence positions are normal 3:1 weeks 4, 8, 12, 16
+// and underprepared 2:1 weeks 3, 6, 9, 12, 15. The entries below retain those
+// positions only when they are before the taper for each supported plan length.
+const DOCUMENTED_DELOAD_WEEK_NUMBERS: Readonly<
+  Record<
+    number,
+    Readonly<{
+      normal: readonly number[];
+      underprepared: readonly number[];
+    }>
+  >
+> = {
+  8: { normal: [4], underprepared: [3, 6] },
+  10: { normal: [4], underprepared: [3, 6] },
+  14: { normal: [4, 8], underprepared: [3, 6, 9] },
+  18: { normal: [4, 8, 12], underprepared: [3, 6, 9, 12] },
+};
+
+function loadingCadenceForBrief(
+  brief: ReturnType<typeof buildCoachingBrief>,
+): LoadingCadence {
+  const loadingWeeksBeforeDeload = brief.readinessLevel === "underprepared"
+    ? 2
+    : 3;
+  const cycleLength = loadingWeeksBeforeDeload + 1;
+  const taperStartWeekNumber = brief.planLengthWeeks - brief.taper.weeks + 1;
+  const lastDeloadWeekNumber = taperStartWeekNumber - 2;
+  const expectedDeloadWeekNumbers: number[] = [];
+
+  // The documented cadence is 3:1 for normal readiness and 2:1 for
+  // underprepared readiness. The loading week immediately before taper is
+  // intentionally not a deload, so it is excluded from the expected positions.
+  for (
+    let weekNumber = cycleLength;
+    weekNumber <= lastDeloadWeekNumber;
+    weekNumber += cycleLength
+  ) {
+    expectedDeloadWeekNumbers.push(weekNumber);
+  }
+
+  return {
+    loadingWeeksBeforeDeload,
+    label: brief.readinessLevel === "underprepared"
+      ? "underprepared 2:1"
+      : "normal 3:1",
+    expectedDeloadWeekNumbers,
+  };
+}
+
+function loadingCyclesForBrief(
+  fixtureId: string,
+  brief: ReturnType<typeof buildCoachingBrief>,
+  expectedDeloadWeekNumbers: readonly number[],
+): LoadingCycle[] {
+  const taperStartIndex = brief.volumeCurve.length - brief.taper.weeks;
+  const cycles: LoadingCycle[] = [];
+  let loadingStartIndex = 0;
+
+  const addCycle = (
+    loadingWeeks: LoadingWeek[],
+    deloadWeekNumber: number | null,
+  ): void => {
+    assert.ok(
+      loadingWeeks.length > 0,
+      `${fixtureId}: every loading cycle must contain at least one loading week`,
+    );
+    const peakKm = Math.max(...loadingWeeks.map((week) => week.volumeKm));
+    const peakWeek = loadingWeeks.find((week) => week.volumeKm === peakKm);
+    assert.ok(
+      peakWeek,
+      `${fixtureId}: every loading cycle must have a finite loading peak`,
+    );
+    cycles.push({
+      loadingWeekNumbers: loadingWeeks.map((week) => week.weekNumber),
+      peakKm,
+      peakWeekNumber: peakWeek.weekNumber,
+      deloadKm: deloadWeekNumber == null
+        ? null
+        : brief.volumeCurve[deloadWeekNumber - 1],
+      deloadWeekNumber,
+    });
+  };
+
+  for (const deloadWeekNumber of expectedDeloadWeekNumbers) {
+    const deloadIndex = deloadWeekNumber - 1;
+    const loadingWeeks = brief.volumeCurve
+      .slice(loadingStartIndex, deloadIndex)
+      .map((volumeKm, index) => ({
+        weekNumber: loadingStartIndex + index + 1,
+        volumeKm,
+      }));
+    addCycle(loadingWeeks, deloadWeekNumber);
+    loadingStartIndex = deloadIndex + 1;
+  }
+
+  if (loadingStartIndex < taperStartIndex) {
+    const loadingWeeks = brief.volumeCurve
+      .slice(loadingStartIndex, taperStartIndex)
+      .map((volumeKm, index) => ({
+        weekNumber: loadingStartIndex + index + 1,
+        volumeKm,
+      }));
+    addCycle(loadingWeeks, null);
+  }
+
+  return cycles;
+}
+
+function assertSerializedAcwrBounded(
+  fixtureId: string,
+  brief: ReturnType<typeof buildCoachingBrief>,
+): void {
+  // The generator bootstraps the trailing window with four copies of the
+  // current volume, clamped by the plan cap, before serializing week 1.
+  const bootstrapVolumeKm = Math.min(
+    brief.currentVolumeKmPerWeek,
+    brief.maxWeeklyVolumeKm,
+  );
+  const trailingVolumes = Array.from({ length: 4 }, () => bootstrapVolumeKm);
+
+  for (const [index, volume] of brief.volumeCurve.entries()) {
+    const trailingFourWeeks = trailingVolumes.slice(-4);
+    const trailingMean = trailingFourWeeks.reduce(
+      (sum, trailingVolume) => sum + trailingVolume,
+      0,
+    ) / trailingFourWeeks.length;
+    const acwrCap = trailingMean * 1.3;
+    const weekNumber = index + 1;
+
+    assert.ok(
+      volume <= acwrCap + VOLUME_INVARIANT_EPSILON,
+      `${fixtureId}: week ${weekNumber} serialized volume ${volume} exceeds ` +
+        `ACWR cap ${acwrCap} from trailing mean ${trailingMean}`,
+    );
+    trailingVolumes.push(volume);
+  }
 }
 
 Deno.test("normalizeWeeklyVolumeRamp raises generic low first week with high-confidence brief", () => {
@@ -637,3 +821,255 @@ Deno.test("normalizeWeeklyVolumeRamp uses factual summary volume despite legacy 
     "factual summary volume should still clamp the ramp",
   );
 });
+
+Deno.test(
+  "deterministic volume invariants hold across all canonical scenarios",
+  () => {
+    assert.equal(
+      SCENARIO_FIXTURES.length,
+      18,
+      "the canonical scenario matrix must contain all 18 fixtures",
+    );
+
+    for (const fixture of SCENARIO_FIXTURES) {
+      const brief = briefForScenarioFixture(fixture);
+      const curve = brief.volumeCurve;
+      assert.ok(
+        curve.length > 0,
+        `${fixture.id}: volume curve must not be empty`,
+      );
+      assert.ok(
+        Number.isInteger(brief.planLengthWeeks) && brief.planLengthWeeks > 0,
+        `${fixture.id}: plan length must be a positive integer`,
+      );
+      assert.equal(
+        curve.length,
+        brief.planLengthWeeks,
+        `${fixture.id}: volume curve length must match the plan length`,
+      );
+      assert.ok(
+        Number.isFinite(brief.maxWeeklyVolumeKm) &&
+          brief.maxWeeklyVolumeKm >= 0,
+        `${fixture.id}: absolute weekly volume cap must be finite and non-negative`,
+      );
+      assert.ok(
+        curve.every((volume) => Number.isFinite(volume) && volume >= 0),
+        `${fixture.id}: every serialized volume must be finite and non-negative`,
+      );
+      assert.ok(
+        Number.isInteger(brief.taper.weeks) && brief.taper.weeks >= 1 &&
+          brief.taper.weeks <= curve.length,
+        `${fixture.id}: taper must contain at least one week and fit within ` +
+          `the ${curve.length}-week volume curve`,
+      );
+
+      const taperStartIndex = brief.volumeCurve.length - brief.taper.weeks;
+      const preTaperVolumes = curve.slice(0, taperStartIndex);
+      const cadence = loadingCadenceForBrief(brief);
+      const genuinelyShortLoadingPlan = preTaperVolumes.length < 2 &&
+        brief.planLengthWeeks <= brief.taper.weeks + 1;
+
+      assert.ok(
+        preTaperVolumes.length >= cadence.loadingWeeksBeforeDeload ||
+          genuinelyShortLoadingPlan,
+        `${fixture.id}: pre-taper block has ${preTaperVolumes.length} loading ` +
+          `weeks; expected ${cadence.loadingWeeksBeforeDeload} loading weeks ` +
+          `for the ${cadence.label} cadence (only a plan with fewer than two ` +
+          "genuine loading weeks is exempt)",
+      );
+
+      for (const deloadWeekNumber of cadence.expectedDeloadWeekNumbers) {
+        const deloadIndex = deloadWeekNumber - 1;
+        assert.ok(
+          deloadIndex >= 0 && deloadIndex < curve.length &&
+            deloadIndex < taperStartIndex,
+          `${fixture.id}: expected ${cadence.label} deload week ` +
+            `${deloadWeekNumber} must exist before taper week ` +
+            `${taperStartIndex + 1}`,
+        );
+      }
+
+      const readinessMode = brief.readinessLevel === "underprepared"
+        ? "underprepared"
+        : "normal";
+      const documentedDeloadWeekNumbers =
+        DOCUMENTED_DELOAD_WEEK_NUMBERS[brief.planLengthWeeks]?.[readinessMode];
+      assert.ok(
+        documentedDeloadWeekNumbers,
+        `${fixture.id}: ${brief.planLengthWeeks}-week ${readinessMode} plan ` +
+          "must have documented deload positions",
+      );
+      assert.deepEqual(
+        cadence.expectedDeloadWeekNumbers,
+        documentedDeloadWeekNumbers,
+        `${fixture.id}: cadence helper must match documented ${readinessMode} ` +
+          "deload positions",
+      );
+
+      if (
+        brief.readinessLevel === "underprepared" &&
+        !genuinelyShortLoadingPlan
+      ) {
+        assert.equal(
+          cadence.loadingWeeksBeforeDeload,
+          2,
+          `${fixture.id}: underprepared scenarios must use two loading weeks`,
+        );
+        assert.ok(
+          cadence.expectedDeloadWeekNumbers.length > 0,
+          `${fixture.id}: underprepared scenario must exercise at least one ` +
+            "2:1 deload position",
+        );
+      }
+
+      const loadingCycles = loadingCyclesForBrief(
+        fixture.id,
+        brief,
+        cadence.expectedDeloadWeekNumbers,
+      );
+
+      if (genuinelyShortLoadingPlan) {
+        assert.ok(
+          loadingCycles.length <= 1,
+          `${fixture.id}: a plan with fewer than two loading weeks cannot ` +
+            "contain multiple loading cycles",
+        );
+      } else {
+        assert.ok(
+          loadingCycles.length >= 2,
+          `${fixture.id}: expected at least two loading cycles before taper; ` +
+            `found ${loadingCycles.length}`,
+        );
+      }
+
+      // Use the first global peak when the absolute cap does not bind. For any
+      // cap-bound curve, prove that the final loading cycle reaches the cap and
+      // has its own late peak instead of selecting a later plateau occurrence.
+      if (preTaperVolumes.length > 0) {
+        const peakKm = Math.max(...preTaperVolumes);
+        const firstPeakIndex = preTaperVolumes.indexOf(peakKm);
+        assert.ok(
+          firstPeakIndex >= 0,
+          `${fixture.id}: global loading peak must have a valid week index`,
+        );
+        const firstPeakWeekNumber = firstPeakIndex + 1;
+        const peakTimingThreshold = preTaperVolumes.length * 0.6;
+        const absoluteCapBinds = peakKm >=
+          brief.maxWeeklyVolumeKm - VOLUME_INVARIANT_EPSILON;
+
+        if (absoluteCapBinds) {
+          const finalLoadingCycle = loadingCycles[loadingCycles.length - 1];
+          assert.ok(
+            finalLoadingCycle,
+            `${fixture.id}: absolute-cap loading peak requires a final ` +
+              "loading cycle",
+          );
+          assert.ok(
+            finalLoadingCycle.peakKm >=
+              brief.maxWeeklyVolumeKm - VOLUME_INVARIANT_EPSILON,
+            `${fixture.id}: final loading cycle peak ` +
+              `${finalLoadingCycle.peakKm} must reach absolute cap ` +
+              `${brief.maxWeeklyVolumeKm} after a cap hit at week ` +
+              `${firstPeakWeekNumber}`,
+          );
+          assert.ok(
+            finalLoadingCycle.peakWeekNumber >= peakTimingThreshold,
+            `${fixture.id}: final loading cycle peak week ` +
+              `${finalLoadingCycle.peakWeekNumber} must be at or after ` +
+              `60% of the ${preTaperVolumes.length}-week pre-taper block ` +
+              `(${peakTimingThreshold}); first global capped peak was week ` +
+              `${firstPeakWeekNumber}`,
+          );
+        } else {
+          assert.ok(
+            firstPeakWeekNumber >= peakTimingThreshold,
+            `${fixture.id}: first global loading peak week ` +
+              `${firstPeakWeekNumber} (${peakKm} km) must be at or after ` +
+              `60% of the ${preTaperVolumes.length}-week pre-taper block ` +
+              `(${peakTimingThreshold})`,
+          );
+        }
+      } else {
+        assert.ok(
+          genuinelyShortLoadingPlan,
+          `${fixture.id}: no pre-taper loading weeks are only valid for a ` +
+            "genuinely short plan",
+        );
+      }
+
+      assertSerializedAcwrBounded(fixture.id, brief);
+
+      for (let index = 1; index < loadingCycles.length; index += 1) {
+        const previous = loadingCycles[index - 1];
+        const current = loadingCycles[index];
+        const absoluteCapBinds = previous.peakKm >=
+            brief.maxWeeklyVolumeKm - VOLUME_INVARIANT_EPSILON &&
+          current.peakKm >= brief.maxWeeklyVolumeKm -
+              VOLUME_INVARIANT_EPSILON;
+        const peakProgresses = absoluteCapBinds
+          ? current.peakKm >= previous.peakKm - VOLUME_INVARIANT_EPSILON
+          : current.peakKm > previous.peakKm + VOLUME_INVARIANT_EPSILON;
+
+        assert.ok(
+          peakProgresses,
+          `${fixture.id}: week ${current.peakWeekNumber} loading peak ` +
+            `${current.peakKm} must not regress from week ` +
+            `${previous.peakWeekNumber} peak ${previous.peakKm}; ` +
+            `equal peaks are allowed only when the absolute max cap binds`,
+        );
+      }
+
+      const deloadCycles = loadingCycles.filter((cycle) =>
+        cycle.deloadWeekNumber != null
+      );
+      assert.equal(
+        deloadCycles.length,
+        cadence.expectedDeloadWeekNumbers.length,
+        `${fixture.id}: expected every explicit ${cadence.label} deload ` +
+          "position to produce a loading cycle",
+      );
+
+      for (
+        const [index, expectedWeekNumber] of cadence
+          .expectedDeloadWeekNumbers.entries()
+      ) {
+        const cycle = deloadCycles[index];
+        assert.ok(
+          cycle,
+          `${fixture.id}: missing loading cycle for expected deload week ` +
+            `${expectedWeekNumber}`,
+        );
+        assert.equal(
+          cycle.deloadWeekNumber,
+          expectedWeekNumber,
+          `${fixture.id}: deload cycle ${index + 1} must use expected week ` +
+            `${expectedWeekNumber}`,
+        );
+        assert.equal(
+          cycle.loadingWeekNumbers.length,
+          cadence.loadingWeeksBeforeDeload,
+          `${fixture.id}: deload week ${expectedWeekNumber} must follow ` +
+            `${cadence.loadingWeeksBeforeDeload} loading weeks`,
+        );
+        assert.ok(
+          cycle.deloadKm != null &&
+            cycle.deloadKm < cycle.peakKm - VOLUME_INVARIANT_EPSILON,
+          `${fixture.id}: expected deload week ${expectedWeekNumber} volume ` +
+            `${cycle.deloadKm} must be below its week ` +
+            `${cycle.peakWeekNumber} loading peak ${cycle.peakKm}`,
+        );
+
+        const deloadRatio = cycle.deloadKm! / cycle.peakKm;
+        const reduction = 1 - deloadRatio;
+        assert.ok(
+          reduction >= 0.2 - VOLUME_INVARIANT_EPSILON &&
+            reduction <= 0.25 + VOLUME_INVARIANT_EPSILON,
+          `${fixture.id}: week ${expectedWeekNumber} deload ` +
+            `${cycle.deloadKm} must be 20-25% below week ` +
+            `${cycle.peakWeekNumber} loading peak ` +
+            `${cycle.peakKm}; reduction=${reduction}`,
+        );
+      }
+    }
+  },
+);

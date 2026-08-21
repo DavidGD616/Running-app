@@ -21,6 +21,7 @@ import '../../../training_plan/domain/models/training_plan.dart';
 import '../../../training_plan/domain/models/training_session.dart';
 import '../../../training_plan/domain/models/week_progress.dart';
 import '../../../training_plan/presentation/training_plan_provider.dart';
+import '../../../training_plan/presentation/training_plan_localization.dart';
 import '../../../user_preferences/domain/user_preferences.dart';
 import '../../../user_preferences/presentation/user_preferences_provider.dart';
 
@@ -321,6 +322,9 @@ class _WeekCardState extends State<_WeekCard> {
 
     final progress = WeekProgress.fromSessions(week.sessions);
     final runCount = week.sessions.where((s) => s.countsAsRun).length;
+    final phaseLabel = week.phase == null
+        ? null
+        : coachingPhaseLabel(week.phase!, l10n);
 
     final Color badgeColor;
     final String badgeLabel;
@@ -355,64 +359,85 @@ class _WeekCardState extends State<_WeekCard> {
                 horizontal: AppSpacing.base,
                 vertical: AppSpacing.base,
               ),
-              child: Row(
-                children: [
-                  Text(
-                    l10n.fullPlanWeekLabel(week.weekNumber),
-                    style: AppTypography.titleMedium.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: isCurrent
-                          ? AppColors.accentPrimary
-                          : AppColors.textPrimary,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showCollapsedSummary = !_expanded;
+                  final summary = _WeekSummary(
+                    distance: UnitFormatter.formatDistanceLabel(
+                      progress.totalVolumeKm,
+                      widget.unitSystem,
+                      l10n,
                     ),
-                  ),
+                    runs: l10n.fullPlanRunsValue(runCount),
+                  );
+                  final useSecondSummaryLine =
+                      showCollapsedSummary && constraints.maxWidth < 320;
 
-                  const SizedBox(width: AppSpacing.sm),
-
-                  _StatusBadge(label: badgeLabel, color: badgeColor),
-
-                  const Spacer(),
-
-                  if (!_expanded) ...[
-                    Text(
-                      UnitFormatter.formatDistanceLabel(
-                        progress.totalVolumeKm,
-                        widget.unitSystem,
-                        l10n,
+                  final header = Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l10n.fullPlanWeekLabel(week.weekNumber),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.titleMedium.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: isCurrent
+                                      ? AppColors.accentPrimary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            _StatusBadge(label: badgeLabel, color: badgeColor),
+                            if (phaseLabel != null) ...[
+                              const SizedBox(width: AppSpacing.xs),
+                              Flexible(child: _PhaseBadge(label: phaseLabel)),
+                            ],
+                          ],
+                        ),
                       ),
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textDisabled,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      l10n.fullPlanRunsValue(runCount),
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textDisabled,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
 
-                  AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 200),
-                    child: SvgPicture.asset(
-                      'assets/icons/chevron_right.svg',
-                      width: 16,
-                      height: 16,
-                      colorFilter: ColorFilter.mode(
-                        _expanded
-                            ? AppColors.textPrimary
-                            : AppColors.textDisabled,
-                        BlendMode.srcIn,
+                      if (showCollapsedSummary && !useSecondSummaryLine) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        summary,
+                      ],
+
+                      const SizedBox(width: AppSpacing.sm),
+
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 200),
+                        child: SvgPicture.asset(
+                          'assets/icons/chevron_right.svg',
+                          width: 16,
+                          height: 16,
+                          colorFilter: ColorFilter.mode(
+                            _expanded
+                                ? AppColors.textPrimary
+                                : AppColors.textDisabled,
+                            BlendMode.srcIn,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+
+                  if (!useSecondSummaryLine) return header;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      const SizedBox(height: AppSpacing.xs),
+                      Align(alignment: Alignment.centerRight, child: summary),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -441,6 +466,10 @@ class _WeekCardState extends State<_WeekCard> {
                               : row.session.type.isRest
                               ? l10n.weeklyPlanRestSubtitle
                               : null,
+                          changeReason: localizedTrainingSessionChangeReason(
+                            row.session,
+                            l10n,
+                          ),
                           distance: row.session.distanceKm != null
                               ? UnitFormatter.formatDistanceLabel(
                                   row.session.distanceKm!,
@@ -518,6 +547,64 @@ class _StatusBadge extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PhaseBadge extends StatelessWidget {
+  const _PhaseBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        color: AppColors.textSecondary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: AppColors.textSecondary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Center(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.caption.copyWith(
+            color: AppColors.textSecondary,
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekSummary extends StatelessWidget {
+  const _WeekSummary({required this.distance, required this.runs});
+
+  final String distance;
+  final String runs;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTypography.caption.copyWith(
+      color: AppColors.textDisabled,
+      fontSize: 12,
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(distance, style: style),
+        const SizedBox(width: AppSpacing.sm),
+        Text(runs, style: style),
+      ],
     );
   }
 }

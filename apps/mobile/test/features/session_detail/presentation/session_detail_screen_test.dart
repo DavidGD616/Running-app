@@ -55,7 +55,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Widget wrapWithPlan(TrainingPlan plan, TrainingSession session) {
+  Widget wrapWithPlan(
+    TrainingPlan plan,
+    TrainingSession session, {
+    Locale locale = const Locale('en'),
+  }) {
     return ProviderScope(
       overrides: [
         trainingPlanProvider.overrideWith(
@@ -63,7 +67,7 @@ void main() {
         ),
       ],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
@@ -543,6 +547,112 @@ void main() {
     expect(find.text('Start controlled, finish strong.'), findsOneWidget);
     expect(find.text(l10n.sessionDetailStartWorkout), findsNothing);
     expect(find.byIcon(Icons.more_horiz), findsNothing);
+  });
+
+  testWidgets(
+    'session detail renders canonical coach copy in the active locale',
+    (tester) async {
+      final session = TrainingSession(
+        id: 'canonical-session-detail',
+        date: DateTime(2026, 4, 18, 7, 30),
+        type: SessionType.easyRun,
+        status: SessionStatus.upcoming,
+        weekNumber: 4,
+        durationMinutes: 45,
+        description: 'Legacy English coach prose',
+        coachNoteKey: 'coachCueEasy',
+        coachNoteArgs: const {'durationMinutes': 45},
+      );
+      final plan = TrainingPlan(
+        id: 'canonical-session-detail-plan',
+        raceType: TrainingPlanRaceType.halfMarathon,
+        totalWeeks: 12,
+        currentWeekNumber: 4,
+        sessions: [session],
+      );
+
+      await tester.pumpWidget(
+        wrapWithPlan(plan, session, locale: const Locale('es')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Corre 45 min a un esfuerzo fácil y conversacional.'),
+        findsOneWidget,
+      );
+      expect(find.text('Legacy English coach prose'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'session detail renders canonical change reasons in both locales',
+    (tester) async {
+      final session = TrainingSession(
+        id: 'canonical-change-reason',
+        date: DateTime(2026, 4, 18, 7, 30),
+        type: SessionType.easyRun,
+        status: SessionStatus.upcoming,
+        weekNumber: 4,
+        durationMinutes: 45,
+        changeReasonKey: 'changeReasonHealthGuardrail',
+        changeReasonArgs: const {'weekNumber': 4},
+      );
+      final plan = TrainingPlan(
+        id: 'canonical-change-reason-plan',
+        raceType: TrainingPlanRaceType.halfMarathon,
+        totalWeeks: 12,
+        currentWeekNumber: 4,
+        sessions: [session],
+      );
+
+      await tester.pumpWidget(wrapWithPlan(plan, session));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Reduced to respect your health guardrails.'),
+        findsOneWidget,
+      );
+      expect(find.text('Why this session changed'), findsOneWidget);
+
+      await tester.pumpWidget(
+        wrapWithPlan(plan, session, locale: const Locale('es')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Se redujo para respetar tus límites de salud.'),
+        findsOneWidget,
+      );
+      expect(find.text('Por qué cambió esta sesión'), findsOneWidget);
+    },
+  );
+
+  testWidgets('legacy sessions do not render a change-reason notice', (
+    tester,
+  ) async {
+    final session = TrainingSession(
+      id: 'legacy-without-change-reason',
+      date: DateTime(2026, 4, 18, 7, 30),
+      type: SessionType.easyRun,
+      status: SessionStatus.upcoming,
+      durationMinutes: 45,
+    );
+    final plan = TrainingPlan(
+      id: 'legacy-without-change-reason-plan',
+      raceType: TrainingPlanRaceType.halfMarathon,
+      totalWeeks: 12,
+      currentWeekNumber: 4,
+      sessions: [session],
+    );
+
+    await tester.pumpWidget(wrapWithPlan(plan, session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Why this session changed'), findsNothing);
+    expect(
+      find.text('Reduced to respect your health guardrails.'),
+      findsNothing,
+    );
   });
 
   testWidgets(

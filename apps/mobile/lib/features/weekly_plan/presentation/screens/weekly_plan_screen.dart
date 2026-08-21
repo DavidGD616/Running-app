@@ -18,6 +18,7 @@ import '../../../training_plan/domain/models/session_type.dart';
 import '../../../training_plan/domain/models/training_plan.dart';
 import '../../../training_plan/domain/models/training_session.dart';
 import '../../../training_plan/domain/models/week_progress.dart';
+import '../../../training_plan/presentation/training_plan_localization.dart';
 import '../../../training_plan/presentation/training_plan_provider.dart';
 import '../../../user_preferences/domain/user_preferences.dart';
 import '../../../user_preferences/presentation/user_preferences_provider.dart';
@@ -171,6 +172,10 @@ class WeeklyPlanScreen extends ConsumerWidget {
                         : row.session.type.isRest
                         ? l10n.weeklyPlanRestSubtitle
                         : null,
+                    changeReason: localizedTrainingSessionChangeReason(
+                      row.session,
+                      l10n,
+                    ),
                     distance: row.session.distanceKm != null
                         ? UnitFormatter.formatDistanceLabel(
                             row.session.distanceKm!,

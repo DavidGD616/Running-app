@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/persistence/shared_preferences_provider.dart';
 import '../../integrations/presentation/device_connection_provider.dart';
 import '../../strava/domain/athlete_summary.dart';
 import '../../profile/data/runner_profile_repository.dart';
@@ -12,8 +11,6 @@ import '../../user_preferences/presentation/user_preferences_provider.dart';
 import 'onboarding_values.dart';
 
 class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
-  static const _keyCompleted = 'onboarding_completed';
-
   RunnerProfileRepository get _repository =>
       ref.read(runnerProfileRepositoryProvider);
 
@@ -60,9 +57,6 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
       await ref
           .read(deviceConnectionsProvider.notifier)
           .seedWatchFromDeviceProfileIfAbsent(profile.device);
-      if (markOnboardingComplete) {
-        await ref.read(sharedPreferencesProvider).setBool(_keyCompleted, true);
-      }
       if (ref.mounted) {
         if (markOnboardingComplete) {
           state = AsyncData(RunnerProfileDraft.fromRunnerProfile(profile));
@@ -302,8 +296,8 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
   void setSchedule({
     required String trainingDays,
     required String longRunDay,
-    required String weekdayTime,
-    required String weekendTime,
+    String? weekdayTime,
+    String? weekendTime,
     List<String>? runningDays,
     String? preferredTimeOfDay,
     DateTime? planStartDate,
@@ -320,8 +314,8 @@ class OnboardingNotifier extends AsyncNotifier<RunnerProfileDraft> {
         schedule: RunnerProfileDraft.scheduleFromInput(
           trainingDays: trainingDays,
           longRunDay: longRunDay,
-          weekdayTime: weekdayTime,
-          weekendTime: weekendTime,
+          weekdayTime: weekdayTime ?? currentDraft.schedule.weekdayTimeKey,
+          weekendTime: weekendTime ?? currentDraft.schedule.weekendTimeKey,
           runningDays: runningDays,
           preferredTimeOfDay: preferredTimeOfDay,
           planStartDate: nextPlanStartDate,

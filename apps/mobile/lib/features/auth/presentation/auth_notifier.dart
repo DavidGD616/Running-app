@@ -248,9 +248,13 @@ class AuthNotifier extends AsyncNotifier<void> {
 
     state = const AsyncLoading();
     try {
+      final userId = _client.auth.currentUser?.id;
       await _client.auth.signOut();
       final prefs = ref.read(sharedPreferencesProvider);
-      await SharedPreferencesRunnerProfileRepository(prefs).clearProfile();
+      await SharedPreferencesRunnerProfileRepository(
+        prefs,
+        userId: userId,
+      ).clearProfile();
       state = const AsyncData(null);
       return null;
     } on AuthException catch (error, stackTrace) {

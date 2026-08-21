@@ -14,6 +14,10 @@ import '../domain/models/professional_plan_input.dart';
 typedef PlanGenerationFunctionClient =
     Future<FunctionResponse> Function(String name, {Object? body});
 
+/// The deterministic plan builder completes within seconds; keep the client
+/// failure path aligned with that short request budget.
+const planGenerationRequestTimeout = Duration(seconds: 15);
+
 final planGenerationFunctionClientProvider =
     Provider<PlanGenerationFunctionClient>((ref) {
       final client = ref.read(supabaseClientProvider);
@@ -91,7 +95,7 @@ class PlanGenerationNotifier extends Notifier<PlanGenerationState> {
       final res = await functionClient(
         'generate-plan',
         body: requestBody,
-      ).timeout(const Duration(seconds: 130));
+      ).timeout(planGenerationRequestTimeout);
 
       final data = res.data as Map<String, dynamic>?;
       if (data == null || data['versionId'] == null) {

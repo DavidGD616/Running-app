@@ -47,15 +47,15 @@ class NewGoalSchedule {
   const NewGoalSchedule({
     required this.trainingDays,
     required this.longRunDay,
-    required this.weekdayTime,
-    required this.weekendTime,
+    this.weekdayTime,
+    this.weekendTime,
     this.preferredTimeOfDay,
   });
 
   final int trainingDays;
   final WeekdayChoice longRunDay;
-  final TimeSlot weekdayTime;
-  final TimeSlot weekendTime;
+  final TimeSlot? weekdayTime;
+  final TimeSlot? weekendTime;
   final PreferredTimeOfDay? preferredTimeOfDay;
 
   factory NewGoalSchedule.fromProfile(ScheduleProfile profile) =>
@@ -74,10 +74,10 @@ class NewGoalSchedule {
     final longRunDay = WeekdayChoice.fromKey(
       _requiredString(json, 'longRunDay'),
     );
-    final weekdayTime = TimeSlot.fromKey(_requiredString(json, 'weekdayTime'));
-    final weekendTime = TimeSlot.fromKey(_requiredString(json, 'weekendTime'));
+    final weekdayTime = TimeSlot.fromKey(_optionalString(json, 'weekdayTime'));
+    final weekendTime = TimeSlot.fromKey(_optionalString(json, 'weekendTime'));
 
-    if (longRunDay == null || weekdayTime == null || weekendTime == null) {
+    if (longRunDay == null) {
       throw const FormatException('Invalid new goal schedule.');
     }
 
@@ -104,8 +104,8 @@ class NewGoalSchedule {
   Map<String, dynamic> toJson() => {
     'trainingDays': trainingDays,
     'longRunDay': longRunDay.key,
-    'weekdayTime': weekdayTime.key,
-    'weekendTime': weekendTime.key,
+    if (weekdayTime != null) 'weekdayTime': weekdayTime!.key,
+    if (weekendTime != null) 'weekendTime': weekendTime!.key,
     if (preferredTimeOfDay != null)
       'preferredTimeOfDay': preferredTimeOfDay!.key,
   };
@@ -784,9 +784,12 @@ class NewGoalProposal {
       throw const FormatException('Invalid proposal summary.');
     }
 
-    final summary = summaryValue == null
-        ? const <String, dynamic>{}
-        : summaryValue.map((key, value) => MapEntry('$key', value));
+    final summary = <String, dynamic>{};
+    if (summaryValue is Map) {
+      for (final entry in summaryValue.entries) {
+        summary['${entry.key}'] = entry.value;
+      }
+    }
     final rawRecommendation = _requiredMap(
       json['recommendation'],
       'recommendation',
@@ -927,6 +930,13 @@ DateTime _parseDateOnly(Object? value) {
 DateTime? _optionalDate(Object? value) {
   if (value == null) return null;
   return _parseDateOnly(value);
+}
+
+String? _optionalString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is String && value.isNotEmpty) return value;
+  throw FormatException('Invalid $key.');
 }
 
 String _requiredString(Map<String, dynamic> json, String key) {

@@ -91,6 +91,29 @@ Deno.test("buildWorkoutSteps builds recovery run as warm-up, work, and cool-down
   assert.equal(steps[2].durationMs, 300_000);
 });
 
+Deno.test("buildWorkoutSteps splits a race-pace long-run segment", () => {
+  const steps = buildWorkoutSteps(
+    baseSession({
+      id: "marathon-peak-long-run",
+      date: "2026-06-20",
+      type: "longRun",
+      distanceKm: 28,
+      durationMinutes: 180,
+      targetZone: "longRun",
+      racePaceSegmentKm: 7,
+    }),
+    PAZE_ZONE_FIXTURE,
+  );
+
+  assert.equal(steps.length, 2);
+  assert.equal(steps[0].target?.zone, "longRun");
+  assert.equal(steps[0].distanceMeters, 21_000);
+  assert.equal(steps[1].target?.zone, "racePace");
+  assert.equal(steps[1].distanceMeters, 7_000);
+  assert.equal(steps[1].target?.paceMinSecPerKm, 270);
+  assert.equal(steps[1].target?.paceMaxSecPerKm, 300);
+});
+
 Deno.test("buildWorkoutSteps builds long run as warm-up, work, and cool-down", () => {
   const steps = buildWorkoutSteps(baseSession({
     id: "long",
@@ -532,6 +555,7 @@ function baseSession(
     strideReps: overrides.strideReps ?? null,
     strideSeconds: overrides.strideSeconds ?? null,
     strideRecoverySeconds: overrides.strideRecoverySeconds ?? null,
+    racePaceSegmentKm: overrides.racePaceSegmentKm ?? null,
     workoutTarget: overrides.workoutTarget ?? null,
   };
 }
